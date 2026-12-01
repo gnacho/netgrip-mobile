@@ -21,6 +21,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +53,7 @@ fun WelcomeScreen(
     onSelect: (DiscoveredRouter) -> Unit,
     onConnect: (DiscoveredRouter) -> Unit,
     onManual: () -> Unit,
+    onPair: () -> Unit = {},
     savedNetworks: List<SavedNetwork> = emptyList(),
     onSelectSaved: (SavedDevice) -> Unit = {},
 ) {
@@ -152,6 +154,12 @@ fun WelcomeScreen(
             Spacer(Modifier.height(20.dp))
         }
 
+        TextButton(
+            onClick = onPair,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        ) {
+            Text("Ya tengo un enlace de emparejamiento")
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

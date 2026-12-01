@@ -1,0 +1,169 @@
+package dev.gnacho.netgrip.presentation
+
+import dev.gnacho.netgrip.core.network.ApiResult
+import dev.gnacho.netgrip.core.network.CertificatePin
+import dev.gnacho.netgrip.core.network.EndpointProbe
+import dev.gnacho.netgrip.core.network.EndpointProbeResult
+import dev.gnacho.netgrip.core.storage.SecureStorage
+import dev.gnacho.netgrip.data.api.NetGripApi
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+private class PairStorage : SecureStorage {
+    val data = mutableMapOf<String, String>()
+    override suspend fun save(key: String, value: String) { data[key] = value }
+    override suspend fun read(key: String): String? = data[key]
+    override suspend fun delete(key: String) { data.remove(key) }
+}
+
+private class PairProbe : EndpointProbe {
+    override suspend fun probe(baseUrl: String): EndpointProbeResult =
+        EndpointProbeResult.Resolved(baseUrl.trim().trimEnd('/'))
+}
+
+/**
+ * Emparejamiento por enlace: el router resuelve el rol, la app lo guarda y el
+ * cliente deja de mandar escrituras cuando el rol es viewer.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class PairingViewModelTest {
+
+    private val linkViewer = "netgrip://pair?u=http%3A%2F%2F192.168.1.1%3A8090&t=ngt_demo&n=casa"
+
+    @Test
+    fun unEnlaceDeViewerEntraEnSoloLecturaYNoMandaEscrituras() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val storage = PairStorage()
+            val config = MockEngineConfig()
+            config.dispatcher = StandardTestDispatcher(testScheduler)
+            var writes = 0
+            config.addHandler { request ->
+                val path = request.url.encodedPath
+                val json = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                when (path) {
+                    "/api/whoami" -> respond("""{"role":"viewer","name":"phone"}""", HttpStatusCode.OK, json)
+                    "/api/board" -> respond("""{"hostname":"casa","model":"Flint 2"}""", HttpStatusCode.OK, json)
+                    "/api/mode" -> respond("""{}""", HttpStatusCode.OK, json)
+                    else -> {
+                        if (request.method.value != "GET") writes += 1
+                        respond("""{"status":"applied"}""", HttpStatusCode.OK, json)
+                    }
+                }
+            }
+            val viewModel = SessionViewModel(
+                storage = storage,
+                endpointProbe = PairProbe(),
+                apiFactory = NetGripApiFactory { baseUrl, _: CertificatePin? ->
+                    NetGripApi(MockEngine(config), baseUrl)
+                },
+            )
+
+            viewModel.pair(linkViewer)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.loggedIn, "el enlace debería dejar la sesión lista, estado=${viewModel.uiState}")
+            assertEquals("viewer", viewModel.authRole)
+            assertTrue(viewModel.readOnly)
+            val device = assertNotNull(viewModel.sites.networks.firstOrNull()?.devices?.firstOrNull())
+            assertEquals("casa", device.name)
+            assertTrue(storage.data.keys.any { it.startsWith("token.device.") })
+
+            val api = assertNotNull(viewModel.api)
+            val result = api.reboot()
+            assertIs<ApiResult.HttpError>(result)
+            assertEquals(403, result.code)
+            assertEquals(0, writes, "un viewer no debe llegar a mandar la escritura")
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun unEnlaceDeOwnerEntraYLasEscriturasSalen() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val storage = PairStorage()
+            val config = MockEngineConfig()
+            config.dispatcher = StandardTestDispatcher(testScheduler)
+            var writes = 0
+            config.addHandler { request ->
+                val path = request.url.encodedPath
+                val json = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                when (path) {
+                    "/api/whoami" -> respond("""{"role":"owner","name":"owner"}""", HttpStatusCode.OK, json)
+                    "/api/board" -> respond("""{"hostname":"casa"}""", HttpStatusCode.OK, json)
+                    "/api/mode" -> respond("""{}""", HttpStatusCode.OK, json)
+                    else -> {
+                        if (request.method.value != "GET") writes += 1
+                        respond("""{"status":"applied"}""", HttpStatusCode.OK, json)
+                    }
+                }
+            }
+            val viewModel = SessionViewModel(
+                storage = storage,
+                endpointProbe = PairProbe(),
+                apiFactory = NetGripApiFactory { baseUrl, _: CertificatePin? ->
+                    NetGripApi(MockEngine(config), baseUrl)
+                },
+            )
+
+            viewModel.pair(linkViewer)
+            advanceUntilIdle()
+
+            assertEquals("owner", viewModel.authRole)
+            assertFalse(viewModel.readOnly)
+            val api = assertNotNull(viewModel.api)
+            api.reboot()
+            assertEquals(1, writes)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun unTextoQueNoEsEnlaceSeRechazaSinLlamarAlRouter() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val storage = PairStorage()
+            var requests = 0
+            val config = MockEngineConfig()
+            config.dispatcher = StandardTestDispatcher(testScheduler)
+            config.addHandler {
+                requests += 1
+                respond("", HttpStatusCode.OK)
+            }
+            val viewModel = SessionViewModel(
+                storage = storage,
+                endpointProbe = PairProbe(),
+                apiFactory = NetGripApiFactory { baseUrl, _: CertificatePin? ->
+                    NetGripApi(MockEngine(config), baseUrl)
+                },
+            )
+            viewModel.pair("hola")
+            advanceUntilIdle()
+            assertIs<UiState.Error>(viewModel.uiState)
+            assertEquals(0, requests)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+}

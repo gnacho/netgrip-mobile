@@ -87,6 +87,12 @@ import dev.gnacho.netgrip.data.dto.ConfirmIdRequest
 import dev.gnacho.netgrip.data.dto.ConfirmStatusDto
 import dev.gnacho.netgrip.data.dto.RadioEditRequest
 import dev.gnacho.netgrip.data.dto.RadioWriteResponse
+import dev.gnacho.netgrip.data.dto.BufferbloatHistoryDto
+import dev.gnacho.netgrip.data.dto.BufferbloatResultDto
+import dev.gnacho.netgrip.data.dto.SQMConfigRequest
+import dev.gnacho.netgrip.data.dto.SQMProbeDto
+import dev.gnacho.netgrip.data.dto.SQMWriteResponse
+import dev.gnacho.netgrip.data.dto.WhoAmIDto
 import dev.gnacho.netgrip.data.dto.WifiDto
 import dev.gnacho.netgrip.data.dto.WifiEditRequest
 import dev.gnacho.netgrip.data.dto.WifiScheduleDto
@@ -172,9 +178,44 @@ class NetGripApi(
     var sessionCookie: String? = null
         private set
 
+    /**
+     * Token por dispositivo (`Authorization: Bearer`). Sustituye a la cookie
+     * cuando la sesion viene de un enlace de emparejamiento: el router lo
+     * valida y le aplica su rol, incluido el de solo lectura.
+     */
+    var bearerToken: String? = null
+        private set
+
+    /**
+     * Rol que el router asigno a esta sesion: "owner" o "viewer". Lo dice
+     * `/api/whoami`; el cliente lo usa para mostrarlo y para no mandar
+     * escrituras que el router va a rechazar de todas formas.
+     */
+    var role: String? = null
+
+    /** True cuando el router dice que esta sesion es de solo lectura. */
+    val readOnly: Boolean get() = role == "viewer"
+
     fun restoreSessionCookie(cookie: String) {
         sessionCookie = cookie
     }
+
+    /** Autentica con un token de dispositivo en vez de con cookie. */
+    fun useToken(token: String) {
+        bearerToken = token
+        sessionCookie = null
+    }
+
+    /** Quien es este cliente segun el router: owner o viewer. */
+    suspend fun whoami(): ApiResult<WhoAmIDto> =
+        getData("/api/whoami") { json.decodeFromJsonElement(it) }
+
+    private fun <T> readOnlyRefusal(): ApiResult<T>? =
+        if (readOnly) {
+            ApiResult.HttpError(403, "Esta sesión es de solo lectura: el router rechaza los cambios")
+        } else {
+            null
+        }
 
     suspend fun login(username: String, password: String): ApiResult<Unit> = safeCall {
         val response = client.post("$baseUrl/api/login") {
@@ -373,6 +414,7 @@ class NetGripApi(
      * incluida la de esta app: despues hay que volver a entrar.
      */
     suspend fun changePassword(current: String, next: String): ApiResult<Unit> = safeCall {
+        readOnlyRefusal<Unit>()?.let { return@safeCall it }
         val response = client.post("$baseUrl/api/password") {
             contentType(ContentType.Application.Json)
             sessionHeader()
@@ -439,6 +481,28 @@ class NetGripApi(
             json.decodeFromJsonElement(it)
         }
 
+    /** GET /api/sqm: estado de SQM tal como lo ve el router. */
+    suspend fun sqm(): ApiResult<SQMProbeDto> =
+        getData("/api/sqm") { json.decodeFromJsonElement(it) }
+
+    /**
+     * POST /api/sqm: aplica tasas y perfil. El router puede devolver 500 con
+     * `rolled_back` y su motivo; la app lo ensena tal cual.
+     */
+    suspend fun setSqm(config: SQMConfigRequest): ApiResult<SQMWriteResponse> =
+        postJson("/api/sqm", config) { json.decodeFromJsonElement(it) }
+
+    /**
+     * POST /api/sqm/test: mide el lag bajo carga. Tarda decenas de segundos,
+     * asi que usa el timeout largo de las escrituras costosas.
+     */
+    suspend fun runBufferbloatTest(): ApiResult<BufferbloatResultDto> =
+        postJson("/api/sqm/test", EmptyRequest(), longRunning = true) { json.decodeFromJsonElement(it) }
+
+    /** GET /api/sqm/history: las ultimas mediciones que guarda el router. */
+    suspend fun bufferbloatHistory(): ApiResult<BufferbloatHistoryDto> =
+        getData("/api/sqm/history") { json.decodeFromJsonElement(it) }
+
     /** POST /api/config/rollback: restaura una copia y recarga la red. */
     suspend fun rollbackSnapshot(id: String): ApiResult<RollbackResponse> =
         postJson("/api/config/rollback", RollbackRequest(id), longRunning = true) {
@@ -447,6 +511,7 @@ class NetGripApi(
 
     /** DELETE /api/config/snapshot? Solo se llama con confirmacion. */
     suspend fun deleteSnapshot(id: String): ApiResult<Unit> = safeCall {
+        readOnlyRefusal<Unit>()?.let { return@safeCall it }
         val response = client.delete("$baseUrl/api/config/snapshot?id=${id.encodeURLParameter()}") {
             sessionHeader()
         }
@@ -683,6 +748,7 @@ class NetGripApi(
      */
     private suspend fun <T> deleteData(path: String, decode: (JsonElement) -> T): ApiResult<T> =
         safeCall {
+            readOnlyRefusal<T>()?.let { return@safeCall it }
             val response = client.delete("$baseUrl$path") { sessionHeader() }
             when (response.status) {
                 HttpStatusCode.OK -> ApiResult.Ok(decode(response.body<JsonElement>()))
@@ -694,6 +760,7 @@ class NetGripApi(
 
     private fun HttpRequestBuilder.sessionHeader() {
         sessionCookie?.let { header(HttpHeaders.Cookie, it) }
+        bearerToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
     }
 
     /**
@@ -706,6 +773,7 @@ class NetGripApi(
         longRunning: Boolean = false,
         crossinline decode: (JsonElement) -> T,
     ): ApiResult<T> = safeCall {
+        readOnlyRefusal<T>()?.let { return@safeCall it }
         val response = client.post("$baseUrl$path") {
             contentType(ContentType.Application.Json)
             sessionHeader()
@@ -731,6 +799,7 @@ class NetGripApi(
         body: B,
         crossinline decode: (JsonElement) -> T,
     ): ApiResult<T> = safeCall {
+        readOnlyRefusal<T>()?.let { return@safeCall it }
         val response = client.put("$baseUrl$path") {
             contentType(ContentType.Application.Json)
             sessionHeader()

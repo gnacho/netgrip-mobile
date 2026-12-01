@@ -59,6 +59,12 @@ ESTADO = {
     "confirm": None,
     "snapshot": None,
     "password_changed": False,
+    "role": "owner",
+    "sqm": {"installed": True, "web_ui_app": True, "has_wan": True, "active": True,
+            "running": True, "interface": "eth1", "download": "90000", "upload": "30000",
+            "profile": "", "qdisc": "cake", "script": ""},
+    "bloat": [{"baseline_ms": 11.5, "loaded_ms": 43.0, "delta_ms": 31.5, "grade": "C",
+               "timestamp": "2026-11-30T21:10:00Z", "samples_loaded": [38.0, 43.0]}],
     "snapshots": [{"id": "20261126-120000", "timestamp": 1790000000, "configs": 9},
                   {"id": "20261125-090000", "timestamp": 1789900000, "configs": 8}],
     "snapshot_seq": 1,
@@ -321,11 +327,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
+        print(f"GET {path}", flush=True)
         if path == "/api/me":
             if ESTADO["password_changed"]:
                 self._send(401, {"error": "unauthorized"})
             else:
                 self._send(204)
+            return
+        if path == "/api/whoami":
+            self._send(200, {"role": ESTADO["role"], "name": "mock-phone"})
+            return
+        if path == "/api/sqm":
+            self._send(200, ESTADO["sqm"])
+            return
+        if path == "/api/sqm/history":
+            self._send(200, {"entries": ESTADO["bloat"]})
             return
         if path == "/api/wifi":
             self._wipe_expired()
@@ -421,6 +437,21 @@ class Handler(BaseHTTPRequestHandler):
         print(f"POST {path} {body}", flush=True)
         if path == "/api/login":
             self._send(204, headers={"Set-Cookie": "netgrip_http_session=mock; Path=/"})
+            return
+        if path == "/api/sqm":
+            sqm = ESTADO["sqm"]
+            sqm["active"] = bool(body.get("enabled", sqm["active"]))
+            sqm["running"] = sqm["active"]
+            sqm["download"] = body.get("download", sqm["download"])
+            sqm["upload"] = body.get("upload", sqm["upload"])
+            sqm["profile"] = body.get("profile", sqm["profile"])
+            self._send(200, {"status": "applied", "rolled_back": False, "state": sqm})
+            return
+        if path == "/api/sqm/test":
+            entry = {"baseline_ms": 12.0, "loaded_ms": 52.0, "delta_ms": 40.0, "grade": "C",
+                     "timestamp": "2026-12-01T09:00:00Z", "samples_loaded": [45.0, 52.0]}
+            ESTADO["bloat"].insert(0, entry)
+            self._send(200, entry)
             return
         if path == "/api/wifi":
             self._wipe_expired()

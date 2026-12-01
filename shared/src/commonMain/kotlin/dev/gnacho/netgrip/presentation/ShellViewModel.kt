@@ -11,6 +11,9 @@ import dev.gnacho.netgrip.data.dto.ClientMetaEntryDto
 import dev.gnacho.netgrip.data.dto.ClientMetaDto
 import dev.gnacho.netgrip.data.dto.ClientsDto
 import dev.gnacho.netgrip.data.dto.EthPortDto
+import dev.gnacho.netgrip.data.dto.BufferbloatResultDto
+import dev.gnacho.netgrip.data.dto.SQMConfigRequest
+import dev.gnacho.netgrip.data.dto.SQMProbeDto
 import dev.gnacho.netgrip.data.dto.ConfigDiffDto
 import dev.gnacho.netgrip.data.dto.ConfigSnapshotDto
 import dev.gnacho.netgrip.data.dto.DdnsDto
@@ -168,6 +171,20 @@ data class SnapshotsState(
     val diffFor: String? = null,
     val diff: List<ConfigDiffDto>? = null,
     val diffBusy: Boolean = false,
+)
+
+/** Estado de la pestana SQM: lo que dice el router, no lo que calcula la app. */
+data class SqmState(
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+    val probe: SQMProbeDto? = null,
+    val history: List<BufferbloatResultDto> = emptyList(),
+    val testing: Boolean = false,
+    val applying: Boolean = false,
+    val lastResult: BufferbloatResultDto? = null,
+    val actionMessage: String? = null,
+    val actionError: String? = null,
 )
 
 /** Estado de la pestana Puertos. */
@@ -397,6 +414,7 @@ class ShellViewModel(
     private var portsJob: Job? = null
     private var remoteJob: Job? = null
     private var snapshotsJob: Job? = null
+    private var sqmJob: Job? = null
     private var diagnosticsJob: Job? = null
     private var trafficJob: Job? = null
     private var policiesJob: Job? = null
@@ -2221,6 +2239,7 @@ class ShellViewModel(
                 loadTraffic()
                 if (_policies.value.loaded) loadPolicies()
             }
+            ShellTab.SQM -> loadSqm()
             ShellTab.FLEET -> loadFleet()
             ShellTab.DIAGNOSTICS -> loadDiagnostics()
             ShellTab.SETTINGS -> loadSettings()
@@ -2449,6 +2468,106 @@ class ShellViewModel(
     private sealed interface FleetUpdateOutcome {
         data class Updated(val detail: String) : FleetUpdateOutcome
         data class Unconfirmed(val detail: String) : FleetUpdateOutcome
+    }
+
+    // ── SQM y lag bajo carga (#58) ─────────────────────────────────────────
+
+    private val _sqm = MutableStateFlow(SqmState())
+    val sqm: StateFlow<SqmState> = _sqm.asStateFlow()
+
+    fun ensureSqm() {
+        if (_sqm.value.loaded || sqmJob?.isActive == true) return
+        loadSqm()
+    }
+
+    /**
+     * Lee el estado de SQM y las ultimas mediciones. Las cifras son las del
+     * router: la app no calcula tasas ni reinterpreta la nota.
+     */
+    fun loadSqm() {
+        if (sqmJob?.isActive == true) return
+        sqmJob = viewModelScope.launch {
+            _sqm.update { it.copy(loading = true, error = null) }
+            when (val probe = api.sqm()) {
+                is ApiResult.Ok -> {
+                    val history = (api.bufferbloatHistory() as? ApiResult.Ok)?.value?.entries.orEmpty()
+                    _sqm.update {
+                        it.copy(
+                            loading = false,
+                            loaded = true,
+                            probe = probe.value,
+                            history = history,
+                            error = null,
+                        )
+                    }
+                }
+                else -> _sqm.update {
+                    it.copy(loading = false, loaded = true, error = failWith(probe))
+                }
+            }
+        }
+    }
+
+    /** POST /api/sqm/test: tarda decenas de segundos y lo mide el router. */
+    fun runBufferbloatTest() {
+        if (_sqm.value.testing) return
+        viewModelScope.launch {
+            _sqm.update { it.copy(testing = true, actionMessage = null, actionError = null) }
+            when (val result = api.runBufferbloatTest()) {
+                is ApiResult.Ok -> {
+                    _sqm.update {
+                        it.copy(
+                            testing = false,
+                            lastResult = result.value,
+                            history = listOf(result.value) + it.history,
+                            actionMessage = "Medición terminada: ${result.value.grade}",
+                        )
+                    }
+                }
+                else -> _sqm.update { it.copy(testing = false, actionError = failWith(result)) }
+            }
+        }
+    }
+
+    /**
+     * POST /api/sqm con confirmacion previa en la UI. Si el router devuelve
+     * error trae `rolled_back` y el motivo: se muestra tal cual y se relee el
+     * estado, porque puede haber vuelto al anterior.
+     */
+    fun applySqm(enabled: Boolean, download: String, upload: String, profile: String) {
+        if (_sqm.value.applying) return
+        viewModelScope.launch {
+            _sqm.update { it.copy(applying = true, actionMessage = null, actionError = null) }
+            val request = SQMConfigRequest(
+                enabled = enabled,
+                download = download.trim(),
+                upload = upload.trim(),
+                profile = profile.trim(),
+            )
+            when (val result = api.setSqm(request)) {
+                is ApiResult.Ok -> {
+                    val response = result.value
+                    val rolledBack = response.rolledBack
+                    _sqm.update {
+                        it.copy(
+                            applying = false,
+                            probe = response.state ?: it.probe,
+                            actionMessage = if (rolledBack) null else "SQM aplicado",
+                            actionError = response.error ?: if (rolledBack) "El router deshizo el cambio" else null,
+                        )
+                    }
+                    if (rolledBack) loadSqm()
+                }
+                else -> {
+                    _sqm.update { it.copy(applying = false, actionError = failWith(result)) }
+                    loadSqm()
+                }
+            }
+        }
+    }
+
+    fun clearSqmFeedback() {
+        _sqm.update { it.copy(actionMessage = null, actionError = null) }
     }
 
     private companion object {

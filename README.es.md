@@ -26,13 +26,17 @@ Una pestaña de Acceso remoto muestra Tailscale, WireGuard, OpenVPN, DDNS y los 
 
 La app guarda tantas redes y routers como haga falta. La cabecera tiene un selector de red y otro de dispositivo, cada uno con su hoja, y cada router conserva su propia sesión cifrada. Los dispositivos se añaden por URL con las credenciales en el momento, o se importan del fleet del router. Detalle en [docs/multi-network.md](docs/multi-network.md).
 
+Una pestaña de SQM muestra el reparto de ancho de banda del router y lanza su test de lag bajo carga, con las notas y los tiempos que midió el router, y aplica tasas con confirmación. Detalle en [docs/sqm.md](docs/sqm.md).
+
+Un móvil puede emparejarse con un token por dispositivo en vez de con la contraseña del router: el router imprime un enlace `netgrip://pair`, la app guarda el token cifrado y un token `viewer` es de solo lectura en todo. Detalle en [docs/pairing.md](docs/pairing.md).
+
 Una pestaña de Tráfico muestra quién movió más bytes y con qué protocolos y aplicaciones, tomado de la contabilidad del router (`nlbwmon`) y de su DPI (`netifyd`). Los contadores se muestran como los midió el router, nunca convertidos en tasas. Cada dispositivo puede llevar además una cuota de datos, un límite de velocidad y un horario de bloqueo, con cada cambio confirmado y releído. Detalle en [docs/traffic.md](docs/traffic.md).
 
 Una pestaña de Flota lista los routers que el panel gestiona juntos, comprueba uno o todos (versión y alcance), muestra los peers que se anuncian en la LAN y los adopta con su contraseña, que el panel verifica antes de guardar nada, y añade el router adoptado a la red elegida en el diálogo. También actualiza en lote los que tienen versión nueva, de uno en uno, con el resultado por dispositivo: actualizado, sin confirmar, error u omitido con su motivo, y se puede detener en la siguiente comprobación. Detalle en [docs/fleet.md](docs/fleet.md).
 
 Una pestaña de Almacenamiento lista los discos que ve el router y los monta o desmonta: el diálogo de montaje pide el punto de montaje y un interruptor de solo lectura, y solo se desmontan los montajes creados desde el panel, así que uno hecho a mano se muestra sin botón. Detalle en [docs/storage.md](docs/storage.md).
 
-Pasan 359 tests de host de Android y la compilación del APK de depuración. Las pruebas en emulador están hechas contra una API simulada, y las pestañas de tráfico, flota y almacenamiento se han comprobado contra un AX9000 real a través de un puente local que respondía al login con una sesión del panel: todo lo que muestran venía del router.
+Pasan 372 tests de host de Android y la compilación del APK de depuración. Las pruebas en emulador están hechas contra una API simulada, y las pestañas de tráfico, flota y almacenamiento se han comprobado contra un AX9000 real a través de un puente local que respondía al login con una sesión del panel: todo lo que muestran venía del router.
 
 El shell está descrito en [docs/readonly-shell.md](docs/readonly-shell.md), las escrituras en [docs/client-writes.md](docs/client-writes.md), las de WiFi en [docs/wifi-writes.md](docs/wifi-writes.md), las lecturas de tráfico en [docs/traffic.md](docs/traffic.md), las de sistema en [docs/system-actions.md](docs/system-actions.md), el acceso remoto en [docs/remote-access.md](docs/remote-access.md) y las redes y dispositivos en [docs/multi-network.md](docs/multi-network.md).
 

@@ -34,11 +34,22 @@ fun App(
     requestLocalNetworkPermission: (callback: (Boolean) -> Unit) -> Unit = { callback ->
         callback(true)
     },
+    /** Enlace netgrip://pair recibido por intent, si lo hay. */
+    pairLink: String? = null,
+    onPairLinkConsumed: () -> Unit = {},
 ) {
     val sessionViewModel = remember { SessionViewModel(secureStorage) }
     val scope = rememberCoroutineScope()
     val themeController = remember { ThemeController(secureStorage, scope) }
     LaunchedEffect(Unit) { sessionViewModel.autoRestore() }
+    // Un enlace de emparejamiento llega por intent (o se pega en el login).
+    // Se consume una vez: el enlace lleva un token y no se reutiliza.
+    LaunchedEffect(pairLink) {
+        if (!pairLink.isNullOrBlank()) {
+            sessionViewModel.pair(pairLink)
+            onPairLinkConsumed()
+        }
+    }
     LaunchedEffect(Unit) { themeController.load() }
 
     val systemDark = isSystemInDarkTheme()

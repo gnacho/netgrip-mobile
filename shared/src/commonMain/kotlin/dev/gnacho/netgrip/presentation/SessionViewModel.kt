@@ -18,6 +18,8 @@ import dev.gnacho.netgrip.data.api.NetGripApi
 import dev.gnacho.netgrip.domain.format.nowEpochSeconds
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
+import dev.gnacho.netgrip.domain.sites.PairLinks
+import dev.gnacho.netgrip.domain.sites.PairTarget
 import dev.gnacho.netgrip.domain.sites.SavedSites
 import dev.gnacho.netgrip.domain.sites.SiteRules
 import dev.gnacho.netgrip.session.SessionManager
@@ -83,7 +85,11 @@ class SessionViewModel(
 
     private var pendingLogin: PendingLogin? = null
 
-    val loggedIn: Boolean get() = api?.sessionCookie != null
+    /** Enlace de emparejamiento esperando confirmacion de certificado. */
+    private var pendingPair: PendingPair? = null
+
+    /** Hay sesion con el router: cookie de propietario o token de dispositivo. */
+    val loggedIn: Boolean get() = api?.let { it.sessionCookie != null || it.bearerToken != null } == true
 
     val currentNetwork: SavedNetwork? get() = sites.currentNetwork
 
@@ -168,8 +174,100 @@ class SessionViewModel(
         }
     }
 
+    /** True cuando el router asigno un rol de solo lectura a esta sesion. */
+    val readOnly: Boolean get() = api?.readOnly == true
+
+    /** Rol que el router resolvio: "owner", "viewer" o null sin sesion. */
+    val authRole: String? get() = api?.role
+
+    /**
+     * Empareja este dispositivo con un enlace `netgrip://pair?...`. El enlace
+     * trae una URL y un token con su rol; no hay contrasena que pedir ni que
+     * guardar. Mismo camino que el login para el certificado: si el router
+     * usa uno que hay que confirmar, se pide y se reanuda.
+     */
+    fun pair(rawLink: String) {
+        if (uiState == UiState.Loading) return
+        val target = PairLinks.parse(rawLink)
+        if (target == null) {
+            uiState = UiState.Error("Ese enlace no es de emparejamiento. Pega el que imprime el router con netgrip pair.")
+            return
+        }
+        pendingLogin = null
+        pendingPair = null
+        loginNotice = null
+        uiState = UiState.Loading
+        viewModelScope.launch {
+            ensureSites()
+            when (val probe = endpointProbe.probe(target.url)) {
+                is EndpointProbeResult.Resolved -> performPair(target, probe.certificatePin)
+                is EndpointProbeResult.CertificateConfirmationRequired -> {
+                    pendingPair = PendingPair(target)
+                    uiState = UiState.CertificateConfirmation(probe.host, probe.fingerprint)
+                }
+                is EndpointProbeResult.CertificateChanged ->
+                    uiState = UiState.Error(certificateChangedMessage(probe.host))
+                is EndpointProbeResult.Unsupported -> uiState = UiState.Error(probe.message)
+                EndpointProbeResult.Unreachable -> uiState = UiState.RouterUnreachable
+                EndpointProbeResult.InvalidUrl -> uiState = UiState.Error("El enlace no trae una URL válida")
+            }
+        }
+    }
+
+    private suspend fun performPair(target: PairTarget, certificatePin: CertificatePin?) {
+        pendingPair = null
+        val client = try {
+            apiFactory.create(target.url, certificatePin)
+        } catch (error: SelfSignedCertificatesUnsupportedException) {
+            uiState = UiState.Error(error.message ?: "Certificado no soportado")
+            return
+        }
+        client.useToken(target.token)
+        uiState = when (val result = client.whoami()) {
+            is ApiResult.Ok -> {
+                client.role = result.value.role
+                api = client
+                baseUrl = target.url
+                val device = SavedDevice(
+                    id = SiteRules.deviceId(target.url),
+                    url = SiteRules.normalizeUrl(target.url),
+                    name = target.name,
+                    lastSeenAt = nowEpochSeconds(),
+                )
+                sessionManager.onPairOk(client, target.url, target.token, device.id)
+                pendingLoginUrl = null
+                forceLogin = false
+                upsertDevice(device)
+                refreshDeviceInfo(client, device)
+                UiState.Ready
+            }
+            ApiResult.Unauthorized -> UiState.Error("El router no acepta ese token: puede haber sido revocado")
+            is ApiResult.RateLimited -> UiState.RateLimited(result.retryAfterSeconds)
+            ApiResult.Unreachable -> UiState.RouterUnreachable
+            is ApiResult.HttpError -> UiState.Error(result.message ?: "Error HTTP ${result.code}")
+            is ApiResult.CertificateChanged -> UiState.Error(certificateChangedMessage(result.host))
+            is ApiResult.CertificateUnsupported -> UiState.Error(result.message)
+            is ApiResult.Unknown -> UiState.Error(result.message ?: "Error desconocido")
+        }
+    }
+
     fun confirmCertificate() {
         val confirmation = uiState as? UiState.CertificateConfirmation ?: return
+        pendingPair?.let { pair ->
+            uiState = UiState.Loading
+            viewModelScope.launch {
+                val pin = try {
+                    fingerprints.save(confirmation.host, confirmation.fingerprint)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    uiState = UiState.Error("No se pudo guardar la huella del certificado.")
+                    return@launch
+                }
+                performPair(pair.target, pin)
+            }
+            return
+        }
         val request = pendingLogin ?: return
         pendingLogin = null
         uiState = UiState.Loading
@@ -189,6 +287,7 @@ class SessionViewModel(
     fun cancelCertificateConfirmation() {
         if (uiState is UiState.CertificateConfirmation) {
             pendingLogin = null
+            pendingPair = null
             uiState = UiState.Idle
         }
     }
@@ -203,6 +302,7 @@ class SessionViewModel(
         }
         uiState = when (val result = client.login(request.username, request.password)) {
             is ApiResult.Ok -> {
+                client.role = SessionManager.ROLE_OWNER
                 api = client
                 baseUrl = request.baseUrl
                 sessionManager.onLoginOk(client, request.baseUrl, SiteRules.deviceId(request.baseUrl))
@@ -264,6 +364,7 @@ class SessionViewModel(
         }
         return when (val result = client.login(username.ifBlank { "root" }, password)) {
             is ApiResult.Ok -> {
+                client.role = SessionManager.ROLE_OWNER
                 val device = SavedDevice(
                     id = SiteRules.deviceId(resolved.baseUrl),
                     url = SiteRules.normalizeUrl(resolved.baseUrl),
@@ -663,6 +764,8 @@ class SessionViewModel(
         val username: String,
         val password: String,
     )
+
+    private data class PendingPair(val target: PairTarget)
 }
 
 private fun certificateChangedMessage(host: String): String =

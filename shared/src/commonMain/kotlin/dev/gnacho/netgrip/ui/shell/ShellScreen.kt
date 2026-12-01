@@ -59,6 +59,7 @@ import dev.gnacho.netgrip.domain.sites.SavedNetwork
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.ShellTab
 import dev.gnacho.netgrip.presentation.ShellViewModel
+import dev.gnacho.netgrip.ui.common.Banner
 import dev.gnacho.netgrip.ui.common.GroupLabel
 import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
@@ -75,6 +76,7 @@ private val Navigation = listOf(
     NavEntry(ShellTab.PANEL, NetGripIcons.Panel, "Resumen"),
     NavEntry(ShellTab.CLIENTS, NetGripIcons.Clients, "Tu red"),
     NavEntry(ShellTab.TRAFFIC, NetGripIcons.ChartColumn, "Tu red"),
+    NavEntry(ShellTab.SQM, NetGripIcons.Settings, "Tu red"),
     NavEntry(ShellTab.WIFI, NetGripIcons.Wifi, "Tu red"),
     NavEntry(ShellTab.REMOTE, NetGripIcons.Globe, "Tu red"),
     NavEntry(ShellTab.FLEET, NetGripIcons.Router, "Tu red"),
@@ -184,29 +186,22 @@ fun ShellScreen(
                 },
                 onLogout = { sessionViewModel.logout() },
             ) {
-                when (tab) {
-                    ShellTab.PANEL -> PanelScreen(viewModel)
-                    ShellTab.CLIENTS -> ClientsScreen(viewModel)
-                    ShellTab.TRAFFIC -> TrafficScreen(viewModel)
-                    ShellTab.WIFI -> WifiScreen(viewModel)
-                    ShellTab.REMOTE -> RemoteAccessScreen(viewModel)
-                    ShellTab.FLEET -> FleetScreen(
-                        viewModel = viewModel,
-                        networks = sessionViewModel.networks,
-                        currentNetworkId = sessionViewModel.currentNetworkId,
-                        onAdoptDevice = sessionViewModel::addAdoptedDevice,
-                    )
-                    ShellTab.SNAPSHOTS -> SnapshotsScreen(viewModel)
-                    ShellTab.STORAGE -> StorageScreen(viewModel)
-                    ShellTab.DIAGNOSTICS -> DiagnosticsScreen(viewModel)
-                    ShellTab.PORTS -> PortsScreen(viewModel)
-                    ShellTab.SETTINGS -> SettingsScreen(
-                        viewModel = viewModel,
-                        baseUrl = sessionViewModel.baseUrl,
-                        onLogout = { sessionViewModel.logout() },
-                        themeMode = themeMode,
-                        onThemeModeChange = onThemeModeChange,
-                    )
+                // Un token de solo lectura lo dice el router, no la app. El
+                // aviso es permanente: no es un error puntual, es el modo en
+                // el que se abrio esta sesion.
+                if (sessionViewModel.readOnly) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Banner(
+                            text = "Sesión de solo lectura: el router rechaza cualquier cambio. " +
+                                "Para editar, empareja el móvil con un token de propietario.",
+                            tone = Tone.WARN,
+                        )
+                        Box(modifier = Modifier.weight(1f)) {
+                            TabContent(tab, viewModel, sessionViewModel, themeMode, onThemeModeChange)
+                        }
+                    }
+                } else {
+                    TabContent(tab, viewModel, sessionViewModel, themeMode, onThemeModeChange)
                 }
             }
         }
@@ -566,4 +561,40 @@ private fun hostFromUrl(url: String?): String {
         .substringBefore('/')
         .substringBefore(':')
         .ifBlank { "Sin conexión" }
+}
+
+/** Las pantallas del shell, una por pestana. */
+@Composable
+private fun TabContent(
+    tab: ShellTab,
+    viewModel: ShellViewModel,
+    sessionViewModel: SessionViewModel,
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
+) {
+    when (tab) {
+                    ShellTab.PANEL -> PanelScreen(viewModel)
+                    ShellTab.CLIENTS -> ClientsScreen(viewModel)
+                    ShellTab.TRAFFIC -> TrafficScreen(viewModel)
+                    ShellTab.SQM -> SqmScreen(viewModel)
+                    ShellTab.WIFI -> WifiScreen(viewModel)
+                    ShellTab.REMOTE -> RemoteAccessScreen(viewModel)
+                    ShellTab.FLEET -> FleetScreen(
+                        viewModel = viewModel,
+                        networks = sessionViewModel.networks,
+                        currentNetworkId = sessionViewModel.currentNetworkId,
+                        onAdoptDevice = sessionViewModel::addAdoptedDevice,
+                    )
+                    ShellTab.SNAPSHOTS -> SnapshotsScreen(viewModel)
+                    ShellTab.STORAGE -> StorageScreen(viewModel)
+                    ShellTab.DIAGNOSTICS -> DiagnosticsScreen(viewModel)
+                    ShellTab.PORTS -> PortsScreen(viewModel)
+                    ShellTab.SETTINGS -> SettingsScreen(
+                        viewModel = viewModel,
+                        baseUrl = sessionViewModel.baseUrl,
+                        onLogout = { sessionViewModel.logout() },
+                        themeMode = themeMode,
+                        onThemeModeChange = onThemeModeChange,
+                    )
+    }
 }

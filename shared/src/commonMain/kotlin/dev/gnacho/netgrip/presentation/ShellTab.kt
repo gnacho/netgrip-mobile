@@ -5,6 +5,7 @@ enum class ShellTab(val label: String) {
     PANEL("Panel"),
     CLIENTS("Clientes"),
     TRAFFIC("Tráfico"),
+    SQM("SQM"),
     WIFI("WiFi"),
     REMOTE("Acceso remoto"),
     FLEET("Flota"),
