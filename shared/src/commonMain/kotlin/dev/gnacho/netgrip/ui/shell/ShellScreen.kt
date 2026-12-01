@@ -591,6 +591,7 @@ private fun TabContent(
                     ShellTab.PORTS -> PortsScreen(viewModel)
                     ShellTab.SETTINGS -> SettingsScreen(
                         viewModel = viewModel,
+                        session = sessionViewModel,
                         baseUrl = sessionViewModel.baseUrl,
                         onLogout = { sessionViewModel.logout() },
                         themeMode = themeMode,

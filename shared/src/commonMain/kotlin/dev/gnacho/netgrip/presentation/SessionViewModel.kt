@@ -239,6 +239,7 @@ class SessionViewModel(
                 forceLogin = false
                 upsertDevice(device)
                 refreshDeviceInfo(client, device)
+                networkOfDevice(device.id)?.let { importFleetInto(client, it) }
                 UiState.Ready
             }
             ApiResult.Unauthorized -> UiState.Error("El router no acepta ese token: puede haber sido revocado")
@@ -315,6 +316,7 @@ class SessionViewModel(
                 )
                 upsertDevice(device)
                 refreshDeviceInfo(client, device)
+                networkOfDevice(device.id)?.let { importFleetInto(client, it) }
                 UiState.Ready
             }
             ApiResult.Unauthorized -> UiState.Error("Usuario o contraseña incorrectos")
@@ -377,6 +379,7 @@ class SessionViewModel(
                 uiState = UiState.Ready
                 upsertDevice(device, networkOverride = networkId)
                 refreshDeviceInfo(client, device)
+                networkOfDevice(device.id)?.let { importFleetInto(client, it) }
                 ConnectResult.Ok
             }
             ApiResult.Unauthorized -> ConnectResult.Failure("Usuario o contraseña incorrectos")
@@ -461,13 +464,19 @@ class SessionViewModel(
     }
 
     fun renameNetwork(networkId: String, name: String) {
+        val network = sites.network(networkId) ?: return
+        updateNetwork(networkId, name, network.note)
+    }
+
+    /** Nombre y nota de acceso de una red (FRP, Tailscale, LAN...). */
+    fun updateNetwork(networkId: String, name: String, note: String) {
         val clean = name.trim()
         if (clean.isBlank()) {
             siteMessage = "Escribe un nombre para la red"
             return
         }
         val network = sites.network(networkId) ?: return
-        sites = sites.withNetwork(network.copy(name = clean))
+        sites = sites.withNetwork(network.copy(name = clean, note = note.trim().take(80)))
         persist()
     }
 
@@ -502,6 +511,9 @@ class SessionViewModel(
         val wasCurrent = sites.currentDeviceId == deviceId
         sites = sites.withoutDevice(network.id, deviceId)
         persist()
+        // Olvidar incluye las credenciales: la cookie o el token cifrados no
+        // se quedan huérfanos en el almacenamiento.
+        viewModelScope.launch { sessionManager.forgetSession(deviceId) }
         if (!wasCurrent) return
         val next = sites.currentNetwork?.devices?.firstOrNull()
         if (next == null) {
@@ -523,45 +535,96 @@ class SessionViewModel(
      */
     fun importFleet() {
         val client = api ?: run {
-            siteMessage = "Conéctate a un router para importar su fleet"
+            siteMessage = "Conéctate a un router para importar su flota"
             return
         }
         viewModelScope.launch {
-            when (val result = client.fleet()) {
-                is ApiResult.Ok -> {
-                    val network = currentNetwork
-                    if (network == null) {
-                        siteMessage = "Crea una red antes de importar"
-                        return@launch
-                    }
-                    var added = 0
-                    result.value.nodes.forEach { node ->
-                        val url = SiteRules.urlFromFleetAddress(node.address)
-                        if (url.isBlank()) return@forEach
-                        val id = SiteRules.deviceId(url)
-                        if (sites.device(id) != null) return@forEach
-                        sites = sites.withDevice(
-                            network.id,
-                            SavedDevice(
-                                id = id,
-                                url = url,
-                                name = node.name.takeIf { it.isNotBlank() }.orEmpty(),
-                                role = "router",
-                            ),
-                        )
-                        added++
-                    }
-                    persist()
-                    siteMessage = if (added == 0) {
-                        "No hay routers nuevos en el fleet"
-                    } else {
-                        "Añadidos $added routers del fleet"
-                    }
-                }
-                ApiResult.Unauthorized -> onSessionExpired()
-                else -> siteMessage = "No se pudo leer el fleet del router"
+            val network = currentNetwork
+            if (network == null) {
+                siteMessage = "Crea una red antes de importar"
+                return@launch
+            }
+            val added = importFleetInto(client, network.id, announce = false)
+            if (added < 0) {
+                siteMessage = "No se pudo leer la flota del router"
+                return@launch
+            }
+            siteMessage = if (added == 0) {
+                "No hay routers nuevos en la flota"
+            } else {
+                "Añadidos $added routers de la flota"
             }
         }
+    }
+
+    /**
+     * Añade a la red indicada los routers que el panel conoce en su flota y
+     * que aún no están en ninguna red. Devuelve cuántos añadió, o -1 si la
+     * lectura falló. Nunca guarda credenciales de la flota.
+     */
+    private suspend fun importFleetInto(client: NetGripApi, networkId: String, announce: Boolean = true): Int {
+        ensureSites()
+        val network = sites.network(networkId) ?: return 0
+        when (val result = client.fleet()) {
+            is ApiResult.Ok -> {
+                var added = 0
+                var state = sites
+                result.value.nodes.forEach { node ->
+                    val url = SiteRules.urlFromFleetAddress(node.address)
+                    if (url.isBlank()) return@forEach
+                    val id = SiteRules.deviceId(url)
+                    if (state.device(id) != null) return@forEach
+                    state = state.withDevice(
+                        network.id,
+                        SavedDevice(
+                            id = id,
+                            url = url,
+                            name = node.name.takeIf { it.isNotBlank() }.orEmpty(),
+                        ),
+                    )
+                    added++
+                }
+                if (added > 0) {
+                    sites = state
+                    persist()
+                    if (announce) siteMessage = "Añadidos $added routers de la flota"
+                }
+                return added
+            }
+            ApiResult.Unauthorized -> {
+                onSessionExpired()
+                return -1
+            }
+            else -> return -1
+        }
+    }
+
+    /** Red que contiene el dispositivo, si está en alguna. */
+    private fun networkOfDevice(deviceId: String): String? =
+        sites.networks.firstOrNull { net -> net.devices.any { it.id == deviceId } }?.id
+
+    /**
+     * Cambia la dirección de un dispositivo sin perder su sitio: conecta con
+     * la nueva URL en la misma red y, si el id cambia (sale del nombre de la
+     * URL), quita el registro viejo con sus credenciales.
+     */
+    suspend fun changeDeviceAddress(
+        deviceId: String,
+        url: String,
+        username: String,
+        password: String,
+        trustHost: String? = null,
+        trustFingerprint: String? = null,
+    ): ConnectResult {
+        ensureSites()
+        val old = sites.device(deviceId) ?: return ConnectResult.Failure("Ese dispositivo ya no está en la lista")
+        val networkId = sites.networks.firstOrNull { net -> net.devices.any { it.id == deviceId } }?.id
+        val result = connectDevice(url, username, password, trustHost, trustFingerprint, networkId = networkId)
+        if (result is ConnectResult.Ok) {
+            val newId = SiteRules.deviceId(SiteRules.normalizeUrl(url))
+            if (newId != old.id) removeDevice(old.id)
+        }
+        return result
     }
 
     /**

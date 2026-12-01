@@ -22,12 +22,16 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -145,13 +149,11 @@ fun NetworksListScreen(
         )
     }
     renaming?.let { network ->
-        NameDialog(
-            title = "Renombrar red",
-            initial = network.name,
-            confirmLabel = "Guardar",
+        NetworkEditDialog(
+            network = network,
             onDismiss = { renaming = null },
-            onConfirm = { name ->
-                viewModel.renameNetwork(network.id, name)
+            onConfirm = { name, note ->
+                viewModel.updateNetwork(network.id, name, note)
                 renaming = null
             },
         )
@@ -432,6 +434,15 @@ private fun NetworkCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (network.note.isNotBlank()) {
+                    Text(
+                        network.note,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             if (selected) Pill("Actual", Tone.SUCCESS)
             IconButton(onClick = onRename) {
@@ -512,4 +523,50 @@ private fun DeviceCard(
             }
         }
     }
+}
+
+/**
+ * Nombre y nota de acceso de una red. La nota dice como se llega a ella (LAN,
+ * FRP, Tailscale...) para no tener que recordarlo; no cambia la conexion.
+ */
+@Composable
+private fun NetworkEditDialog(
+    network: SavedNetwork,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, note: String) -> Unit,
+) {
+    var name by remember { mutableStateOf(network.name) }
+    var note by remember { mutableStateOf(network.note) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Editar red") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(40) },
+                    singleLine = true,
+                    label = { Text("Nombre") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(80) },
+                    singleLine = true,
+                    label = { Text("Cómo se conecta") },
+                    placeholder = { Text("LAN, FRP, Tailscale...") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "Es una nota para ti: no cambia cómo conecta la app.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(name, note) }, enabled = name.isNotBlank()) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
 }
