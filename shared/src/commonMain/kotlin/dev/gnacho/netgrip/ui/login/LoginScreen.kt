@@ -35,6 +35,7 @@ fun LoginScreen(
         mutableStateOf<LoginTarget?>(initialUrl?.takeIf { it.isNotBlank() }?.let { LoginTarget(baseUrl = it) })
     }
     var showManualEntry by remember { mutableStateOf(false) }
+    var showPair by remember { mutableStateOf(false) }
 
     platformBackHandler(target != null) {
         if (viewModel.uiState !is UiState.Loading) {
@@ -65,6 +66,10 @@ fun LoginScreen(
                 target = LoginTarget.fromRouter(router)
             },
             onManual = { showManualEntry = true },
+            onPair = {
+                viewModel.resetLoginState()
+                showPair = true
+            },
             savedNetworks = viewModel.sites.networks,
             onSelectSaved = { device ->
                 viewModel.resetLoginState()
@@ -73,6 +78,16 @@ fun LoginScreen(
                         target = LoginTarget(baseUrl = device.url)
                     }
                 }
+            },
+        )
+    }
+
+    if (showPair) {
+        PairSheet(
+            viewModel = viewModel,
+            onDismiss = {
+                showPair = false
+                viewModel.resetLoginState()
             },
         )
     }

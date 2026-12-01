@@ -26,13 +26,17 @@ A Remote access tab shows Tailscale, WireGuard, OpenVPN, DDNS and the WAN exposu
 
 The app can also hold as many networks and routers as needed. The header has a network selector and a device selector, each with its own sheet, and every router keeps its own encrypted session. Devices can be added by URL with inline credentials, or imported from the router fleet. See [docs/multi-network.md](docs/multi-network.md).
 
+An SQM tab shows the router's traffic shaping and runs its bufferbloat test, printing the grades and delays the router measured and applying rates with a confirmation. See [docs/sqm.md](docs/sqm.md).
+
+A phone can now be paired with a per-device token instead of the router password: the router prints a `netgrip://pair` link, the app stores the token encrypted and a `viewer` token is read-only everywhere. See [docs/pairing.md](docs/pairing.md).
+
 A Traffic tab shows who moved the most bytes and which protocols and applications did it, taken from the router accounting (`nlbwmon`) and its DPI (`netifyd`). Counters are shown as the router measured them, never turned into rates. Each device can also carry a data quota, a bandwidth limit and a parental schedule, every change confirmed and re-read. See [docs/traffic.md](docs/traffic.md).
 
 A Fleet tab lists the routers the panel manages together, checks one or all of them for version and reachability, shows which peers are announcing themselves on the LAN and adopts them with their password, which the panel verifies before storing anything; the adopted router is also added to the network chosen in the dialog. It also updates the ones with a new version in a batch, one after another, reporting per device what was updated, what could not be confirmed, what failed and what was skipped and why, and it can be stopped at the next poll. See [docs/fleet.md](docs/fleet.md).
 
 A Storage tab lists the disks the router sees and mounts or unmounts them: the mount dialog takes the mount point and a read-only switch, and only mounts created from the panel can be unmounted, so a hand-made one is shown without a button. See [docs/storage.md](docs/storage.md).
 
-359 Android host tests and the debug APK build pass. Emulator tests are done against a mock API, and the traffic, fleet and storage tabs have been checked against a real AX9000 through a local bridge that answered the login with a panel session: everything they show came from the router.
+372 Android host tests and the debug APK build pass. Emulator tests are done against a mock API, and the traffic, fleet and storage tabs have been checked against a real AX9000 through a local bridge that answered the login with a panel session: everything they show came from the router.
 
 The shell is described in [docs/readonly-shell.md](docs/readonly-shell.md), the client writes in [docs/client-writes.md](docs/client-writes.md), the WiFi writes in [docs/wifi-writes.md](docs/wifi-writes.md), the traffic readings in [docs/traffic.md](docs/traffic.md), the system actions in [docs/system-actions.md](docs/system-actions.md), remote access in [docs/remote-access.md](docs/remote-access.md) and the network and device handling in [docs/multi-network.md](docs/multi-network.md).
 
