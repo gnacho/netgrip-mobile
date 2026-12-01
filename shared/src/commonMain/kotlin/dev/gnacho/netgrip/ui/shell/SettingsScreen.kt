@@ -51,6 +51,8 @@ import dev.gnacho.netgrip.data.dto.SelfUpdateScheduleDto
 import dev.gnacho.netgrip.data.dto.TelegramDto
 import dev.gnacho.netgrip.domain.format.Formats
 import dev.gnacho.netgrip.data.dto.UpdateCheckDto
+import dev.gnacho.netgrip.presentation.ConnectResult
+import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.SettingsState
 import dev.gnacho.netgrip.presentation.ShellViewModel
 import dev.gnacho.netgrip.ui.common.Banner
@@ -74,6 +76,7 @@ import dev.gnacho.netgrip.ui.theme.netGrip
 @Composable
 fun SettingsScreen(
     viewModel: ShellViewModel,
+    session: SessionViewModel,
     baseUrl: String?,
     onLogout: () -> Unit,
     themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -113,6 +116,7 @@ fun SettingsScreen(
             state.error?.let { message -> item { InlineWarning(message) } }
             item { AppearanceCard(themeMode, onThemeModeChange) }
             item { DeviceCard(state.board) }
+            item { AppDeviceCard(session, baseUrl) }
             item { ModeCard(state.mode) }
             item { AccessCard(state.access) }
             item { MdnsCard(state.mdns) }
@@ -1073,4 +1077,83 @@ private fun NtfyDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
+}
+
+/**
+ * Este dispositivo tal como lo ve la app: a qué router está conectada, con qué
+ * permiso y desde qué dirección. Cambiar la dirección no obliga a crear el
+ * dispositivo otra vez: se reconecta en la misma red y el registro viejo se
+ * retira.
+ */
+@Composable
+private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
+    var editing by remember { mutableStateOf(false) }
+    var forgetting by remember { mutableStateOf(false) }
+    val device = session.currentDevice
+    val role = session.authRole
+    val roleLabel = when (role) {
+        "owner" -> "Propietario"
+        "viewer" -> "Solo lectura"
+        else -> "Sin sesión"
+    }
+
+    NetGripCard(
+        eyebrow = "App",
+        title = "Este dispositivo",
+        subtitle = device?.label ?: "Sin dispositivo activo",
+        icon = NetGripIcons.Router,
+        iconTone = if (role == "viewer") Tone.WARN else Tone.ACCENT,
+    ) {
+        InfoRow("Dirección", baseUrl ?: device?.url ?: "-", mono = true)
+        InfoRow("Permiso", roleLabel)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill(if (role == "viewer") "Solo lectura" else "Dentro", if (role == "viewer") Tone.WARN else Tone.SUCCESS, dot = false)
+            if (session.currentNetwork != null) Pill(session.currentNetwork!!.name, Tone.NEUTRAL, dot = false)
+        }
+        Spacer(Modifier.size(10.dp))
+        OutlinedButton(
+            onClick = { editing = true },
+            enabled = device != null,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+        ) { Text("Cambiar dirección del router") }
+        Spacer(Modifier.size(8.dp))
+        TextButton(
+            onClick = { forgetting = true },
+            enabled = device != null,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Olvidar este dispositivo") }
+        if (role == "viewer") {
+            Spacer(Modifier.size(8.dp))
+            Text(
+                "Este móvil entró con un token de solo lectura: el router rechaza cualquier cambio.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    if (editing && device != null) {
+        DeviceLoginDialog(
+            title = "Cambiar dirección",
+            initialUrl = device.url,
+            onDismiss = { editing = false },
+            onConnected = { editing = false },
+            connect = { url, user, pass, host, fingerprint ->
+                session.changeDeviceAddress(device.id, url, user, pass, host, fingerprint)
+            },
+        )
+    }
+    if (forgetting && device != null) {
+        ConfirmDialog(
+            title = "Olvidar ${device.label}",
+            body = "Se quita de la app con su sesión guardada. El router no cambia y la contraseña sigue igual.",
+            confirmLabel = "Olvidar",
+            onDismiss = { forgetting = false },
+            onConfirm = {
+                forgetting = false
+                session.removeDevice(device.id)
+            },
+        )
+    }
 }

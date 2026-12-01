@@ -503,8 +503,9 @@ class SessionSitesTest {
 
         assertIs<ConnectResult.Ok>(result)
         assertEquals("net-ofi", viewModel.sites.currentNetworkId)
-        assertEquals(1, viewModel.sites.network("net-ofi")?.devices?.size)
-        assertEquals("http://192.168.1.9:8080", viewModel.sites.network("net-ofi")?.devices?.single()?.url)
+        // El conectado va a la red pedida; la flota de su panel también.
+        val oficina = viewModel.sites.network("net-ofi")?.devices.orEmpty()
+        assertTrue(oficina.any { it.url == "http://192.168.1.9:8080" }, "falta el router conectado: $oficina")
         assertEquals(1, viewModel.sites.network("net-casa")?.devices?.size)
     }
 

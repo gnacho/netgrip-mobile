@@ -25,6 +25,11 @@ data class SavedNetwork(
     val id: String,
     val name: String,
     val devices: List<SavedDevice> = emptyList(),
+    /**
+     * Como se llega a esta red (LAN, FRP, Tailscale, VPN...). Es una nota
+     * libre: no cambia como conecta la app, sirve para no tener que recordarlo.
+     */
+    val note: String = "",
 )
 
 /** Estado persistido del selector de red y dispositivo. */
