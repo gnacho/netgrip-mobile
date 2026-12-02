@@ -46,7 +46,7 @@ with servers, identity and a privacy model, and it is not in scope.
 | Remote SSH | Terminal through the cloud | Dropbear settings only | No | SSH terminal in the panel or the app |
 | Alerts | Email: online, offline, new client, block | Telegram, ntfy and email (SMTP): WAN, new client, quota, self-update, fleet node offline | Telegram, ntfy and email with test | Fleet-wide alert history |
 | Fleet monitoring | Continuous online/offline | TCP probe every 5 minutes, edge-triggered alerts | Reads the state | Nothing material |
-| Batch configuration | Any setting to many devices | SQM across the fleet, usteer across the fleet | SQM and reboot | Templates for WiFi, firewall, LAN |
+| Batch configuration | Any setting to many devices | SQM, WiFi and usteer across the fleet, with a per-node verdict | SQM and reboot | Templates for firewall and LAN |
 | Logs | Activity, device, upgrade, alert, settings | Device log and change audit (who, what, status) | Reads the device log | Audit view in the app |
 | LEDs | No | Read only | Read only | Writing them (GoodCloud cannot either) |
 | Sharing access | Another account, expiry | Per-device tokens with owner/viewer roles, revoked one at a time, minted from the panel with a QR | Pairs, shows the role | Person accounts and expiring shares |
@@ -69,8 +69,9 @@ with servers, identity and a privacy model, and it is not in scope.
 
 ## What is left, in order
 
-1. **Templates beyond SQM**: the same per-node row and rollback for WiFi,
-   firewall and LAN. The shape is proven by the fleet SQM action.
+1. **Templates for firewall and LAN**: SQM and WiFi already share the same
+   per-node row, rollback and keep. Firewall and LAN are the next two, and
+   both touch connectivity, so they need the confirm window the node arms.
 2. **SSH terminal** in the panel with an explicit, logged session.
 3. **Person accounts and expiring shares**: today a token is a device, not a
    person, and it does not expire.
