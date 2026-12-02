@@ -87,8 +87,17 @@ fun FleetScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // Avisos arriba: el resultado de una accion no puede nacer
+                // fuera de la pantalla.
+                state.actionError?.let { message -> item { Banner(message, Tone.DANGER) } }
+                state.actionMessage?.let { message -> item { Banner(message, Tone.SUCCESS) } }
                 item {
                     SummaryCard(state, summary, viewModel)
+                }
+                if (state.rebootRows.isNotEmpty()) {
+                    item {
+                        RebootRowsCard(state.rebootRows)
+                    }
                 }
                 if (state.batch.tasks.isNotEmpty()) {
                     item {
@@ -125,8 +134,6 @@ fun FleetScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                state.actionError?.let { message -> item { Banner(message, Tone.DANGER) } }
-                state.actionMessage?.let { message -> item { Banner(message, Tone.SUCCESS) } }
             }
         }
     }
@@ -597,4 +604,52 @@ private fun AdoptDialog(
             TextButton(onClick = onDismiss) { Text("Cancelar") }
         },
     )
+}
+
+/** Resultado por nodo del ultimo reinicio de flota (#961). */
+@Composable
+private fun RebootRowsCard(rows: List<dev.gnacho.netgrip.data.dto.FleetActionRowDto>) {
+    NetGripCard(
+        eyebrow = "Reinicio",
+        title = "Resultado por router",
+        subtitle = "Lo que respondió cada nodo, en orden",
+        icon = NetGripIcons.Refresh,
+    ) {
+        rows.forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        row.name.ifBlank { row.id },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    row.error?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                val tone = when (row.state) {
+                    "applied" -> Tone.SUCCESS
+                    "rolled_back", "unconfirmed" -> Tone.WARN
+                    "failed" -> Tone.DANGER
+                    else -> Tone.NEUTRAL
+                }
+                val label = when (row.state) {
+                    "applied" -> "Reiniciado"
+                    "rolled_back" -> "Deshecho"
+                    "unconfirmed" -> "Sin confirmar"
+                    "failed" -> "Falló"
+                    "skipped" -> "Omitido"
+                    else -> row.state
+                }
+                Pill(label, tone, dot = false)
+            }
+        }
+    }
 }
