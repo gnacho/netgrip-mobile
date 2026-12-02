@@ -52,6 +52,7 @@ import dev.gnacho.netgrip.ui.common.Banner
 import dev.gnacho.netgrip.ui.common.EmptyStateView
 import dev.gnacho.netgrip.ui.common.ErrorBox
 import dev.gnacho.netgrip.ui.common.LoadingBox
+import dev.gnacho.netgrip.ui.common.IconTile
 import dev.gnacho.netgrip.ui.common.NetGripCard
 import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
@@ -138,6 +139,7 @@ private fun SummaryCard(
     viewModel: ShellViewModel,
 ) {
     var confirmUpdate by remember { mutableStateOf(false) }
+    var confirmReboot by remember { mutableStateOf(false) }
     val candidates = FleetRules.updateCandidates(state.nodes)
     NetGripCard(
         eyebrow = "Flota",
@@ -208,6 +210,51 @@ private fun SummaryCard(
                 )
             }
         }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { confirmReboot = true },
+            enabled = summary.total > 0 && !state.rebooting && !state.checkingAll && !state.batch.running,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            if (state.rebooting) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("Reiniciando la flota")
+            } else {
+                Icon(NetGripIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Reiniciar la flota")
+            }
+        }
+    }
+    if (confirmReboot) {
+        AlertDialog(
+            onDismissRequest = { confirmReboot = false },
+            icon = { IconTile(NetGripIcons.Warning, Tone.DANGER) },
+            title = { Text("Reiniciar ${summary.total} routers") },
+            text = {
+                Text(
+                    "Se reinician uno a uno, en orden. Cada router corta su red un momento. " +
+                        "El que se corta al reiniciar queda como \"sin confirmar\", no como fallo; " +
+                        "los que no tengan contraseña guardada se omiten con su motivo.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmReboot = false
+                        viewModel.rebootFleet()
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) { Text("Reiniciar") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReboot = false }) { Text("Cancelar") } },
+        )
     }
     if (confirmUpdate) {
         AlertDialog(

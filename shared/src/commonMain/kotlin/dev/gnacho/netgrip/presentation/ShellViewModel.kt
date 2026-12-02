@@ -10,6 +10,8 @@ import dev.gnacho.netgrip.data.dto.ClientDto
 import dev.gnacho.netgrip.data.dto.ClientMetaEntryDto
 import dev.gnacho.netgrip.data.dto.ClientMetaDto
 import dev.gnacho.netgrip.data.dto.ClientsDto
+import dev.gnacho.netgrip.data.dto.EmailDto
+import dev.gnacho.netgrip.data.dto.EmailSetRequest
 import dev.gnacho.netgrip.data.dto.EthPortDto
 import dev.gnacho.netgrip.data.dto.BufferbloatResultDto
 import dev.gnacho.netgrip.data.dto.SQMConfigRequest
@@ -21,6 +23,7 @@ import dev.gnacho.netgrip.data.dto.DpiAppDto
 import dev.gnacho.netgrip.data.dto.DpiProbeDto
 import dev.gnacho.netgrip.data.dto.DpiTimelineDto
 import dev.gnacho.netgrip.data.dto.DiscoveredPeerDto
+import dev.gnacho.netgrip.data.dto.FleetActionRowDto
 import dev.gnacho.netgrip.data.dto.FleetAdoptRequest
 import dev.gnacho.netgrip.data.dto.FleetNodeDto
 import dev.gnacho.netgrip.data.dto.NlbwUsageDto
@@ -289,6 +292,10 @@ data class FleetState(
     val actionError: String? = null,
     /** Lote de actualizaciones y su resultado por dispositivo. */
     val batch: FleetBatchState = FleetBatchState(),
+    /** Reinicio de toda la flota en curso. */
+    val rebooting: Boolean = false,
+    /** Resultado por nodo del ultimo reinicio de flota. */
+    val rebootRows: List<FleetActionRowDto> = emptyList(),
 )
 
 /** Estado de la pestana Almacenamiento: discos del router. */
@@ -339,9 +346,10 @@ data class SettingsState(
     /** Programacion de la autoactualizacion del panel. */
     val selfUpdateSchedule: SelfUpdateScheduleDto? = null,
     val scheduleSaving: Boolean = false,
-    /** Avisos por Telegram y ntfy. */
+    /** Avisos por Telegram, ntfy y email. */
     val telegram: TelegramDto? = null,
     val ntfy: NtfyDto? = null,
+    val email: EmailDto? = null,
     val notifyBusy: Boolean = false,
     /** Acciones de sistema en curso (reinicio, contrasena). */
     val actionBusy: Boolean = false,
@@ -1271,6 +1279,32 @@ class ShellViewModel(
     }
 
     /** POST /api/fleet/check-all: el panel los comprueba todos en paralelo. */
+    /**
+     * POST /api/fleet/reboot: reinicia todos los nodos, uno a uno. La respuesta
+     * trae una fila por nodo; no se resume en un "ok".
+     */
+    fun rebootFleet() {
+        if (_fleet.value.rebooting || _fleet.value.batch.running) return
+        viewModelScope.launch {
+            _fleet.update { it.copy(rebooting = true, rebootRows = emptyList(), actionMessage = null, actionError = null) }
+            when (val result = api.rebootFleet()) {
+                is ApiResult.Ok -> {
+                    val rows = result.value.results
+                    val applied = rows.count { it.state == "applied" }
+                    val unconfirmed = rows.count { it.state == "unconfirmed" }
+                    _fleet.update {
+                        it.copy(
+                            rebooting = false,
+                            rebootRows = rows,
+                            actionMessage = "Reinicio enviado: $applied confirmados, $unconfirmed sin confirmar",
+                        )
+                    }
+                }
+                else -> _fleet.update { it.copy(rebooting = false, actionError = failWith(result)) }
+            }
+        }
+    }
+
     fun checkAllFleet() {
         val state = _fleet.value
         if (state.checkingAll || state.checkingId != null) return
@@ -1899,6 +1933,7 @@ class ShellViewModel(
                 val schedule = async { api.selfUpdateSchedule() }
                 val telegram = async { api.telegram() }
                 val ntfy = async { api.ntfy() }
+                val email = async { api.email() }
                 merge(board.await()) { next = next.copy(board = it) }
                 merge(mode.await()) { next = next.copy(mode = it) }
                 merge(access.await()) { next = next.copy(access = it) }
@@ -1917,6 +1952,9 @@ class ShellViewModel(
                 }
                 (ntfy.await() as? ApiResult.Ok)?.let { result ->
                     next = next.copy(ntfy = result.value)
+                }
+                (email.await() as? ApiResult.Ok)?.let { result ->
+                    next = next.copy(email = result.value)
                 }
             }
             _settings.value = next.copy(error = failure)
@@ -2165,6 +2203,37 @@ class ShellViewModel(
     }
 
     /** POST /api/ntfy. */
+    /** POST /api/email: guarda sin devolver la contrasena. */
+    fun saveEmail(request: EmailSetRequest) {
+        if (_settings.value.notifyBusy) return
+        viewModelScope.launch {
+            _settings.update { it.copy(notifyBusy = true, actionMessage = null, actionError = null) }
+            when (val result = api.setEmail(request)) {
+                is ApiResult.Ok -> _settings.update {
+                    it.copy(notifyBusy = false, email = result.value, actionMessage = "Email guardado")
+                }
+                else -> _settings.update { it.copy(notifyBusy = false, actionError = failWith(result)) }
+            }
+        }
+    }
+
+    /** POST /api/email/test con la configuracion ya guardada. */
+    fun testEmail() {
+        if (_settings.value.notifyBusy) return
+        viewModelScope.launch {
+            _settings.update { it.copy(notifyBusy = true, actionMessage = null, actionError = null) }
+            when (val result = api.testEmail()) {
+                is ApiResult.Ok -> _settings.update {
+                    it.copy(
+                        notifyBusy = false,
+                        actionMessage = if (result.value.ok) "Correo de prueba enviado" else "El router no confirmó el envío",
+                    )
+                }
+                else -> _settings.update { it.copy(notifyBusy = false, actionError = failWith(result)) }
+            }
+        }
+    }
+
     fun saveNtfy(server: String, topic: String, token: String, enabled: Boolean) {
         if (_settings.value.notifyBusy) return
         viewModelScope.launch {

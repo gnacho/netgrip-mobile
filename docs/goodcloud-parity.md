@@ -1,148 +1,79 @@
-# GoodCloud parity plan
+# GoodCloud parity
 
-Analysis of what GL.iNet GoodCloud offers, what NetGrip already has behind its API, and what the Android app still needs to reach the same management surface.
+What GL.iNet GoodCloud offers, what NetGrip has today, and the gaps that are
+left. Two surfaces count: the router panel (`gnacho/netgrip`, 300+ API routes)
+and this Android app.
 
 ## Sources
 
-- GL.iNet Router Docs 4, GoodCloud: <https://docs.gl-inet.com/router/en/4/interface_guide/cloud/>
+- GL.iNet Router Docs 4, GoodCloud: <https://docs.gl-inet.com/router/en/4/interface_guide/cloud/> (December 2026)
 - GoodCloud Site to Site: <https://docs.gl-inet.com/router/en/4/tutorials/goodcloud_site_to_site/>
-- GoodCloud product page and plans: <https://www.gl-inet.com/en-us/pages/goodcloud>
-- GL.iNet mobile app listing, for the phone-side feature set: <https://play.google.com/store/apps/details?id=xyz.goodcloud.glinet>
+- NetGrip route table: `internal/server/server.go`
+- NetGrip Mobile tabs and tests, this repository
 
-## What GoodCloud actually offers
+## What GoodCloud offers
 
-| Area | Capability |
-|---|---|
-| Status | Online and offline state, RAM usage, load average, uptime, model, firmware, MAC, IP |
-| Alerts | Email rules for online and offline changes, new clients and block events (one rule per individual user) |
-| WiFi | Read and change SSID and password remotely |
-| Clients | Connected device list, real time traffic, block a client |
-| Remote access | Remote web admin panel and remote SSH through the cloud relay, no public IP needed |
-| Sharing | Share a device with another account, with an expiry for support sessions |
-| Batch | Reboot and firmware upgrade across many devices, configuration templates, bulk import by spreadsheet, device groups |
-| Site to site | Encrypted tunnel between 2 to 10 routers, one of them with a public IP |
-| Logs | Activity, device, upgrade, alert and settings logs |
-| Business | Organizations, inventory for resellers, white label, cloud to cloud integration |
-| Hardware specific | LTE signal (cellular models), BLE MQTT bridge |
+Status and online monitoring, RAM and load, email alarms for online, offline,
+new clients and blocks, remote web GUI and remote SSH through the cloud,
+configuration of wireless, Ethernet, security, port forwarding, LAN and system
+on one device or many, batch reboot and scheduled batch firmware upgrades,
+Site to Site tunnels, sharing a device with another account, logs (activity,
+device, upgrade, alert, settings), and the business layer (organizations,
+inventory, white label, multi-account).
 
-The GL.iNet mobile app adds: first time setup and password change, mesh setup, VPN client configuration, pausing WiFi, LED control and firmware update.
+## The architectural difference
 
-## The difference that matters
+GoodCloud is an account plus a relay: the router opens an outbound tunnel to a
+GL.iNet server and the account reaches it there. NetGrip is a router panel with
+an HTTP API; remote access is transport, and NetGrip ships three (Tailscale,
+WireGuard/OpenVPN and DDNS). Building a branded relay is a separate product
+with servers, identity and a privacy model, and it is not in scope.
 
-GoodCloud is a cloud account plus a relay: the router opens an outbound tunnel to a GL.iNet server and the account reaches it there. NetGrip is a router local panel with an HTTP API. Two consequences for this plan:
+## Comparison
 
-1. **Almost every GoodCloud management feature already exists in NetGrip's API.** The server registers 248 API routes, including WiFi writes, clients, blocking, traffic accounting, DPI, quotas, parental control, firewall exposure, DDNS, WireGuard, OpenVPN, Tailscale, firmware update with progress, config snapshots with rollback, fleet operations and Telegram and ntfy notifications. The gap is mostly the Android UI, not the backend.
-2. **Reaching a router from outside the LAN is transport, not a feature.** NetGrip already ships three: DDNS entries, WireGuard and OpenVPN servers, and Tailscale. The app should guide the user to one of them and open the router through it. Building a fourth, NetGrip branded relay, is a separate product decision with hosting, identity and privacy costs.
-
-## Verified state
-
-### NetGrip server (route table, `internal/server/server.go`)
-
-| Block | Endpoints |
-|---|---|
-| System and identity | `GET /api/board`, `GET /api/system`, `GET /api/history` (traffic ring), `GET /api/mode`, `POST /api/reboot`, `POST /api/password` |
-| Firmware | Router: `GET /api/update`, `POST /api/update` (sysupgrade), `GET /api/packages`, `POST /api/packages/upgrade`. NetGrip binary: `GET /api/selfupdate`, `POST /api/selfupdate`, `GET /api/selfupdate/status`, `GET|PUT /api/selfupdate/schedule` |
-| WiFi | `GET|POST /api/wifi`, `POST /api/wifi/radio`, `POST /api/wifichan`, `GET|POST /api/guestwifi`, `GET|POST /api/iotwifi`, `GET|POST /api/wifischedule` |
-| Clients | `GET /api/clients`, `GET|POST /api/clients/meta`, `POST /api/clients/block`, `POST /api/clients/reserve`, `POST /api/wol` |
-| Traffic | `GET /api/nlbwmon`, `GET /api/nlbwmon/top`, `POST /api/nlbwmon`, `GET /api/dpi`, `GET /api/dpi/apps`, `GET /api/dpi/timeline` |
-| Policy | `GET|POST /api/quotas`, `GET|POST /api/nftqos`, `GET|POST|DELETE /api/parental`, `GET|POST /api/mac-acl` |
-| Remote access | `GET|POST /api/ddns`, `POST /api/ddns/force`, `GET /api/wireguard`, `GET /api/openvpn`, `GET /api/tailscale`, `GET|POST /api/remoteaccess` |
-| Notifications | `GET|POST /api/telegram`, `POST /api/telegram/test`, `GET|POST /api/ntfy`, `POST /api/ntfy/test` |
-| Config | `GET /api/config/snapshots`, `POST /api/config/snapshot`, `GET /api/config/snapshot/export`, `GET /api/config/diff`, `POST /api/config/rollback`, `GET|POST /api/push-config` |
-| Fleet | `GET|POST|DELETE /api/fleet`, `POST /api/fleet/check`, `POST /api/fleet/check-all`, `POST /api/fleet/update`, `POST /api/fleet/adopt`, `GET /api/fleet/discovered` |
-| Diagnostics | `GET /api/diagnostics/selftest`, `POST /api/diagnostics` |
-
-Not present in the route table: device logs, LED control, email alerts, user accounts or sharing, SMS or modem status.
-
-### Android app 0.3.0
-
-| Screen | State |
-|---|---|
-| Panel | Health, WAN, resources, chassis, client summary, 24 hour traffic chart |
-| Clientes | List, search, detail, rename, device type, block and unblock, reserve, Wake on LAN |
-| WiFi | Read only: SSIDs, bands, encryption, radios |
-| Puertos | Read only: link state, speed, devices, degraded link |
-| Ajustes | Read only: board, mode, access, mDNS, update state, theme, logout |
-| Shell | Multiple networks and devices, per device session, fleet import |
-
-## Gap table
-
-| GoodCloud capability | NetGrip API | App today | Work | Where |
+| Area | GoodCloud | NetGrip panel | App | Left |
 |---|---|---|---|---|
-| Status, RAM, load, uptime | Yes | Done | Nothing | App |
-| Clients and blocking | Yes | Done | Nothing | App |
-| WiFi read | Yes | Done | Nothing | App |
-| WiFi change (SSID, key, radio, channel) | Yes | Missing | Write UI with confirmation | App |
-| Guest and IoT WiFi | Yes | Missing | Screens plus writes | App |
-| WiFi schedule | Yes | Missing | Schedule editor | App |
-| Reboot | Yes | Missing | Confirmation, disconnect handling | App |
-| Router firmware update (sysupgrade) | Yes | Missing | Update flow with confirmation and reconnect | App |
-| NetGrip binary update and schedule | Yes | Read only | Update flow with progress and schedule | App |
-| Administrator password change | Yes | Missing | Change with re-login and warning | App |
-| Real time per client traffic | Yes (nlbwmon, DPI) | Missing | Traffic screen and per client detail | App |
-| Quotas, QoS, parental | Yes | Missing | Editors per client | App |
-| Remote access status and setup | Yes (DDNS, WireGuard, OpenVPN, Tailscale, WAN exposure) | Missing | Remote access screen | App |
-| Alerts (Telegram, ntfy) | Yes | Missing | Configuration and test | App |
-| Logs | No | Missing | New endpoint | Server |
-| LED control | No | Missing | New endpoint | Server |
-| Email alerts | No | Missing | SMTP channel or documented alternative | Server |
-| Config snapshots and rollback | Yes | Missing | Snapshot list, export, rollback | App |
-| Batch reboot, update, push config | Yes (fleet) | Partial (import only) | Multi device actions from the app | App |
-| Sharing with other people | No | Missing | Identity and ACL | Server, product |
-| Site to site | Partial (WireGuard server) | Missing | Orchestration, not a phone screen | Server |
-| Organizations, VAR, white label | No | Not applicable | Out of scope | None |
-| LTE signal, SMS | No | Not applicable | No cellular hardware | None |
-| BLE MQTT bridge, mesh | No | Not applicable | GL specific, NetGrip uses usteer | None |
+| Status, RAM, load, uptime, model, firmware, MAC, IP | Yes | Yes | Yes | Nothing |
+| Clients, real-time traffic, block | Yes | Yes, plus reservations, type and Wake-on-LAN | Yes | Real-time is sampled (nlbwmon windows), not instant |
+| WiFi | SSID and key | SSIDs, guest, IoT, radios, channels, schedules | Yes | Nothing |
+| Network settings | Wireless, Ethernet, security, port forwarding, LAN, system | Same and more (VLANs, MultiWAN, mDNS, UPnP) | Almost all | VLAN editor in the app |
+| Quotas, QoS, parental | No | Yes | Yes | Nothing, we are ahead |
+| SQM and bufferbloat | Yes | Yes | Yes, own tab | Nothing |
+| Firmware update | Single and batch, scheduled, queued while offline | Single and scheduled; fleet batch | Single and fleet batch | Queue upgrades for routers that are off |
+| Reboot | Single and batch | Single and fleet batch (per-node verdict) | Single and fleet batch | Nothing |
+| Factory reset | Yes | No, on purpose | No | Nothing |
+| Remote GUI | Router web panel through the cloud | The panel is the GUI, reached over a tunnel | No embedded web | A relay, which is out of scope |
+| Remote SSH | Terminal through the cloud | Dropbear settings only | No | SSH terminal in the panel or the app |
+| Alerts | Email: online, offline, new client, block | Telegram, ntfy and email (SMTP): WAN, new client, quota, self-update, fleet node offline | Telegram, ntfy and email with test | Fleet-wide alert history |
+| Fleet monitoring | Continuous online/offline | TCP probe every 5 minutes, edge-triggered alerts | Reads the state | Nothing material |
+| Batch configuration | Any setting to many devices | SQM across the fleet, usteer across the fleet | SQM and reboot | Templates for WiFi, firewall, LAN |
+| Logs | Activity, device, upgrade, alert, settings | Device log and change audit (who, what, status) | Reads the device log | Audit view in the app |
+| LEDs | No | Read only | Read only | Writing them (GoodCloud cannot either) |
+| Sharing access | Another account, expiry | Per-device tokens with owner/viewer roles, revoked one at a time, minted from the panel with a QR | Pairs, shows the role | Person accounts and expiring shares |
+| Site to Site | Tunnel orchestrated for 2 to 10 routers | WireGuard server and peers, not orchestrated | No | A site-to-site assistant |
+| First-run setup from the phone | The GL app configures a new router | Wizard in the panel | No, needs a working panel | Setup wizard in the app |
+| Multi-tenant | Organizations, inventory, white label | No | No | Out of scope |
 
 ## What not to port, and why
 
-- **Organizations, inventory, white label, bulk import by spreadsheet.** They exist so a reseller can manage customers. A self hosted panel with one administrator per device does not need a second layer of tenancy, and adding it would put an account system in front of the router credentials.
-- **Cloud relay for remote access.** It is the one GoodCloud feature that cannot be copied as a UI. It needs servers, an identity provider and a privacy model. NetGrip already has three self hosted transports, and the phone can reach them without new infrastructure.
-- **LTE, SMS, BLE, mesh.** Tied to hardware and firmware that NetGrip does not target.
-- **Site to site as a phone feature.** The tunnel is configured on the routers; the app can show its state, not build it.
+- **Cloud relay**: servers, identity and a privacy model. Tailscale already
+  solves the reach, and `docs/tsnet-spike.md` measured embedding it and
+  rejected it for now.
+- **Organizations, inventory, white label, bulk import by spreadsheet**: they
+  exist so a reseller can manage customers, and they put an account layer in
+  front of router credentials.
+- **LTE, SMS, BLE, mesh**: tied to GL hardware and firmware. NetGrip covers
+  roaming with usteer instead.
+- **Factory reset from the panel**: a wrong click that cannot be undone from
+  the phone.
 
-## Phases
+## What is left, in order
 
-### Phase 1: app only, API already exists
-
-1. WiFi writes: SSID and key, radio on or off, channel, guest network, IoT network, schedule.
-2. Reboot, router firmware update, NetGrip binary update and administrator password change, with confirmation, progress and reconnect handling.
-3. Remote access screen: DDNS entries, Tailscale state and login link, WireGuard and OpenVPN status, WAN exposure toggles for ping, HTTPS and SSH.
-4. Notifications: Telegram and ntfy configuration with a test button.
-5. Diagnostics and tools: self test, ping, traceroute.
-6. Config snapshots: list, create, export, diff and rollback.
-7. Traffic and policy: per client traffic from nlbwmon, per app from DPI, quota, QoS and parental editors.
-8. Fleet: check, update, reboot and push config across the saved devices.
-
-### Phase 2: server work
-
-- Logs endpoint and a log viewer in the app.
-- LED control endpoint.
-- Email channel for alerts, or an explicit decision to keep Telegram and ntfy as the only channels.
-- Per client traffic history, because today only counters since connection are available.
-
-### Phase 3: product decisions
-
-- Which transport the app recommends during onboarding: Tailscale, WireGuard or DDNS.
-- Whether sharing a device with another person belongs in a self hosted tool, and with what identity model.
-
-## Tracking
-
-| Work | Issue |
-|---|---|
-| WiFi configuration writes | #20 |
-| Reboot and firmware update flows | #21 |
-| Remote access screen | #22 |
-| Notifications and diagnostics | #23 |
-| Config snapshots and rollback | #24 |
-| Traffic and policy per client | #25 |
-| Fleet actions across saved devices | #26 |
-| Recommended remote access transport | #27 |
-| Server: logs and LED endpoints | gnacho/netgrip#642 |
-
-## Risks and rules
-
-- Writes over a remote link keep the same rules as the existing client writes: confirmation, re read after the write, and never an action that can lock the administrator out.
-- A firmware update started from a phone can outlive the app. The status endpoint already reports progress, so the app must resume the view after a restart instead of tracking the request itself.
-- A reboot drops the connection. The app must show it explicitly and retry the session instead of showing a generic network error.
-- Snapshot rollback is destructive. It needs a diff preview and an explicit confirmation.
+1. **Templates beyond SQM**: the same per-node row and rollback for WiFi,
+   firewall and LAN. The shape is proven by the fleet SQM action.
+2. **SSH terminal** in the panel with an explicit, logged session.
+3. **Person accounts and expiring shares**: today a token is a device, not a
+   person, and it does not expire.
+4. **Site to Site assistant** over the existing WireGuard server.
+5. **Setup wizard in the app** for a freshly flashed router.
+6. **Audit view in the app** (the panel already records it).
