@@ -30,7 +30,7 @@ An SQM tab shows the router's traffic shaping and runs its bufferbloat test, pri
 
 A phone can now be paired with a per-device token instead of the router password: the router prints a `netgrip://pair` link, the app stores the token encrypted and a `viewer` token is read-only everywhere. See [docs/pairing.md](docs/pairing.md).
 
-Settings now answers what used to live only in the screens before the shell: **This device** shows the router, the address and the role the router resolved, lets you change the address (the old entry and its credentials are removed, the device stays in its network) and forget the device. Each **network** carries a free-text note for how it is reached (LAN, FRP, Tailscale), so several networks with different routes coexist. And connecting to a router now brings that panel's **fleet** into the same network, with names and addresses only. See [docs/settings.md](docs/settings.md).
+Settings now answers what used to live only in the screens before the shell: **This device** shows the router, the address and the role the router resolved, lets you change the address (the old entry and its credentials are removed, the device stays in its network) and forget the device. Each **network** carries a free-text note for how it is reached (LAN, FRP, Tailscale), so several networks with different routes coexist. And connecting to a router now brings that panel's **fleet** into the same network, with names and addresses only. Settings also configures email alerts over SMTP, with a write-only password and a test button. The Fleet tab reboots the whole fleet in one action and shows what each router answered. See [docs/settings.md](docs/settings.md).
 
 A Traffic tab shows who moved the most bytes and which protocols and applications did it, taken from the router accounting (`nlbwmon`) and its DPI (`netifyd`). Counters are shown as the router measured them, never turned into rates. Each device can also carry a data quota, a bandwidth limit and a parental schedule, every change confirmed and re-read. See [docs/traffic.md](docs/traffic.md).
 
@@ -38,7 +38,7 @@ A Fleet tab lists the routers the panel manages together, checks one or all of t
 
 A Storage tab lists the disks the router sees and mounts or unmounts them: the mount dialog takes the mount point and a read-only switch, and only mounts created from the panel can be unmounted, so a hand-made one is shown without a button. See [docs/storage.md](docs/storage.md).
 
-376 Android host tests and the debug APK build pass. Emulator tests are done against a mock API, and the traffic, fleet and storage tabs have been checked against a real AX9000 through a local bridge that answered the login with a panel session: everything they show came from the router.
+380 Android host tests and the debug APK build pass. Emulator tests are done against a mock API, and the traffic, fleet and storage tabs have been checked against a real AX9000 through a local bridge that answered the login with a panel session: everything they show came from the router.
 
 The shell is described in [docs/readonly-shell.md](docs/readonly-shell.md), the client writes in [docs/client-writes.md](docs/client-writes.md), the WiFi writes in [docs/wifi-writes.md](docs/wifi-writes.md), the traffic readings in [docs/traffic.md](docs/traffic.md), the system actions in [docs/system-actions.md](docs/system-actions.md), remote access in [docs/remote-access.md](docs/remote-access.md) and the network and device handling in [docs/multi-network.md](docs/multi-network.md).
 

@@ -15,13 +15,18 @@ import dev.gnacho.netgrip.data.dto.ClientReserveRequest
 import dev.gnacho.netgrip.data.dto.ClientWriteResponseDto
 import dev.gnacho.netgrip.data.dto.ClientsDto
 import dev.gnacho.netgrip.data.dto.EthPortsDto
+import dev.gnacho.netgrip.data.dto.FleetActionRowsDto
 import dev.gnacho.netgrip.data.dto.FleetDto
 import dev.gnacho.netgrip.data.dto.FleetAdoptRequest
 import dev.gnacho.netgrip.data.dto.FleetDiscoveryConfigDto
 import dev.gnacho.netgrip.data.dto.FleetIdRequest
+import dev.gnacho.netgrip.data.dto.FleetRebootRequest
 import dev.gnacho.netgrip.data.dto.FleetNodeDto
 import dev.gnacho.netgrip.data.dto.FleetPeersDto
 import dev.gnacho.netgrip.data.dto.FleetStatusResponse
+import dev.gnacho.netgrip.data.dto.EmailDto
+import dev.gnacho.netgrip.data.dto.EmailSetRequest
+import dev.gnacho.netgrip.data.dto.EmailTestDto
 import dev.gnacho.netgrip.data.dto.EmptyRequest
 import dev.gnacho.netgrip.data.dto.GuestConfigRequest
 import dev.gnacho.netgrip.data.dto.GuestProbeDto
@@ -310,6 +315,16 @@ class NetGripApi(
             json.decodeFromJsonElement(it)
         }
 
+    /**
+     * POST /api/fleet/reboot: reinicia todos los nodos, uno a uno. El router
+     * de cada fila dice lo suyo; el que se corta al reiniciar queda como
+     * "unconfirmed", no como fallo.
+     */
+    suspend fun rebootFleet(): ApiResult<FleetActionRowsDto> =
+        postJson("/api/fleet/reboot", FleetRebootRequest(all = true, ids = emptyList()), longRunning = true) {
+            json.decodeFromJsonElement(it)
+        }
+
     /** POST /api/fleet/check-all: el panel comprueba todos en paralelo. */
     suspend fun fleetCheckAll(): ApiResult<FleetDto> =
         postJson("/api/fleet/check-all", EmptyRequest(), longRunning = true) {
@@ -566,6 +581,18 @@ class NetGripApi(
         }
 
     /** GET /api/ntfy. */
+    /** GET /api/email: configuracion SMTP, con la contrasena enmascarada. */
+    suspend fun email(): ApiResult<EmailDto> =
+        getData("/api/email") { json.decodeFromJsonElement(it) }
+
+    /** POST /api/email: guarda. Un password vacio conserva el guardado. */
+    suspend fun setEmail(request: EmailSetRequest): ApiResult<EmailDto> =
+        postJson("/api/email", request) { json.decodeFromJsonElement(it) }
+
+    /** POST /api/email/test: manda un correo con la configuracion guardada. */
+    suspend fun testEmail(): ApiResult<EmailTestDto> =
+        postJson("/api/email/test", EmptyRequest()) { json.decodeFromJsonElement(it) }
+
     suspend fun ntfy(): ApiResult<NtfyDto> =
         getData("/api/ntfy") { json.decodeFromJsonElement(it) }
 

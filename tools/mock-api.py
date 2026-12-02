@@ -60,6 +60,11 @@ ESTADO = {
     "snapshot": None,
     "password_changed": False,
     "role": "owner",
+    "email": {"enabled": False, "host": "smtp.example.com", "port": 587,
+              "security": "starttls", "user": "", "from": "router@example.com",
+              "to": "yo@example.com", "password": ""},
+    "fleet": [{"id": "rt2", "name": "rt2", "address": "192.168.1.2", "reachable": True},
+              {"id": "rt3", "name": "rt3", "address": "192.168.1.3", "reachable": False}],
     "sqm": {"installed": True, "web_ui_app": True, "has_wan": True, "active": True,
             "running": True, "interface": "eth1", "download": "90000", "upload": "30000",
             "profile": "", "qdisc": "cake", "script": ""},
@@ -337,6 +342,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/whoami":
             self._send(200, {"role": ESTADO["role"], "name": "mock-phone"})
             return
+        if path == "/api/email":
+            email = dict(ESTADO.get("email", {}))
+            email["has_password"] = bool(email.get("password"))
+            email.pop("password", None)
+            self._send(200, email)
+            return
+        if path == "/api/fleet/monitor":
+            self._send(200, {"checked_at": 1796200000, "nodes": []})
+            return
         if path == "/api/sqm":
             self._send(200, ESTADO["sqm"])
             return
@@ -446,6 +460,23 @@ class Handler(BaseHTTPRequestHandler):
             sqm["upload"] = body.get("upload", sqm["upload"])
             sqm["profile"] = body.get("profile", sqm["profile"])
             self._send(200, {"status": "applied", "rolled_back": False, "state": sqm})
+            return
+        if path == "/api/fleet/reboot":
+            nodes = [n for n in ESTADO.get("fleet", [])]
+            self._send(200, {"results": [
+                {"id": n["id"], "name": n["name"], "state": "applied" if n.get("reachable", True) else "unconfirmed"}
+                for n in nodes
+            ]})
+            return
+        if path == "/api/email":
+            ESTADO["email"] = {**ESTADO.get("email", {}), **{k: v for k, v in body.items() if v not in ("", None)}}
+            email = dict(ESTADO["email"])
+            email["has_password"] = bool(email.get("password"))
+            email.pop("password", None)
+            self._send(200, email)
+            return
+        if path == "/api/email/test":
+            self._send(200, {"ok": True})
             return
         if path == "/api/sqm/test":
             entry = {"baseline_ms": 12.0, "loaded_ms": 52.0, "delta_ms": 40.0, "grade": "C",

@@ -46,6 +46,14 @@ rejected for now, see [tsnet-spike.md](tsnet-spike.md). FRP or any other tunnel
 works the same: the network note records which one, and the device URL points
 at the address that tunnel exposes.
 
+## Alerts by email
+
+Settings configures the SMTP channel next to Telegram and ntfy: host, port,
+STARTTLS, implicit TLS or plain, sender and recipient. The password is
+write-only: the router says whether one is stored and never returns it, and an
+empty field keeps the stored one. The test button sends one message with what
+is saved, which is the only honest test when the password cannot be read back.
+
 ## Gates
 
 ```

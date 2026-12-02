@@ -1,6 +1,7 @@
 package dev.gnacho.netgrip.presentation
 
 import dev.gnacho.netgrip.data.api.NetGripApi
+import dev.gnacho.netgrip.data.dto.EmailSetRequest
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.respond
@@ -40,6 +41,10 @@ private const val PING_JSON = """{"host":"1.1.1.1","count":2,"sent":2,"received"
 
 /** Avisos (Telegram y ntfy) y pruebas de diagnostico. */
 @OptIn(ExperimentalCoroutinesApi::class)
+private const val EMAIL_JSON = """{"enabled":true,"host":"smtp.example.com","port":587,
+ "security":"starttls","user":"router","from":"router@example.com","to":"yo@example.com",
+ "has_password":true}"""
+
 class NotificationsDiagnosticsTest {
 
     @Test
@@ -55,6 +60,48 @@ class NotificationsDiagnosticsTest {
         assertEquals("""{"chatId":"12345","enabled":true}""", post.body)
         assertEquals("Telegram guardado: bot-demo en Casa", viewModel.settings.value.actionMessage)
         assertFalse(viewModel.settings.value.notifyBusy)
+    }
+
+    @Test
+    fun cargarAjustesTraeTambienElEmail() = runNotifyTest { probe, viewModel ->
+        viewModel.loadSettings()
+        probe.pump()
+        val email = viewModel.settings.value.email
+        assertEquals("smtp.example.com", email?.host)
+        assertEquals(true, email?.hasPassword)
+    }
+
+    @Test
+    fun guardarEmailSinContrasenaNoLaMandaYConservaLaGuardada() = runNotifyTest { probe, viewModel ->
+        viewModel.loadSettings()
+        probe.pump()
+
+        viewModel.saveEmail(
+            EmailSetRequest(
+                enabled = true,
+                host = "smtp.example.com",
+                port = 587,
+                security = "starttls",
+                user = "router",
+                from = "router@example.com",
+                to = "yo@example.com",
+                password = null,
+            ),
+        )
+        probe.pump()
+
+        val post = probe.calls.first { it.path == "/api/email" && it.method == "POST" }
+        assertFalse(post.body.contains("password"), "la contrasena no debe viajar: ${post.body}")
+        assertEquals("Email guardado", viewModel.settings.value.actionMessage)
+        assertFalse(viewModel.settings.value.notifyBusy)
+    }
+
+    @Test
+    fun laPruebaDeEmailInforma() = runNotifyTest { probe, viewModel ->
+        viewModel.testEmail()
+        probe.pump()
+        assertEquals("Correo de prueba enviado", viewModel.settings.value.actionMessage)
+        assertEquals(1, probe.calls.count { it.path == "/api/email/test" })
     }
 
     @Test
@@ -161,6 +208,9 @@ class NotificationsDiagnosticsTest {
                     path == "/api/ntfy" && method == "POST" -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
                     path == "/api/ntfy/test" -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
                     path == "/api/ntfy" -> respond(NTFY_JSON, HttpStatusCode.OK, json)
+                    path == "/api/email" && method == "POST" -> respond(EMAIL_JSON, HttpStatusCode.OK, json)
+                    path == "/api/email/test" -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
+                    path == "/api/email" -> respond(EMAIL_JSON, HttpStatusCode.OK, json)
                     path == "/api/diagnostics/selftest" -> respond(SELFTEST_JSON, HttpStatusCode.OK, json)
                     path == "/api/diagnostics" -> respond(PING_JSON, HttpStatusCode.OK, json)
                     // Resto de lecturas de Ajustes: vacias pero validas.

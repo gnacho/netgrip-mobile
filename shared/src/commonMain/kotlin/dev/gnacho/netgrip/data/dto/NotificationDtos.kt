@@ -52,3 +52,33 @@ data class NtfySetRequest(
 
 @Serializable
 data class OkResponse(val ok: Boolean = false)
+
+/** GET /api/email: configuracion SMTP. La contrasena solo viaja al guardar. */
+@Serializable
+data class EmailDto(
+    val enabled: Boolean = false,
+    val host: String = "",
+    val port: Int = 0,
+    val security: String = "",
+    val user: String = "",
+    val from: String = "",
+    val to: String = "",
+    @SerialName("has_password") val hasPassword: Boolean = false,
+)
+
+/** POST /api/email: [password] nulo o vacio conserva la guardada. */
+@Serializable
+data class EmailSetRequest(
+    val enabled: Boolean,
+    val host: String,
+    val port: Int,
+    val security: String,
+    val user: String,
+    val from: String,
+    val to: String,
+    val password: String? = null,
+)
+
+/** POST /api/email/test. */
+@Serializable
+data class EmailTestDto(val ok: Boolean = false)

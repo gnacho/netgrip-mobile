@@ -20,6 +20,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.data.dto.AccessDto
+import dev.gnacho.netgrip.data.dto.EmailSetRequest
 import dev.gnacho.netgrip.data.dto.BoardDto
 import dev.gnacho.netgrip.data.dto.MdnsDto
 import dev.gnacho.netgrip.data.dto.ModeDto
@@ -137,6 +139,13 @@ fun SettingsScreen(
                     onTestTelegram = viewModel::testTelegram,
                     onSaveNtfy = viewModel::saveNtfy,
                     onTestNtfy = viewModel::testNtfy,
+                )
+            }
+            item {
+                EmailCard(
+                    state = state,
+                    onSave = viewModel::saveEmail,
+                    onTest = viewModel::testEmail,
                 )
             }
             item {
@@ -1155,5 +1164,153 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
                 session.removeDevice(device.id)
             },
         )
+    }
+}
+
+/**
+ * Avisos por email (#963). La contrasena es de escritura unica: si hay una
+ * guardada se dice, y dejarla vacia la conserva.
+ */
+@Composable
+private fun EmailCard(
+    state: SettingsState,
+    onSave: (EmailSetRequest) -> Unit,
+    onTest: () -> Unit,
+) {
+    val email = state.email
+    var enabled by remember(email?.enabled) { mutableStateOf(email?.enabled ?: false) }
+    var host by remember(email?.host) { mutableStateOf(email?.host.orEmpty()) }
+    var port by remember(email?.port) { mutableStateOf(email?.port?.toString().orEmpty()) }
+    var security by remember(email?.security) { mutableStateOf(email?.security.orEmpty().ifBlank { "starttls" }) }
+    var user by remember(email?.user) { mutableStateOf(email?.user.orEmpty()) }
+    var from by remember(email?.from) { mutableStateOf(email?.from.orEmpty()) }
+    var to by remember(email?.to) { mutableStateOf(email?.to.orEmpty()) }
+    var password by remember(email?.hasPassword) { mutableStateOf("") }
+
+    NetGripCard(
+        eyebrow = "Avisos",
+        title = "Email",
+        subtitle = when {
+            email == null -> "Sin datos"
+            !email.enabled -> "Desactivado"
+            email.host.isBlank() -> "Sin servidor"
+            else -> "${email.host}:${email.port}"
+        },
+        icon = NetGripIcons.Bell,
+        iconTone = Tone.ACCENT,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Enviar avisos por email", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "El mismo aviso que va a Telegram y ntfy.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            androidx.compose.material3.Switch(checked = enabled, onCheckedChange = { enabled = it }, enabled = !state.notifyBusy)
+        }
+        Spacer(Modifier.size(8.dp))
+        OutlinedTextField(
+            value = host,
+            onValueChange = { host = it },
+            label = { Text("Servidor SMTP") },
+            singleLine = true,
+            enabled = !state.notifyBusy,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.size(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = port,
+                onValueChange = { port = it.filter(Char::isDigit) },
+                label = { Text("Puerto") },
+                singleLine = true,
+                enabled = !state.notifyBusy,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = user,
+                onValueChange = { user = it },
+                label = { Text("Usuario") },
+                singleLine = true,
+                enabled = !state.notifyBusy,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.size(8.dp))
+        val options = listOf("starttls" to "STARTTLS", "tls" to "TLS", "none" to "Sin cifrar")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (value, label) ->
+                FilterChip(
+                    selected = security == value,
+                    onClick = { security = value },
+                    enabled = !state.notifyBusy,
+                    label = { Text(label) },
+                )
+            }
+        }
+        Spacer(Modifier.size(8.dp))
+        OutlinedTextField(
+            value = from,
+            onValueChange = { from = it },
+            label = { Text("Remitente") },
+            singleLine = true,
+            enabled = !state.notifyBusy,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.size(8.dp))
+        OutlinedTextField(
+            value = to,
+            onValueChange = { to = it },
+            label = { Text("Destinatario") },
+            singleLine = true,
+            enabled = !state.notifyBusy,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.size(8.dp))
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text("Contraseña") },
+            placeholder = {
+                Text(if (email?.hasPassword == true) "Guardada: vacío la conserva" else "")
+            },
+            singleLine = true,
+            enabled = !state.notifyBusy,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.size(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = onTest,
+                enabled = !state.notifyBusy && email?.host?.isNotBlank() == true && email?.to?.isNotBlank() == true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f),
+            ) { Text("Enviar prueba") }
+            Button(
+                onClick = {
+                    onSave(
+                        EmailSetRequest(
+                            enabled = enabled,
+                            host = host.trim(),
+                            port = port.toIntOrNull() ?: 0,
+                            security = security,
+                            user = user.trim(),
+                            from = from.trim(),
+                            to = to.trim(),
+                            password = password.ifBlank { null },
+                        ),
+                    )
+                    password = ""
+                },
+                enabled = !state.notifyBusy,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f),
+            ) { Text("Guardar") }
+        }
     }
 }

@@ -74,3 +74,26 @@ data class FleetDiscoveryConfigDto(
 data class FleetStatusResponse(
     val status: String = "",
 )
+
+/** POST /api/fleet/reboot: una fila por nodo, con lo que respondio cada uno. */
+@Serializable
+data class FleetRebootRequest(
+    // Sin valores por defecto: kotlinx omite los defaults y el router
+    // interpretaria "all" ausente como false (#961).
+    val all: Boolean,
+    val ids: List<String>,
+)
+
+@Serializable
+data class FleetActionRowDto(
+    val id: String = "",
+    val name: String = "",
+    /** applied | rolled_back | unconfirmed | failed | skipped */
+    val state: String = "",
+    val error: String? = null,
+)
+
+@Serializable
+data class FleetActionRowsDto(
+    val results: List<FleetActionRowDto> = emptyList(),
+)

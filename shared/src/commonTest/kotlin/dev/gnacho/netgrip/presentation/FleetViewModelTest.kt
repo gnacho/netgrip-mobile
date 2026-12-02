@@ -33,6 +33,10 @@ private const val FLEET_JSON = """{"nodes":[
  {"id":"alfa","name":"Alfa","address":"192.168.1.20:8080","reachable":false,
   "error":"timeout"}]}"""
 
+private const val REBOOT_ROWS_JSON = """{"results":[
+ {"id":"zeta","name":"Zeta","state":"applied"},
+ {"id":"alfa","name":"Alfa","state":"unconfirmed","error":"no answer after the request"}]}"""
+
 private const val CHECK_JSON = """{"id":"alfa","name":"Alfa","address":"192.168.1.20:8080",
  "reachable":true,"current_version":"0.82.0","latest_version":"0.83.0","update_available":true}"""
 
@@ -98,6 +102,23 @@ class FleetViewModelTest {
         val state = viewModel.fleet.value
         assertEquals(listOf("Alfa", "Zeta"), state.nodes.map { it.name })
         assertEquals("1 con actualización disponible", state.actionMessage)
+    }
+
+    @Test
+    fun rebootingTheFleetKeepsOneRowPerNode() = runFleetTest { engine, viewModel ->
+        viewModel.loadFleet()
+        advanceUntilIdle()
+
+        viewModel.rebootFleet()
+        advanceUntilIdle()
+
+        val state = viewModel.fleet.value
+        assertEquals(2, state.rebootRows.size)
+        assertEquals("applied", state.rebootRows.first { it.name == "Zeta" }.state)
+        assertEquals("unconfirmed", state.rebootRows.first { it.name == "Alfa" }.state)
+        assertEquals(false, state.rebooting)
+        assertEquals("Reinicio enviado: 1 confirmados, 1 sin confirmar", state.actionMessage)
+        assertEquals("""{"all":true,"ids":[]}""", engine.writes.single().body)
     }
 
     @Test
@@ -225,6 +246,7 @@ class FleetViewModelTest {
                     val (payload, status) = when (path) {
                         "/api/fleet/check" -> CHECK_JSON to HttpStatusCode.OK
                         "/api/fleet/check-all" -> checkAll to HttpStatusCode.OK
+                        "/api/fleet/reboot" -> REBOOT_ROWS_JSON to HttpStatusCode.OK
                         "/api/fleet/adopt" ->
                             """{"status":"adopted"}""" to
                                 if (failAdopt) HttpStatusCode.BadRequest else HttpStatusCode.OK
