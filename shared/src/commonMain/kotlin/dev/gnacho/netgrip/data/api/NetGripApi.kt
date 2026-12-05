@@ -48,6 +48,7 @@ import dev.gnacho.netgrip.data.dto.TelegramSetRequest
 import dev.gnacho.netgrip.data.dto.TelegramSetResponse
 import dev.gnacho.netgrip.data.dto.PasswordChangeRequest
 import dev.gnacho.netgrip.data.dto.DdnsDto
+import dev.gnacho.netgrip.data.dto.ExternalAccessDto
 import dev.gnacho.netgrip.data.dto.ConfigSnapshotDto
 import dev.gnacho.netgrip.data.dto.DdnsForceRequest
 import dev.gnacho.netgrip.data.dto.DiffsDto
@@ -634,6 +635,13 @@ class NetGripApi(
         postJson("/api/ddns/force", DdnsForceRequest(section), longRunning = true) {
             json.decodeFromJsonElement(it)
         }
+
+    /**
+     * GET /api/external-access: direccion del panel desde fuera de la LAN y
+     * los nombres que la pueden servir (WireGuard primero, luego DDNS).
+     */
+    suspend fun externalAccess(): ApiResult<ExternalAccessDto> =
+        getData("/api/external-access") { json.decodeFromJsonElement(it) }
 
     /** GET /api/remoteaccess: que puertos de la WAN aceptan conexiones. */
     suspend fun remoteAccess(): ApiResult<RemoteAccessDto> =

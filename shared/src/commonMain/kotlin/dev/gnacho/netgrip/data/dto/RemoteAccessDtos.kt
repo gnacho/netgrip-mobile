@@ -71,6 +71,31 @@ data class DdnsEntryDto(
     @SerialName("last_update") val lastUpdate: String = "",
 )
 
+/**
+ * GET /api/external-access: como llega el movil al panel desde fuera de casa.
+ * El host de WireGuard manda; detras van los dominios DDNS configurados, ya
+ * convertidos en URL con el esquema y el puerto del panel.
+ */
+@Serializable
+data class ExternalAccessDto(
+    val url: String = "",
+    val host: String = "",
+    /** "wireguard" | "ddns" | "" */
+    val source: String = "",
+    val port: Int = 0,
+    val https: Boolean = false,
+    @SerialName("wan_ip") val wanIp: String = "",
+    val candidates: List<ExternalCandidateDto> = emptyList(),
+)
+
+@Serializable
+data class ExternalCandidateDto(
+    val host: String = "",
+    val url: String = "",
+    /** "wireguard" | "ddns" */
+    val source: String = "",
+)
+
 /** GET /api/remoteaccess: los tres permisos de entrada desde la WAN. */
 @Serializable
 data class RemoteAccessDto(

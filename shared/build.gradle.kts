@@ -46,6 +46,10 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
+            // Escaner QR del emparejamiento: captura con la camara y entrega
+            // el contenido. Apache-2.0, sin servicios de terceros.
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.zxing.android.embedded)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)

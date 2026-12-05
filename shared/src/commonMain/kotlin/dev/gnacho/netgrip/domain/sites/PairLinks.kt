@@ -3,17 +3,19 @@ package dev.gnacho.netgrip.domain.sites
 /**
  * Enlace de emparejamiento que imprime el router (`netgrip pair --url ...`):
  *
- *     netgrip://pair?u=http%3A%2F%2F192.168.1.1%3A8090&t=ngt_...&n=casa
+ *     netgrip://pair?u=http%3A%2F%2F192.168.1.1%3A8090&t=ngt_...&n=casa&e=https%3A%2F%2Fcasa.example.com
  *
  * El token viaja en el enlace, asi que el enlace es un secreto: se muestra
  * una vez y no se registra. [parse] es tolerante con lo que se pega a mano
  * (espacios, saltos de linea, parametros en otro orden) y estricto con lo que
- * importa: esquema, URL http(s) y token no vacio.
+ * importa: esquema, URL http(s) y token no vacio. [externalUrl] es opcional:
+ * los routers antiguos no lo mandan.
  */
 data class PairTarget(
     val url: String,
     val token: String,
     val name: String = "",
+    val externalUrl: String = "",
 )
 
 object PairLinks {
@@ -34,6 +36,7 @@ object PairLinks {
         var url: String? = null
         var token: String? = null
         var name = ""
+        var externalUrl = ""
         for (part in query.split('&')) {
             if (part.isEmpty()) continue
             val index = part.indexOf('=')
@@ -44,13 +47,22 @@ object PairLinks {
                 "u" -> url = value
                 "t" -> token = value
                 "n" -> name = value
+                "e" -> externalUrl = value
             }
         }
         val cleanUrl = url?.trim()?.trimEnd('/') ?: return null
         if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) return null
         val cleanToken = token?.trim() ?: return null
         if (cleanToken.isEmpty()) return null
-        return PairTarget(url = cleanUrl, token = cleanToken, name = name.trim())
+        val cleanExternal = externalUrl.trim().trimEnd('/')
+            .takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            .orEmpty()
+        return PairTarget(
+            url = cleanUrl,
+            token = cleanToken,
+            name = name.trim(),
+            externalUrl = cleanExternal,
+        )
     }
 
     /**
