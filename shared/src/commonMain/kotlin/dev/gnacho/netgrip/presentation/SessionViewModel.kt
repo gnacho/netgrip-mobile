@@ -255,6 +255,7 @@ class SessionViewModel(
                     name = target.name,
                     externalUrl = SiteRules.normalizeUrl(target.externalUrl),
                     lastSeenAt = nowEpochSeconds(),
+                    tokenRole = result.value.role,
                 )
                 sessionManager.onPairOk(client, target.url, target.token, device.id)
                 pendingLoginUrl = null
@@ -477,6 +478,7 @@ class SessionViewModel(
                     markSeen(device)
                     refreshDeviceInfo(client, device)
                     hydrateExternal(client, device.id)
+                    markTokenRole(device.id, client.role)
                     return ConnectResult.Ok
                 }
                 null -> failure = "Ese router no tiene una sesión guardada"
@@ -652,6 +654,16 @@ class SessionViewModel(
         persist()
     }
 
+    /** Guarda el permiso del token con el que se acaba de entrar. */
+    private suspend fun markTokenRole(deviceId: String, role: String?) {
+        val clean = role?.takeIf { it.isNotBlank() } ?: return
+        val owner = sites.networks.firstOrNull { net -> net.devices.any { it.id == deviceId } } ?: return
+        val device = owner.devices.firstOrNull { it.id == deviceId } ?: return
+        if (device.tokenRole == clean) return
+        sites = sites.withDevice(owner.id, device.copy(tokenRole = clean))
+        persist()
+    }
+
     /** Rellena la dirección externa cuando el enlace no la traía (router antiguo). */
     private suspend fun hydrateExternal(client: NetGripApi, deviceId: String) {
         val device = sites.device(deviceId) ?: return
@@ -714,6 +726,7 @@ class SessionViewModel(
                 val updated = existing.copy(
                     name = existing.name.ifBlank { name },
                     externalUrl = existing.externalUrl.ifBlank { external },
+                    tokenRole = if (target != null) "owner" else existing.tokenRole,
                 )
                 if (updated != existing) state = state.withDevice(network.id, updated)
                 if (target != null) sessionManager.saveDeviceToken(existing.id, target.token)
@@ -722,7 +735,13 @@ class SessionViewModel(
             val id = SiteRules.deviceId(url)
             state = state.withDevice(
                 network.id,
-                SavedDevice(id = id, url = url, name = name, externalUrl = external),
+                SavedDevice(
+                    id = id,
+                    url = url,
+                    name = name,
+                    externalUrl = external,
+                    tokenRole = if (target != null) "owner" else "",
+                ),
             )
             if (target != null) sessionManager.saveDeviceToken(id, target.token)
             added++
@@ -741,7 +760,11 @@ class SessionViewModel(
         return added
     }
 
-    /** True si el dispositivo de ese host ya tiene token guardado. */
+    /**
+     * True si el dispositivo de ese host ya tiene un token de propietario.
+     * Un token viewer (el que emitian las primeras versiones de la flota) no
+     * vale: se renueva en la siguiente sincronizacion para poder editar.
+     */
     private suspend fun nodeHasToken(address: String): Boolean {
         val host = SiteRules.hostOf(SiteRules.urlFromFleetAddress(address))
         if (host.isBlank()) return false
@@ -749,7 +772,8 @@ class SessionViewModel(
             .flatMap { it.devices.asSequence() }
             .firstOrNull { SiteRules.hostOf(it.url) == host }
             ?: return false
-        return sessionManager.deviceToken(device.id) != null
+        val token = sessionManager.deviceToken(device.id) ?: return false
+        return token.isNotBlank() && device.tokenRole == "owner"
     }
 
     /**

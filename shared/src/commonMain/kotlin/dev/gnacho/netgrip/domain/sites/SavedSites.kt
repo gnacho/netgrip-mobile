@@ -20,6 +20,12 @@ data class SavedDevice(
      * el router lo valida igual por la direccion que sea.
      */
     val externalUrl: String = "",
+    /**
+     * Permiso del token guardado ("owner" o "viewer"). Vacio en dispositivos
+     * de antes de este campo. Un token viewer de flota se renueva solo para
+     * poder editar el router desde la app.
+     */
+    val tokenRole: String = "",
 ) {
     /** Nombre legible: el del router o, si aun no se conoce, la URL. */
     val label: String get() = name.ifBlank { url.removePrefix("https://").removePrefix("http://") }

@@ -349,7 +349,13 @@ class NetGripApi(
      * contrasena de flota que ya guarda. Solo vale con sesion de propietario.
      */
     suspend fun fleetPair(ids: List<String> = emptyList(), name: String = "netgrip-mobile"): ApiResult<FleetPairResponse> =
-        postJson("/api/fleet/pair", FleetPairRequest(ids = ids, name = name), longRunning = true) {
+        postJson(
+            "/api/fleet/pair",
+            // Propietario: el gateway ya lo es y guarda la contrasena de cada
+            // nodo. Con solo lectura, editar un nodo pediria contrasena.
+            FleetPairRequest(ids = ids, name = name, role = "owner"),
+            longRunning = true,
+        ) {
             json.decodeFromJsonElement(it)
         }
 

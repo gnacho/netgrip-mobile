@@ -603,7 +603,43 @@ class SessionSitesTest {
 
         val ap = assertNotNull(viewModel.sites.currentNetwork?.devices?.firstOrNull { it.url == "https://192.168.1.4" })
         assertEquals("AP salón", ap.name)
+        assertEquals("owner", ap.tokenRole)
         assertEquals("ngt_ap", storage.data["token.device.${ap.id}"])
+        assertTrue(server.calls.contains("POST /api/fleet/pair"))
+    }
+
+    @Test
+    fun unTokenViewerViejoSeRenuevaSoloParaPoderEditar() = runSitesTest {
+        val storage = MapStorage()
+        val casa = SavedDevice(id = "dev-a", url = "http://192.168.1.3:8080", name = "rt3")
+        val ap = SavedDevice(id = "dev-ap", url = "http://192.168.1.4", name = "rt4", tokenRole = "viewer")
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(casa, ap))),
+                currentNetworkId = "net-casa",
+                currentDeviceId = casa.id,
+            ),
+        )
+        storage.save("session.device.dev-a", "netgrip_http_session=cookie-a")
+        storage.save("token.device.dev-ap", "ngt_viejo_viewer")
+        val server = RouterServer()
+        server.fleetJson = """{"nodes":[{"id":"ap","name":"rt4","address":"192.168.1.4"}]}"""
+        server.fleetPairJson =
+            """{"nodes":[{"id":"ap","name":"rt4","address":"192.168.1.4","url":"http://192.168.1.4",""" +
+                """"link":"netgrip://pair?u=http%3A%2F%2F192.168.1.4&t=ngt_owner&n=rt4"}]}"""
+        val viewModel = SessionViewModel(
+            storage,
+            endpointProbe = PassThroughProbe(),
+            apiFactory = Factory(server.engine(this)),
+        )
+
+        viewModel.autoRestore()
+        advanceUntilIdle()
+
+        val updated = assertNotNull(viewModel.sites.device("dev-ap"))
+        assertEquals("owner", updated.tokenRole)
+        assertEquals("ngt_owner", storage.data["token.device.dev-ap"])
         assertTrue(server.calls.contains("POST /api/fleet/pair"))
     }
 
