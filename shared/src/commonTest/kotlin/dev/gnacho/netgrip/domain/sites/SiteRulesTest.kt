@@ -72,6 +72,13 @@ class SiteRulesTest {
     }
 
     @Test
+    fun elHostIgnoraEsquemaPuertoYRuta() {
+        assertEquals("192.168.1.4", SiteRules.hostOf("http://192.168.1.4:8080/admin"))
+        assertEquals("192.168.1.4", SiteRules.hostOf("https://192.168.1.4"))
+        assertEquals("mandor.cloudless.club", SiteRules.hostOf("https://mandor.cloudless.club/"))
+    }
+
+    @Test
     fun laDireccionExternaLlevaHttpsSiNoTraeEsquema() {
         assertEquals("https://mandor.cloudless.club", SiteRules.normalizeExternalUrl("mandor.cloudless.club/"))
         assertEquals("http://203.0.113.5:8090", SiteRules.normalizeExternalUrl("http://203.0.113.5:8090"))

@@ -76,7 +76,8 @@ private class Factory(private val engine: MockEngine) : NetGripApiFactory {
 }
 
 private class RouterServer(var hostname: String = "casa") {
-    var fleetJson = """{"nodes":[{"id":"ap","name":"AP salón","address":"192.168.1.4:8080"}]}"""
+    var fleetJson = """{"nodes":[]}"""
+    var fleetPairJson = """{"nodes":[]}"""
     val calls = mutableListOf<String>()
 
     fun engine(scope: TestScope): MockEngine {
@@ -100,6 +101,7 @@ private class RouterServer(var hostname: String = "casa") {
                     json,
                 )
                 "/api/fleet" -> respond(fleetJson, HttpStatusCode.OK, json)
+                "/api/fleet/pair" -> respond(fleetPairJson, HttpStatusCode.OK, json)
                 else -> respond("{}", HttpStatusCode.OK, json)
             }
         }
@@ -344,10 +346,12 @@ class SessionSitesTest {
             ),
         )
         storage.save("session.device.dev-a", "netgrip_http_session=cookie-a")
+        val server = RouterServer()
+        server.fleetJson = """{"nodes":[{"id":"ap","name":"AP salón","address":"192.168.1.4:8080"}]}"""
         val viewModel = SessionViewModel(
             storage,
             endpointProbe = PassThroughProbe(),
-            apiFactory = Factory(RouterServer().engine(this)),
+            apiFactory = Factory(server.engine(this)),
         )
         viewModel.autoRestore()
         advanceUntilIdle()
@@ -568,5 +572,100 @@ class SessionSitesTest {
 
         assertEquals(1, viewModel.sites.currentNetwork?.devices?.size)
         assertEquals("Ese router ya está en tus redes", viewModel.siteMessage)
+    }
+
+    @Test
+    fun unNodoDeLaFlotaEntraConSuTokenSinContrasena() = runSitesTest {
+        val storage = MapStorage()
+        val casa = SavedDevice(id = "dev-a", url = "http://192.168.1.3:8080", name = "rt3")
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(casa))),
+                currentNetworkId = "net-casa",
+                currentDeviceId = casa.id,
+            ),
+        )
+        storage.save("session.device.dev-a", "netgrip_http_session=cookie-a")
+        val server = RouterServer()
+        server.fleetJson = """{"nodes":[{"id":"ap","name":"AP salón","address":"192.168.1.4"}]}"""
+        server.fleetPairJson =
+            """{"nodes":[{"id":"ap","name":"AP salón","address":"192.168.1.4","url":"https://192.168.1.4",""" +
+                """"external_url":"","link":"netgrip://pair?u=https%3A%2F%2F192.168.1.4&t=ngt_ap&n=ap"}]}"""
+        val viewModel = SessionViewModel(
+            storage,
+            endpointProbe = PassThroughProbe(),
+            apiFactory = Factory(server.engine(this)),
+        )
+
+        viewModel.autoRestore()
+        advanceUntilIdle()
+
+        val ap = assertNotNull(viewModel.sites.currentNetwork?.devices?.firstOrNull { it.url == "https://192.168.1.4" })
+        assertEquals("AP salón", ap.name)
+        assertEquals("ngt_ap", storage.data["token.device.${ap.id}"])
+        assertTrue(server.calls.contains("POST /api/fleet/pair"))
+    }
+
+    @Test
+    fun elNodoNoSeDuplicaSiYaEstablaDireccionEnHttp() = runSitesTest {
+        val storage = MapStorage()
+        val casa = SavedDevice(id = "dev-a", url = "http://192.168.1.3:8080", name = "rt3")
+        val ap = SavedDevice(id = "dev-ap-http", url = "http://192.168.1.4", name = "rt4")
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(casa, ap))),
+                currentNetworkId = "net-casa",
+                currentDeviceId = casa.id,
+            ),
+        )
+        storage.save("session.device.dev-a", "netgrip_http_session=cookie-a")
+        val server = RouterServer()
+        server.fleetJson = """{"nodes":[{"id":"ap","name":"Otro nombre","address":"192.168.1.4"}]}"""
+        server.fleetPairJson =
+            """{"nodes":[{"id":"ap","name":"otro","address":"192.168.1.4","url":"https://192.168.1.4",""" +
+                """"link":"netgrip://pair?u=https%3A%2F%2F192.168.1.4&t=ngt_ap&n=otro"}]}"""
+        val viewModel = SessionViewModel(
+            storage,
+            endpointProbe = PassThroughProbe(),
+            apiFactory = Factory(server.engine(this)),
+        )
+
+        viewModel.autoRestore()
+        advanceUntilIdle()
+
+        val devices = viewModel.sites.currentNetwork?.devices.orEmpty()
+        assertEquals(2, devices.size)
+        assertEquals("rt4", devices.first { it.url.startsWith("http://192.168.1.4") }.name)
+        assertEquals("ngt_ap", storage.data["token.device.dev-ap-http"])
+    }
+
+    @Test
+    fun abrirUnRouterConTokenPideLaHuellaYEntraConElla() = runSitesTest {
+        val storage = MapStorage()
+        val url = "https://192.168.1.4:8080"
+        val ap = SavedDevice(id = SiteRules.deviceId(url), url = url, name = "rt4")
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(ap))),
+                currentNetworkId = "net-casa",
+                currentDeviceId = null,
+            ),
+        )
+        storage.save("token.device.${ap.id}", "ngt_ap")
+        val viewModel = SessionViewModel(
+            storage,
+            endpointProbe = StoredPinProbe(storage, "192.168.1.4", "42".repeat(32)),
+            apiFactory = Factory(RouterServer().engine(this)),
+        )
+
+        val first = assertIs<ConnectResult.Certificate>(viewModel.switchToDevice(ap.id))
+
+        val second = viewModel.switchToDevice(ap.id, first.host, first.fingerprint)
+        advanceUntilIdle()
+        assertIs<ConnectResult.Ok>(second)
+        assertEquals(UiState.Ready, viewModel.uiState)
     }
 }

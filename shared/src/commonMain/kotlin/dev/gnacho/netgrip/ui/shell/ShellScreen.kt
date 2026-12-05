@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.gnacho.netgrip.domain.panel.HealthLevel
 import dev.gnacho.netgrip.domain.panel.HealthScore
 import dev.gnacho.netgrip.domain.panel.HealthScoreCalculator
@@ -68,6 +69,7 @@ import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.login.PlatformBackHandler
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.ThemeMode
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private data class NavEntry(val tab: ShellTab, val icon: ImageVector, val group: String)
@@ -121,6 +123,19 @@ fun ShellScreen(
 
     LaunchedEffect(passwordChanged) {
         if (passwordChanged) sessionViewModel.onPasswordChanged()
+    }
+
+    // Un nodo anadido a la flota en el panel aparece en la app sin reiniciarla:
+    // al volver a primer plano y cada minuto mientras haya sesion.
+    LifecycleResumeEffect(Unit) {
+        sessionViewModel.syncFleet()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(sessionViewModel.loggedIn) {
+        while (sessionViewModel.loggedIn) {
+            delay(60_000)
+            sessionViewModel.syncFleet()
+        }
     }
 
     val effectiveDark = when (themeMode) {

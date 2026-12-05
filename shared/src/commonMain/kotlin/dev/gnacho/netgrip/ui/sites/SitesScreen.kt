@@ -47,7 +47,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
+import dev.gnacho.netgrip.presentation.ConnectResult
 import dev.gnacho.netgrip.presentation.SessionViewModel
+import dev.gnacho.netgrip.ui.common.CertificateDialog
 import dev.gnacho.netgrip.ui.common.EmptyStateView
 import dev.gnacho.netgrip.ui.common.IconTile
 import dev.gnacho.netgrip.ui.common.NetGripIcons
@@ -186,6 +188,7 @@ fun DevicesListScreen(
     var connecting by remember { mutableStateOf<SavedDevice?>(null) }
     var removing by remember { mutableStateOf<SavedDevice?>(null) }
     var busyId by remember { mutableStateOf<String?>(null) }
+    var certificate by remember { mutableStateOf<CertificatePrompt?>(null) }
     val message = viewModel.siteMessage
     val canImport = viewModel.loggedIn && network != null && viewModel.currentNetwork?.id == network.id
 
@@ -259,9 +262,14 @@ fun DevicesListScreen(
                             } else {
                                 busyId = device.id
                                 scope.launch {
-                                    val ok = viewModel.trySwitchDevice(device.id)
+                                    val result = viewModel.switchToDevice(device.id)
                                     busyId = null
-                                    if (ok) onOpened() else connecting = device
+                                    when (result) {
+                                        ConnectResult.Ok -> onOpened()
+                                        is ConnectResult.Certificate ->
+                                            certificate = CertificatePrompt(device, result.host, result.fingerprint)
+                                        is ConnectResult.Failure -> connecting = device
+                                    }
                                 }
                             }
                         },
@@ -343,7 +351,34 @@ fun DevicesListScreen(
             },
         )
     }
+    certificate?.let { prompt ->
+        CertificateDialog(
+            host = prompt.host,
+            fingerprint = prompt.fingerprint,
+            onDismiss = { certificate = null },
+            onConfirm = {
+                certificate = null
+                busyId = prompt.device.id
+                scope.launch {
+                    val result = viewModel.switchToDevice(prompt.device.id, prompt.host, prompt.fingerprint)
+                    busyId = null
+                    when (result) {
+                        ConnectResult.Ok -> onOpened()
+                        is ConnectResult.Certificate ->
+                            certificate = CertificatePrompt(prompt.device, result.host, result.fingerprint)
+                        is ConnectResult.Failure -> connecting = prompt.device
+                    }
+                }
+            },
+        )
+    }
 }
+
+private data class CertificatePrompt(
+    val device: SavedDevice,
+    val host: String,
+    val fingerprint: String,
+)
 
 @Composable
 private fun SiteHeader(

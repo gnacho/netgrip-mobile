@@ -72,6 +72,12 @@ data class SavedSites(
         return withNetwork(target.copy(devices = devices))
     }
 
+    /** Primer dispositivo de la red que apunta al mismo host. */
+    fun deviceAtHost(networkId: String, host: String): SavedDevice? {
+        if (host.isBlank()) return null
+        return network(networkId)?.devices?.firstOrNull { SiteRules.hostOf(it.url) == host }
+    }
+
     fun withoutDevice(networkId: String, deviceId: String): SavedSites {
         val target = network(networkId) ?: return this
         return withNetwork(target.copy(devices = target.devices.filterNot { it.id == deviceId }))
@@ -113,6 +119,16 @@ object SiteRules {
             else -> "https://$clean"
         }
     }
+
+    /**
+     * Host de una URL, sin esquema, puerto ni ruta. Sirve para reconocer el
+     * mismo router aunque un lado lo tenga en http y otro en https.
+     */
+    fun hostOf(raw: String): String = normalizeUrl(raw)
+        .removePrefix("https://")
+        .removePrefix("http://")
+        .substringBefore('/')
+        .substringBefore(':')
 
     /** Direcciones a probar, local primero y externa de respaldo, sin repetir. */
     fun candidateUrls(device: SavedDevice): List<String> {

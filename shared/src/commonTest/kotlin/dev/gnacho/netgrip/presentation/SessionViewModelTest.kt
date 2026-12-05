@@ -180,8 +180,8 @@ class SessionViewModelTest {
 
         assertEquals(UiState.Ready, viewModel.uiState)
         assertEquals<List<CertificatePin?>>(listOf(pin), factory.pins)
-        // me + board + mode
-        assertEquals(3, engine.requestHistory.size)
+        // me + board + mode + fleet (la flota se refresca al restaurar)
+        assertEquals(4, engine.requestHistory.size)
     }
 
     private fun runSessionTest(block: suspend TestScope.() -> Unit) = runTest {

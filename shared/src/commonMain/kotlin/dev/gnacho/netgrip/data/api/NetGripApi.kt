@@ -22,6 +22,8 @@ import dev.gnacho.netgrip.data.dto.FleetDiscoveryConfigDto
 import dev.gnacho.netgrip.data.dto.FleetIdRequest
 import dev.gnacho.netgrip.data.dto.FleetRebootRequest
 import dev.gnacho.netgrip.data.dto.FleetNodeDto
+import dev.gnacho.netgrip.data.dto.FleetPairRequest
+import dev.gnacho.netgrip.data.dto.FleetPairResponse
 import dev.gnacho.netgrip.data.dto.FleetPeersDto
 import dev.gnacho.netgrip.data.dto.FleetStatusResponse
 import dev.gnacho.netgrip.data.dto.EmailDto
@@ -339,6 +341,15 @@ class NetGripApi(
      */
     suspend fun fleetUpdate(id: String): ApiResult<FleetStatusResponse> =
         postJson("/api/fleet/update", FleetIdRequest(id), longRunning = true) {
+            json.decodeFromJsonElement(it)
+        }
+
+    /**
+     * POST /api/fleet/pair: el gateway emite un token por nodo con la
+     * contrasena de flota que ya guarda. Solo vale con sesion de propietario.
+     */
+    suspend fun fleetPair(ids: List<String> = emptyList(), name: String = "netgrip-mobile"): ApiResult<FleetPairResponse> =
+        postJson("/api/fleet/pair", FleetPairRequest(ids = ids, name = name), longRunning = true) {
             json.decodeFromJsonElement(it)
         }
 

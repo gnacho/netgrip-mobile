@@ -47,6 +47,7 @@ import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
 import dev.gnacho.netgrip.presentation.ConnectResult
 import dev.gnacho.netgrip.presentation.SessionViewModel
+import dev.gnacho.netgrip.ui.common.CertificateDialog
 import dev.gnacho.netgrip.ui.common.EmptyStateView
 import dev.gnacho.netgrip.ui.common.IconTile
 import dev.gnacho.netgrip.ui.common.NetGripIcons
@@ -294,6 +295,7 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var connecting by remember { mutableStateOf<SavedDevice?>(null) }
     var removing by remember { mutableStateOf<SavedDevice?>(null) }
+    var certificate by remember { mutableStateOf<DeviceCertificatePrompt?>(null) }
     val message = viewModel.siteMessage
 
     ModalBottomSheet(
@@ -331,10 +333,11 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
                             selected = device.id == current?.id,
                             onSelect = {
                                 scope.launch {
-                                    if (viewModel.trySwitchDevice(device.id)) {
-                                        onDismiss()
-                                    } else {
-                                        connecting = device
+                                    when (val result = viewModel.switchToDevice(device.id)) {
+                                        ConnectResult.Ok -> onDismiss()
+                                        is ConnectResult.Certificate ->
+                                            certificate = DeviceCertificatePrompt(device, result.host, result.fingerprint)
+                                        is ConnectResult.Failure -> connecting = device
                                     }
                                 }
                             },
@@ -414,7 +417,31 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
             },
         )
     }
+    certificate?.let { prompt ->
+        CertificateDialog(
+            host = prompt.host,
+            fingerprint = prompt.fingerprint,
+            onDismiss = { certificate = null },
+            onConfirm = {
+                certificate = null
+                scope.launch {
+                    when (val result = viewModel.switchToDevice(prompt.device.id, prompt.host, prompt.fingerprint)) {
+                        ConnectResult.Ok -> onDismiss()
+                        is ConnectResult.Certificate ->
+                            certificate = DeviceCertificatePrompt(prompt.device, result.host, result.fingerprint)
+                        is ConnectResult.Failure -> connecting = prompt.device
+                    }
+                }
+            },
+        )
+    }
 }
+
+private data class DeviceCertificatePrompt(
+    val device: SavedDevice,
+    val host: String,
+    val fingerprint: String,
+)
 
 @Composable
 private fun DeviceRow(
