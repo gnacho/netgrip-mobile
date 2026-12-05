@@ -69,11 +69,11 @@ internal fun interfaceBroadcastAddresses(wifiManager: WifiManager? = null): List
     }
     runCatching {
         NetworkInterface.getNetworkInterfaces().toList().forEach { iface ->
-            if (runCatching { iface.isUp }.getOrDefault(false) ||
-                runCatching { iface.isLoopback }.getOrDefault(true)
-            ) {
-                return@forEach
-            }
+            // Solo interfaces levantadas y que no sean loopback: las demas no
+            // tienen a nadie que conteste.
+            val up = runCatching { iface.isUp }.getOrDefault(false)
+            val loopback = runCatching { iface.isLoopback }.getOrDefault(true)
+            if (!up || loopback) return@forEach
             iface.interfaceAddresses.forEach { address ->
                 val ip = address.address
                 if (ip is Inet4Address) {
@@ -88,12 +88,18 @@ internal fun interfaceBroadcastAddresses(wifiManager: WifiManager? = null): List
     return targets.toList()
 }
 
+/**
+ * Broadcast dirigido a partir de [android.net.DhcpInfo]. Android guarda ahi
+ * las direcciones con el primer octeto en el byte BAJO del int (es lo que
+ * lee Formatter.formatIpAddress), asi que se recorre de bajo a alto. Leerlo
+ * al reves mandaba la sonda a 255.1.168.192 en vez de a 192.168.1.255.
+ */
 internal fun ipv4BroadcastFromDhcp(ipAddress: Int, netmask: Int): InetAddress? {
     if (ipAddress == 0 || netmask == 0) return null
     val broadcast = ipAddress or netmask.inv()
     return runCatching {
         InetAddress.getByAddress(ByteArray(4) { index ->
-            (broadcast ushr (24 - index * 8)).toByte()
+            (broadcast ushr (index * 8)).toByte()
         })
     }.getOrNull()
 }

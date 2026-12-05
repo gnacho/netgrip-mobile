@@ -779,6 +779,8 @@ class NetGripApi(
             client.post("$baseUrl/api/logout") { sessionHeader() }
         } finally {
             sessionCookie = null
+            bearerToken = null
+            role = null
         }
         ApiResult.Ok(Unit)
     }

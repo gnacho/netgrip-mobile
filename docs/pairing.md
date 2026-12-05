@@ -25,6 +25,14 @@ stored and it is not logged. The same token can be managed with
 
 - The link opens the app (intent filter `netgrip://pair`) or can be pasted
   with "Ya tengo un enlace de emparejamiento" on the welcome screen.
+- A link that arrives by intent never pairs on its own: any web page or app
+  can open `netgrip://pair`, so the app first shows the name and address it
+  carries and waits for the user to accept. A pasted link is already the
+  user's choice and goes straight to the probe. The prompt warns when the
+  address is public and plain HTTP, since the token would travel in clear.
+- The certificate prompt and the errors of a link pairing are shown over any
+  screen, not only the access screen, so a link opened from the network list
+  or from inside a router does not stall silently.
 - The app probes the URL like any other connection, honours the certificate
   pin flow, then asks the router who it is (`/api/whoami`).
 - The token and the URL are stored encrypted, keyed by device. The link
@@ -37,7 +45,7 @@ stored and it is not logged. The same token can be managed with
 | Role | What it can do |
 |---|---|
 | `owner` | Everything the panel allows. The password login is still owner. |
-| `viewer` | Read only. Every non-GET is refused by the router middleware. |
+| `viewer` | Read only. Every non-GET is refused by the router middleware, and the reads that hand out credentials (executor token, MCP and push tokens, config exports) are owner only. |
 
 Password changes do not revoke tokens, and a token can be deleted without
 touching the others (`netgrip token del phone`). That is the point of the

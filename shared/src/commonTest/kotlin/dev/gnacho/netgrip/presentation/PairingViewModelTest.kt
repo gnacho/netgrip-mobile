@@ -166,4 +166,217 @@ class PairingViewModelTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test
+    fun unEnlaceExternoNoEmparejaHastaQueElUsuarioAcepta() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val storage = PairStorage()
+            var requests = 0
+            val config = MockEngineConfig()
+            config.dispatcher = StandardTestDispatcher(testScheduler)
+            config.addHandler { request ->
+                requests += 1
+                val json = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                when (request.url.encodedPath) {
+                    "/api/whoami" -> respond("""{"role":"owner","name":"phone"}""", HttpStatusCode.OK, json)
+                    else -> respond("""{}""", HttpStatusCode.OK, json)
+                }
+            }
+            val viewModel = SessionViewModel(
+                storage = storage,
+                endpointProbe = PairProbe(),
+                apiFactory = NetGripApiFactory { baseUrl, _: CertificatePin? ->
+                    NetGripApi(MockEngine(config), baseUrl)
+                },
+            )
+
+            // Una web abre netgrip://pair: se enseña, no se conecta.
+            viewModel.offerPairLink(linkViewer)
+            advanceUntilIdle()
+            assertEquals("http://192.168.1.1:8090", viewModel.pairPrompt?.url)
+            assertFalse(viewModel.loggedIn)
+            assertEquals(0, requests, "no debe tocar el router antes de aceptar")
+            assertTrue(storage.data.keys.none { it.startsWith("token.") })
+
+            viewModel.acceptPairPrompt()
+            advanceUntilIdle()
+            assertEquals(null, viewModel.pairPrompt)
+            assertTrue(viewModel.loggedIn, "estado=${viewModel.uiState}")
+            assertFalse(viewModel.linkPairing)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun unEnlaceExternoRechazadoNoDejaRastro() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val storage = PairStorage()
+            var requests = 0
+            val config = MockEngineConfig()
+            config.dispatcher = StandardTestDispatcher(testScheduler)
+            config.addHandler {
+                requests += 1
+                respond("", HttpStatusCode.OK)
+            }
+            val viewModel = SessionViewModel(
+                storage = storage,
+                endpointProbe = PairProbe(),
+                apiFactory = NetGripApiFactory { baseUrl, _: CertificatePin? ->
+                    NetGripApi(MockEngine(config), baseUrl)
+                },
+            )
+            viewModel.offerPairLink(linkViewer)
+            viewModel.declinePairPrompt()
+            advanceUntilIdle()
+            assertEquals(null, viewModel.pairPrompt)
+            assertFalse(viewModel.loggedIn)
+            assertEquals(0, requests)
+            assertTrue(viewModel.sites.networks.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun unEnlaceExternoRotoSeAvisaFueraDelLogin() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val config = MockEngineConfig()
+            config.dispatcher = StandardTestDispatcher(testScheduler)
+            config.addHandler { respond("", HttpStatusCode.OK) }
+            val viewModel = SessionViewModel(
+                storage = PairStorage(),
+                endpointProbe = PairProbe(),
+                apiFactory = NetGripApiFactory { baseUrl, _: CertificatePin? ->
+                    NetGripApi(MockEngine(config), baseUrl)
+                },
+            )
+            viewModel.offerPairLink("netgrip://pair?u=ftp%3A%2F%2Fx&t=ngt")
+            assertTrue(viewModel.linkPairing)
+            assertIs<UiState.Error>(viewModel.uiState)
+            viewModel.dismissLinkPairing()
+            assertFalse(viewModel.linkPairing)
+            assertEquals(UiState.Idle, viewModel.uiState)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    /** Probe que exige confirmar el certificado: el router es autofirmado. */
+    private class PinProbe : EndpointProbe {
+        override suspend fun probe(baseUrl: String): EndpointProbeResult =
+            EndpointProbeResult.CertificateConfirmationRequired(
+                baseUrl = baseUrl,
+                host = "192.168.1.1",
+                fingerprint = "22:D7:30:34:B4:61:28:47:15:88:55:24:8E:E3:0D:D5:CC:3C:0E:ED:94:D4:8C:24:85:CB:F7:FA:05:47:DE:5B",
+            )
+    }
+
+    /**
+     * Un enlace externo a un router autofirmado tiene que enseñar el dialogo
+     * de certificado aunque el usuario este en la lista de redes, y al
+     * aceptarlo empareja. Antes el dialogo vivia solo en AccessScreen y esta
+     * ruta se quedaba colgada sin decir nada.
+     */
+    @Test
+    fun unEnlaceExternoConCertificadoConfirmaYParea() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val config = MockEngineConfig()
+            config.dispatcher = StandardTestDispatcher(testScheduler)
+            config.addHandler { request ->
+                val json = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                when (request.url.encodedPath) {
+                    "/api/whoami" -> respond("""{"role":"owner","name":"phone"}""", HttpStatusCode.OK, json)
+                    else -> respond("""{}""", HttpStatusCode.OK, json)
+                }
+            }
+            val viewModel = SessionViewModel(
+                storage = PairStorage(),
+                endpointProbe = PinProbe(),
+                apiFactory = NetGripApiFactory { baseUrl, _: CertificatePin? ->
+                    NetGripApi(MockEngine(config), baseUrl)
+                },
+            )
+            viewModel.offerPairLink(linkViewer)
+            viewModel.acceptPairPrompt()
+            advanceUntilIdle()
+            assertIs<UiState.CertificateConfirmation>(viewModel.uiState)
+            assertTrue(viewModel.linkPairing)
+
+            viewModel.confirmCertificate()
+            advanceUntilIdle()
+            assertTrue(viewModel.loggedIn, "estado=${viewModel.uiState}")
+            assertFalse(viewModel.linkPairing)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    /**
+     * Cancelar el certificado de un enlace externo no deja la app colgada en
+     * Loading ni con el aviso de error abierto.
+     */    @Test
+    fun cancelarElCertificadoDeUnEnlaceExternoVuelveAlInicio() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val viewModel = SessionViewModel(
+                storage = PairStorage(),
+                endpointProbe = PinProbe(),
+                apiFactory = NetGripApiFactory { baseUrl, _: CertificatePin? ->
+                    NetGripApi(MockEngine(MockEngineConfig()), baseUrl)
+                },
+            )
+            viewModel.offerPairLink(linkViewer)
+            viewModel.acceptPairPrompt()
+            advanceUntilIdle()
+            viewModel.cancelCertificateConfirmation()
+            advanceUntilIdle()
+            assertFalse(viewModel.linkPairing)
+            assertFalse(viewModel.loggedIn)
+            assertEquals(UiState.Idle, viewModel.uiState)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    /**
+     * Arranque en frio con el enlace: la app esta restaurando sesion (Loading)
+     * cuando llega el enlace. Se ofrece igual y no se pierde, y el boton de
+     * aceptar espera a que la restauracion acabe.
+     */
+    @Test
+    fun unEnlaceQueLlegaMientrasRestauraSesionSeOfreceIgual() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val config = MockEngineConfig()
+            config.dispatcher = StandardTestDispatcher(testScheduler)
+            config.addHandler { request ->
+                val json = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                when (request.url.encodedPath) {
+                    "/api/whoami" -> respond("""{"role":"owner","name":"phone"}""", HttpStatusCode.OK, json)
+                    else -> respond("""{}""", HttpStatusCode.OK, json)
+                }
+            }
+            val viewModel = SessionViewModel(
+                storage = PairStorage(),
+                endpointProbe = PairProbe(),
+                apiFactory = NetGripApiFactory { baseUrl, _: CertificatePin? ->
+                    NetGripApi(MockEngine(config), baseUrl)
+                },
+            )
+            viewModel.offerPairLink(linkViewer)
+            assertNotNull(viewModel.pairPrompt, "un enlace valido no debe perderse")
+            advanceUntilIdle()
+            viewModel.acceptPairPrompt()
+            advanceUntilIdle()
+            assertTrue(viewModel.loggedIn, "estado=${viewModel.uiState}")
+            assertFalse(viewModel.linkPairing)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 }
