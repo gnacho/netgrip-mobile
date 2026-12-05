@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
+    <!-- Escaner del QR de emparejamiento. -->
+    <uses-permission android:name="android.permission.CAMERA" />
 
     <!-- usesCleartextTraffic: NetGrip suele servirse por HTTP en la LAN.
          Se endurecera con networkSecurityConfig y huella TLS (ADR 0003). -->

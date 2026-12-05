@@ -15,6 +15,7 @@ import dev.gnacho.netgrip.core.network.SelfSignedCertificatesUnsupportedExceptio
 import dev.gnacho.netgrip.core.network.platformEngine
 import dev.gnacho.netgrip.core.storage.SecureStorage
 import dev.gnacho.netgrip.data.api.NetGripApi
+import dev.gnacho.netgrip.data.dto.ExternalCandidateDto
 import dev.gnacho.netgrip.domain.format.nowEpochSeconds
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
@@ -121,31 +122,45 @@ class SessionViewModel(
 
     private suspend fun restore(device: SavedDevice) {
         uiState = UiState.Loading
-        val client = try {
-            apiFactory.create(device.url, pinFor(device.url))
-        } catch (error: SelfSignedCertificatesUnsupportedException) {
-            uiState = UiState.Error(error.message ?: "Certificado no soportado")
-            return
-        }
-        when (val result = sessionManager.restoreWithResult(client, device.id)) {
-            is ApiResult.Ok -> {
-                api = client
-                baseUrl = device.url
-                uiState = UiState.Ready
-                pendingLoginUrl = null
-                markSeen(device)
-                refreshDeviceInfo(client, device)
+        // Local primero. Si no responde se prueba la direccion externa con el
+        // mismo token: el router lo valida igual venga por donde venga.
+        var attempted = device.url
+        for (url in SiteRules.candidateUrls(device)) {
+            attempted = url
+            val client = try {
+                apiFactory.create(url, pinFor(url))
+            } catch (error: SelfSignedCertificatesUnsupportedException) {
+                uiState = UiState.Error(error.message ?: "Certificado no soportado")
+                return
             }
-            is ApiResult.CertificateChanged -> uiState = UiState.Error(certificateChangedMessage(result.host))
-            is ApiResult.CertificateUnsupported -> uiState = UiState.Error(result.message)
-            else -> {
-                // Sin cookie, 401 o router inalcanzable: al login de ese router.
-                api = null
-                baseUrl = null
-                pendingLoginUrl = device.url
-                uiState = UiState.Idle
+            when (val result = sessionManager.restoreWithResult(client, device.id)) {
+                is ApiResult.Ok -> {
+                    api = client
+                    baseUrl = url
+                    uiState = UiState.Ready
+                    pendingLoginUrl = null
+                    markSeen(device)
+                    refreshDeviceInfo(client, device)
+                    return
+                }
+                is ApiResult.CertificateChanged -> {
+                    uiState = UiState.Error(certificateChangedMessage(result.host))
+                    return
+                }
+                is ApiResult.CertificateUnsupported -> {
+                    uiState = UiState.Error(result.message)
+                    return
+                }
+                ApiResult.Unreachable -> continue
+                else -> break
             }
         }
+        // Sin cookie, 401 o ninguna direccion alcanzable: al login del router,
+        // con la ultima direccion probada (la externa si la local no responde).
+        api = null
+        baseUrl = null
+        pendingLoginUrl = attempted
+        uiState = UiState.Idle
     }
 
     fun login(baseUrl: String, username: String, password: String) {
@@ -232,6 +247,7 @@ class SessionViewModel(
                     id = SiteRules.deviceId(target.url),
                     url = SiteRules.normalizeUrl(target.url),
                     name = target.name,
+                    externalUrl = SiteRules.normalizeUrl(target.externalUrl),
                     lastSeenAt = nowEpochSeconds(),
                 )
                 sessionManager.onPairOk(client, target.url, target.token, device.id)
@@ -239,6 +255,7 @@ class SessionViewModel(
                 forceLogin = false
                 upsertDevice(device)
                 refreshDeviceInfo(client, device)
+                hydrateExternal(client, device.id)
                 networkOfDevice(device.id)?.let { importFleetInto(client, it) }
                 UiState.Ready
             }
@@ -316,6 +333,7 @@ class SessionViewModel(
                 )
                 upsertDevice(device)
                 refreshDeviceInfo(client, device)
+                hydrateExternal(client, device.id)
                 networkOfDevice(device.id)?.let { importFleetInto(client, it) }
                 UiState.Ready
             }
@@ -379,6 +397,7 @@ class SessionViewModel(
                 uiState = UiState.Ready
                 upsertDevice(device, networkOverride = networkId)
                 refreshDeviceInfo(client, device)
+                hydrateExternal(client, device.id)
                 networkOfDevice(device.id)?.let { importFleetInto(client, it) }
                 ConnectResult.Ok
             }
@@ -403,29 +422,33 @@ class SessionViewModel(
         ensureSites()
         val device = sites.device(deviceId) ?: return false
         if (loggedIn && siteMessage == null && device.id == currentDevice?.id) return true
-        val client = try {
-            apiFactory.create(device.url, pinFor(device.url))
-        } catch (error: SelfSignedCertificatesUnsupportedException) {
-            return false
+        for (url in SiteRules.candidateUrls(device)) {
+            val client = try {
+                apiFactory.create(url, pinFor(url))
+            } catch (error: SelfSignedCertificatesUnsupportedException) {
+                return false
+            }
+            when (val result = sessionManager.restoreWithResult(client, device.id)) {
+                is ApiResult.Ok -> {
+                    api = client
+                    baseUrl = url
+                    uiState = UiState.Ready
+                    pendingLoginUrl = null
+                    val owner = sites.networks.firstOrNull { network -> network.devices.any { it.id == device.id } }
+                    sites = sites.copy(
+                        currentNetworkId = owner?.id ?: sites.currentNetworkId,
+                        currentDeviceId = device.id,
+                    )
+                    persist()
+                    markSeen(device)
+                    refreshDeviceInfo(client, device)
+                    return true
+                }
+                ApiResult.Unreachable -> continue
+                else -> return false
+            }
         }
-        val result = sessionManager.restoreWithResult(client, device.id)
-        return if (result is ApiResult.Ok) {
-            api = client
-            baseUrl = device.url
-            uiState = UiState.Ready
-            pendingLoginUrl = null
-            val owner = sites.networks.firstOrNull { network -> network.devices.any { it.id == device.id } }
-            sites = sites.copy(
-                currentNetworkId = owner?.id ?: sites.currentNetworkId,
-                currentDeviceId = device.id,
-            )
-            persist()
-            markSeen(device)
-            refreshDeviceInfo(client, device)
-            true
-        } else {
-            false
-        }
+        return false
     }
 
     fun selectNetwork(networkId: String) {
@@ -555,6 +578,48 @@ class SessionViewModel(
                 "Añadidos $added routers de la flota"
             }
         }
+    }
+
+    /**
+     * Nombres por los que el router dice que se llega a él desde fuera:
+     * primero el endpoint de WireGuard, luego sus dominios DDNS. Si el router
+     * es antiguo y no tiene el endpoint, se cae a la lista de DDNS a secas.
+     */
+    suspend fun externalCandidates(): List<ExternalCandidateDto> {
+        val client = api ?: return emptyList()
+        val external = client.externalAccess()
+        if (external is ApiResult.Ok && external.value.candidates.isNotEmpty()) {
+            return external.value.candidates
+        }
+        val ddns = client.ddns()
+        if (ddns !is ApiResult.Ok) return emptyList()
+        return ddns.value.entries
+            .filter { it.enabled && it.domain.isNotBlank() }
+            .map { ExternalCandidateDto(host = it.domain, url = "", source = "ddns") }
+    }
+
+    /**
+     * Guarda la dirección externa de un dispositivo ya emparejado. Vacia la
+     * borra: el dispositivo vuelve a ser solo local.
+     */
+    fun setDeviceExternalUrl(deviceId: String, raw: String) {
+        val owner = sites.networks.firstOrNull { net -> net.devices.any { it.id == deviceId } }
+        val device = owner?.devices?.firstOrNull { it.id == deviceId } ?: return
+        val clean = SiteRules.normalizeExternalUrl(raw)
+        if (clean == device.externalUrl) return
+        sites = sites.withDevice(owner.id, device.copy(externalUrl = clean))
+        persist()
+    }
+
+    /** Rellena la dirección externa cuando el enlace no la traía (router antiguo). */
+    private suspend fun hydrateExternal(client: NetGripApi, deviceId: String) {
+        val device = sites.device(deviceId) ?: return
+        if (device.externalUrl.isNotBlank()) return
+        val external = client.externalAccess()
+        if (external !is ApiResult.Ok) return
+        val url = SiteRules.normalizeUrl(external.value.url)
+        if (url.isBlank()) return
+        setDeviceExternalUrl(deviceId, url)
     }
 
     /**
