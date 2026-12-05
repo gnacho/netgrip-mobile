@@ -166,4 +166,102 @@ class PairingViewModelTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test
+    fun unEnlaceExternoNoEmparejaHastaQueElUsuarioAcepta() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val storage = PairStorage()
+            var requests = 0
+            val config = MockEngineConfig()
+            config.dispatcher = StandardTestDispatcher(testScheduler)
+            config.addHandler { request ->
+                requests += 1
+                val json = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                when (request.url.encodedPath) {
+                    "/api/whoami" -> respond("""{"role":"owner","name":"phone"}""", HttpStatusCode.OK, json)
+                    else -> respond("""{}""", HttpStatusCode.OK, json)
+                }
+            }
+            val viewModel = SessionViewModel(
+                storage = storage,
+                endpointProbe = PairProbe(),
+                apiFactory = NetGripApiFactory { baseUrl, _: CertificatePin? ->
+                    NetGripApi(MockEngine(config), baseUrl)
+                },
+            )
+
+            // Una web abre netgrip://pair: se enseña, no se conecta.
+            viewModel.offerPairLink(linkViewer)
+            advanceUntilIdle()
+            assertEquals("http://192.168.1.1:8090", viewModel.pairPrompt?.url)
+            assertFalse(viewModel.loggedIn)
+            assertEquals(0, requests, "no debe tocar el router antes de aceptar")
+            assertTrue(storage.data.keys.none { it.startsWith("token.") })
+
+            viewModel.acceptPairPrompt()
+            advanceUntilIdle()
+            assertEquals(null, viewModel.pairPrompt)
+            assertTrue(viewModel.loggedIn, "estado=${viewModel.uiState}")
+            assertFalse(viewModel.linkPairing)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun unEnlaceExternoRechazadoNoDejaRastro() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val storage = PairStorage()
+            var requests = 0
+            val config = MockEngineConfig()
+            config.dispatcher = StandardTestDispatcher(testScheduler)
+            config.addHandler {
+                requests += 1
+                respond("", HttpStatusCode.OK)
+            }
+            val viewModel = SessionViewModel(
+                storage = storage,
+                endpointProbe = PairProbe(),
+                apiFactory = NetGripApiFactory { baseUrl, _: CertificatePin? ->
+                    NetGripApi(MockEngine(config), baseUrl)
+                },
+            )
+            viewModel.offerPairLink(linkViewer)
+            viewModel.declinePairPrompt()
+            advanceUntilIdle()
+            assertEquals(null, viewModel.pairPrompt)
+            assertFalse(viewModel.loggedIn)
+            assertEquals(0, requests)
+            assertTrue(viewModel.sites.networks.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun unEnlaceExternoRotoSeAvisaFueraDelLogin() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val config = MockEngineConfig()
+            config.dispatcher = StandardTestDispatcher(testScheduler)
+            config.addHandler { respond("", HttpStatusCode.OK) }
+            val viewModel = SessionViewModel(
+                storage = PairStorage(),
+                endpointProbe = PairProbe(),
+                apiFactory = NetGripApiFactory { baseUrl, _: CertificatePin? ->
+                    NetGripApi(MockEngine(config), baseUrl)
+                },
+            )
+            viewModel.offerPairLink("netgrip://pair?u=ftp%3A%2F%2Fx&t=ngt")
+            assertTrue(viewModel.linkPairing)
+            assertIs<UiState.Error>(viewModel.uiState)
+            viewModel.dismissLinkPairing()
+            assertFalse(viewModel.linkPairing)
+            assertEquals(UiState.Idle, viewModel.uiState)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 }

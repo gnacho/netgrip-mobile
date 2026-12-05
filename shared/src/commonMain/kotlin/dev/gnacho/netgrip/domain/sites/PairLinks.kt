@@ -67,36 +67,35 @@ object PairLinks {
 
     /**
      * Decodifica un componente de query: %XX y el + que algunos clientes
-     * siguen usando para el espacio. Sin dependencias de java.net, para que
-     * funcione igual en Android y en los tests de host.
+     * siguen usando para el espacio. Los %XX seguidos se juntan en bytes y se
+     * leen como UTF-8, para que "Sal%C3%B3n" sea "Salón" y no "SalÃ³n". Sin
+     * dependencias de java.net, para que funcione igual en Android y en los
+     * tests de host.
      */
     private fun decode(value: String): String {
         if (!value.contains('%') && !value.contains('+')) return value
         val out = StringBuilder(value.length)
+        val pending = ArrayList<Byte>()
+        fun flush() {
+            if (pending.isEmpty()) return
+            out.append(pending.toByteArray().decodeToString())
+            pending.clear()
+        }
         var i = 0
         while (i < value.length) {
             val c = value[i]
-            when {
-                c == '+' -> {
-                    out.append(' ')
-                    i++
-                }
-                c == '%' && i + 2 < value.length -> {
-                    val hex = value.substring(i + 1, i + 3).toIntOrNull(16)
-                    if (hex != null) {
-                        out.append(hex.toChar())
-                        i += 3
-                    } else {
-                        out.append(c)
-                        i++
-                    }
-                }
-                else -> {
-                    out.append(c)
-                    i++
-                }
+            if (c == '%' && i + 2 < value.length && isHex(value[i + 1]) && isHex(value[i + 2])) {
+                pending += value.substring(i + 1, i + 3).toInt(16).toByte()
+                i += 3
+                continue
             }
+            flush()
+            out.append(if (c == '+') ' ' else c)
+            i++
         }
+        flush()
         return out.toString()
     }
+
+    private fun isHex(c: Char): Boolean = c in '0'..'9' || c.lowercaseChar() in 'a'..'f'
 }

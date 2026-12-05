@@ -14,6 +14,7 @@ import dev.gnacho.netgrip.discovery.platformRouterDiscovery
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.ui.login.LoginScreen
 import dev.gnacho.netgrip.ui.login.PlatformBackHandler
+import dev.gnacho.netgrip.ui.login.SessionDialogs
 import dev.gnacho.netgrip.ui.common.LoadingBox
 import dev.gnacho.netgrip.ui.shell.ShellScreen
 import dev.gnacho.netgrip.ui.sites.DevicesListScreen
@@ -43,10 +44,12 @@ fun App(
     val themeController = remember { ThemeController(secureStorage, scope) }
     LaunchedEffect(Unit) { sessionViewModel.autoRestore() }
     // Un enlace de emparejamiento llega por intent (o se pega en el login).
-    // Se consume una vez: el enlace lleva un token y no se reutiliza.
+    // Se consume una vez: el enlace lleva un token y no se reutiliza. Por
+    // intent no se empareja directamente: cualquier web puede abrir
+    // netgrip://pair, asi que antes se ensena a donde va y se pide permiso.
     LaunchedEffect(pairLink) {
         if (!pairLink.isNullOrBlank()) {
-            sessionViewModel.pair(pairLink)
+            sessionViewModel.offerPairLink(pairLink)
             onPairLinkConsumed()
         }
     }
@@ -75,6 +78,10 @@ fun App(
             level = if (networkId != null) SiteLevel.Devices(networkId) else SiteLevel.Networks
         }
     }
+
+    // Confirmar un enlace o un certificado, o el error de un emparejamiento
+    // por enlace, con cualquier pantalla delante.
+    NetGripTheme(darkTheme = dark) { SessionDialogs(sessionViewModel) }
 
     when {
         !sessionViewModel.sitesLoaded -> NetGripTheme(darkTheme = dark) { LoadingBox() }

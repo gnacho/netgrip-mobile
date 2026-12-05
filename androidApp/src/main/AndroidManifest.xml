@@ -5,13 +5,26 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
-    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
-    <!-- Escaner del QR de emparejamiento. -->
+    <!-- Solo para la sonda de descubrimiento en la LAN: la app no deduce la
+         ubicacion de nada, y declararlo evita que el sistema lo trate como
+         un permiso de ubicacion. -->
+    <uses-permission
+        android:name="android.permission.NEARBY_WIFI_DEVICES"
+        android:usesPermissionFlags="neverForLocation" />
+    <!-- Escaner del QR de emparejamiento. La app no exige camara: sin ella
+         se empareja pegando el enlace. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- usesCleartextTraffic: NetGrip suele servirse por HTTP en la LAN.
          Se endurecera con networkSecurityConfig y huella TLS (ADR 0003). -->
+    <!-- Sin copia de seguridad: las cookies, tokens y huellas van cifrados
+         con una clave del Android Keystore que no viaja con la copia. Una
+         restauracion traeria datos que ya no se pueden leer y la app
+         arrancaria sin redes guardadas, sin decir por que. -->
     <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="NetGrip"

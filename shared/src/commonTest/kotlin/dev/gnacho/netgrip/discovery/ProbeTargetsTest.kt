@@ -20,9 +20,12 @@ class ProbeTargetsTest {
 
     @Test
     fun `computes directed broadcast from DHCP values`() {
-        fun addressInt(value: String): Int = InetAddress.getByName(value).address.fold(0) { result, octet ->
+        // DhcpInfo guarda el primer octeto en el byte bajo (little-endian).
+        fun addressInt(value: String): Int = InetAddress.getByName(value).address.reversed().fold(0) { result, octet ->
             (result shl 8) or (octet.toInt() and 0xFF)
         }
+        // Valor real de DhcpInfo para 192.168.1.50/24 en un movil.
+        assertEquals(0x3201A8C0, addressInt("192.168.1.50"))
         assertEquals(
             InetAddress.getByName("192.168.1.255"),
             ipv4BroadcastFromDhcp(addressInt("192.168.1.50"), addressInt("255.255.255.0")),

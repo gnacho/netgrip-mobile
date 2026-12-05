@@ -39,7 +39,12 @@ fun PairSheet(
 ) {
     var link by remember { mutableStateOf(initialLink) }
     val busy = viewModel.uiState is UiState.Loading
-    val error = (viewModel.uiState as? UiState.Error)?.message
+    val error = when (val state = viewModel.uiState) {
+        is UiState.Error -> state.message
+        UiState.RouterUnreachable -> "Router inalcanzable. Comprueba que el móvil está en su red o en su tailnet."
+        is UiState.RateLimited -> "Demasiados intentos. Reintenta en ${state.retryAfterSeconds ?: "?"} s."
+        else -> null
+    }
 
     LaunchedEffect(initialLink) {
         if (initialLink.isNotBlank() && link.isBlank()) link = initialLink

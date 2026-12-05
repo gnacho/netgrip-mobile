@@ -80,4 +80,17 @@ class PairLinksTest {
         )
         assertEquals("", target?.externalUrl)
     }
+
+    @Test
+    fun elNombreConAcentosSeLeeComoUtf8() {
+        // El router escapa el nombre con url.QueryEscape: UTF-8 en %XX.
+        val target = PairLinks.parse("netgrip://pair?u=http%3A%2F%2Frouter&t=ngt&n=Sal%C3%B3n+de+Pe%C3%B1a")
+        assertEquals("Salón de Peña", target?.name)
+    }
+
+    @Test
+    fun unPorcentajeSueltoSeQuedaTalCual() {
+        val target = PairLinks.parse("netgrip://pair?u=http%3A%2F%2Frouter&t=ngt&n=100%25+wifi+%ZZ")
+        assertEquals("100% wifi %ZZ", target?.name)
+    }
 }

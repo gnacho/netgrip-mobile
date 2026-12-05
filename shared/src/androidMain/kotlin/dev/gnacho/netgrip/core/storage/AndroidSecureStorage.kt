@@ -45,6 +45,10 @@ class AndroidSecureStorage(context: Context) : SecureStorage {
         prefs.edit().remove(key).apply()
     }
 
+    // Sincronizado: dos primeras escrituras a la vez (sitios y sesion al
+    // emparejar) podian generar dos claves con el mismo alias; la segunda
+    // pisa a la primera y lo cifrado con ella deja de leerse sin error.
+    @Synchronized
     private fun secretKey(): SecretKey {
         (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)

@@ -173,6 +173,8 @@ class SessionViewModel(
         if (uiState == UiState.Loading) return
         val cleanUrl = baseUrl.trim().trimEnd('/')
         pendingLogin = null
+        pendingPair = null
+        linkPairing = false
         loginNotice = null
         uiState = UiState.Loading
         viewModelScope.launch {
@@ -211,9 +213,66 @@ class SessionViewModel(
         if (uiState == UiState.Loading) return
         val target = PairLinks.parse(rawLink)
         if (target == null) {
-            uiState = UiState.Error("Ese enlace no es de emparejamiento. Pega el que imprime el router con netgrip pair.")
+            uiState = UiState.Error(INVALID_PAIR_LINK)
             return
         }
+        linkPairing = false
+        startPair(target)
+    }
+
+    /**
+     * Enlace `netgrip://pair` recibido por intent y pendiente de que el
+     * usuario lo acepte. Cualquier web o app puede abrir ese esquema, asi que
+     * un enlace externo nunca empareja solo: si lo hiciera, una pagina podria
+     * colar un "router" suyo en la red actual (y sus nodos de flota), cambiar
+     * la sesion a el y esperar a que el usuario escriba ahi una contrasena.
+     */
+    var pairPrompt: PairTarget? by mutableStateOf(null)
+        private set
+
+    /**
+     * True mientras dura un emparejamiento que empezo con un enlace externo.
+     * Sus errores se muestran en un dialogo propio, porque pueden llegar con
+     * cualquier pantalla delante, no solo con la de acceso.
+     */
+    var linkPairing by mutableStateOf(false)
+        private set
+
+    /** Un enlace llegado por intent: se enseña para confirmar, no se usa todavía. */
+    fun offerPairLink(rawLink: String) {
+        val target = PairLinks.parse(rawLink)
+        if (target == null) {
+            if (uiState != UiState.Loading) {
+                linkPairing = true
+                uiState = UiState.Error(INVALID_PAIR_LINK)
+            }
+            return
+        }
+        pairPrompt = target
+    }
+
+    /** El usuario acepta el enlace que se le enseñó en [pairPrompt]. */
+    fun acceptPairPrompt() {
+        if (uiState == UiState.Loading) return
+        val target = pairPrompt ?: return
+        pairPrompt = null
+        linkPairing = true
+        startPair(target)
+    }
+
+    fun declinePairPrompt() {
+        pairPrompt = null
+    }
+
+    /** Cierra el aviso de error de un emparejamiento por enlace. */
+    fun dismissLinkPairing() {
+        linkPairing = false
+        if (uiState != UiState.Loading && uiState !is UiState.CertificateConfirmation) {
+            uiState = if (loggedIn) UiState.Ready else UiState.Idle
+        }
+    }
+
+    private fun startPair(target: PairTarget) {
         pendingLogin = null
         pendingPair = null
         loginNotice = null
@@ -247,6 +306,7 @@ class SessionViewModel(
         uiState = when (val result = client.whoami()) {
             is ApiResult.Ok -> {
                 client.role = result.value.role
+                linkPairing = false
                 api = client
                 baseUrl = target.url
                 val device = SavedDevice(
@@ -313,6 +373,7 @@ class SessionViewModel(
         if (uiState is UiState.CertificateConfirmation) {
             pendingLogin = null
             pendingPair = null
+            linkPairing = false
             uiState = UiState.Idle
         }
     }
@@ -1025,6 +1086,11 @@ class SessionViewModel(
     )
 
     private data class PendingPair(val target: PairTarget)
+
+    private companion object {
+        const val INVALID_PAIR_LINK =
+            "Ese enlace no es de emparejamiento. Pega el que imprime el router con netgrip pair."
+    }
 }
 
 private fun certificateChangedMessage(host: String): String =
