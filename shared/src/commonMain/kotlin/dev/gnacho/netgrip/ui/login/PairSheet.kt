@@ -52,9 +52,16 @@ fun PairSheet(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "En el router, ejecuta netgrip pair --url con la dirección que usa el móvil. " +
-                        "Pega aquí el enlace que imprime. El enlace es un secreto y no se vuelve a mostrar.",
+                        "Escanea el QR o pega el enlace que imprime. El enlace es un secreto y no se vuelve a mostrar.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                QrScanButton(
+                    onScanned = { scanned ->
+                        link = scanned
+                        if (!busy) viewModel.pair(scanned)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = link,

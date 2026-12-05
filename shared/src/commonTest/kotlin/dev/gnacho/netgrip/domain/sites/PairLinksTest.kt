@@ -57,4 +57,27 @@ class PairLinksTest {
         val target = PairLinks.parse("netgrip://pair?u=http%3A%2F%2Frouter&t=ngt")
         assertEquals("", target?.name)
     }
+
+    @Test
+    fun leeLaDireccionExternaCuandoElRouterLaManda() {
+        val target = PairLinks.parse(
+            "netgrip://pair?u=http%3A%2F%2F192.168.1.1%3A8090&t=ngt_abc&n=casa" +
+                "&e=https%3A%2F%2Fmandor.cloudless.club%2F",
+        )
+        assertEquals("https://mandor.cloudless.club", target?.externalUrl)
+    }
+
+    @Test
+    fun unEnlaceAntiguoSinExternaSigueValiendo() {
+        val target = PairLinks.parse("netgrip://pair?u=http%3A%2F%2F192.168.1.1%3A8090&t=ngt_abc")
+        assertEquals("", target?.externalUrl)
+    }
+
+    @Test
+    fun ignoraUnaExternaQueNoEsHttp() {
+        val target = PairLinks.parse(
+            "netgrip://pair?u=http%3A%2F%2F192.168.1.1&t=ngt&e=mandor.cloudless.club",
+        )
+        assertEquals("", target?.externalUrl)
+    }
 }

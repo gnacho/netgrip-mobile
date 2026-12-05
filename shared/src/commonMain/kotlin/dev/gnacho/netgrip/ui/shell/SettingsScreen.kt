@@ -1,5 +1,7 @@
 package dev.gnacho.netgrip.ui.shell
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +46,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.data.dto.AccessDto
 import dev.gnacho.netgrip.data.dto.EmailSetRequest
+import dev.gnacho.netgrip.data.dto.ExternalCandidateDto
 import dev.gnacho.netgrip.data.dto.BoardDto
 import dev.gnacho.netgrip.data.dto.MdnsDto
 import dev.gnacho.netgrip.data.dto.ModeDto
@@ -52,6 +55,7 @@ import dev.gnacho.netgrip.data.dto.NtfyDto
 import dev.gnacho.netgrip.data.dto.SelfUpdateScheduleDto
 import dev.gnacho.netgrip.data.dto.TelegramDto
 import dev.gnacho.netgrip.domain.format.Formats
+import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.data.dto.UpdateCheckDto
 import dev.gnacho.netgrip.presentation.ConnectResult
 import dev.gnacho.netgrip.presentation.SessionViewModel
@@ -1097,6 +1101,7 @@ private fun NtfyDialog(
 @Composable
 private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
     var editing by remember { mutableStateOf(false) }
+    var editingExternal by remember { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf(false) }
     val device = session.currentDevice
     val role = session.authRole
@@ -1114,6 +1119,11 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
         iconTone = if (role == "viewer") Tone.WARN else Tone.ACCENT,
     ) {
         InfoRow("Dirección", baseUrl ?: device?.url ?: "-", mono = true)
+        InfoRow(
+            "Fuera de casa",
+            device?.externalUrl?.takeIf { it.isNotBlank() } ?: "Sin dirección externa",
+            mono = device?.externalUrl?.isNotBlank() == true,
+        )
         InfoRow("Permiso", roleLabel)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill(if (role == "viewer") "Solo lectura" else "Dentro", if (role == "viewer") Tone.WARN else Tone.SUCCESS, dot = false)
@@ -1126,6 +1136,13 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
         ) { Text("Cambiar dirección del router") }
+        Spacer(Modifier.size(8.dp))
+        OutlinedButton(
+            onClick = { editingExternal = true },
+            enabled = device != null,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+        ) { Text("Dirección desde fuera") }
         Spacer(Modifier.size(8.dp))
         TextButton(
             onClick = { forgetting = true },
@@ -1153,6 +1170,13 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
             },
         )
     }
+    if (editingExternal && device != null) {
+        ExternalAddressDialog(
+            session = session,
+            device = device,
+            onDismiss = { editingExternal = false },
+        )
+    }
     if (forgetting && device != null) {
         ConfirmDialog(
             title = "Olvidar ${device.label}",
@@ -1165,6 +1189,96 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
             },
         )
     }
+}
+
+/**
+ * Direccion del router desde fuera de la LAN. El router propone sus nombres
+ * (el endpoint de WireGuard primero, luego los DDNS) y se puede escribir una
+ * IP fija. Se guarda junto al dispositivo, no sustituye a la local: la app
+ * prueba la local y cae a esta cuando no responde.
+ */
+@Composable
+private fun ExternalAddressDialog(
+    session: SessionViewModel,
+    device: SavedDevice,
+    onDismiss: () -> Unit,
+) {
+    var value by remember(device.externalUrl) { mutableStateOf(device.externalUrl) }
+    var candidates by remember { mutableStateOf<List<ExternalCandidateDto>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(device.id) {
+        candidates = session.externalCandidates()
+        loading = false
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Dirección desde fuera") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "La app usa esta dirección cuando la local no responde. Sin esquema se asume https.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                when {
+                    loading -> CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    candidates.isEmpty() -> Text(
+                        "El router no anuncia ningún nombre externo. Escribe una IP fija o configura antes un DDNS.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    else -> candidates.forEach { candidate ->
+                        val candidateUrl = candidate.url.ifBlank { "https://${candidate.host}" }
+                        FilterChip(
+                            selected = value == candidateUrl,
+                            onClick = { value = candidateUrl },
+                            label = {
+                                Text(
+                                    candidate.host + when (candidate.source) {
+                                        "wireguard" -> " · WireGuard"
+                                        "ddns" -> " · DDNS"
+                                        else -> ""
+                                    },
+                                )
+                            },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    singleLine = true,
+                    label = { Text("https://router.example.com") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    session.setDeviceExternalUrl(device.id, value)
+                    onDismiss()
+                },
+            ) { Text("Guardar") }
+        },
+        dismissButton = {
+            if (device.externalUrl.isNotBlank()) {
+                TextButton(
+                    onClick = {
+                        session.setDeviceExternalUrl(device.id, "")
+                        onDismiss()
+                    },
+                ) { Text("Quitar") }
+            } else {
+                TextButton(onClick = onDismiss) { Text("Cancelar") }
+            }
+        },
+    )
 }
 
 /**

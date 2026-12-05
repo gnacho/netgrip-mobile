@@ -31,6 +31,36 @@ data class FleetNodeDto(
 @Serializable
 data class FleetIdRequest(val id: String)
 
+/**
+ * POST /api/fleet/pair: el gateway entra en cada nodo con la contrasena que ya
+ * guarda y le pide un token para este movil. Asi los routers de la flota no
+ * piden contrasena al abrirlos desde la app.
+ */
+@Serializable
+data class FleetPairRequest(
+    val ids: List<String> = emptyList(),
+    val name: String = "",
+    val role: String = "",
+)
+
+@Serializable
+data class FleetPairResponse(
+    val nodes: List<FleetPairNodeDto> = emptyList(),
+)
+
+@Serializable
+data class FleetPairNodeDto(
+    val id: String = "",
+    val name: String = "",
+    val address: String = "",
+    /** Direccion que uso el gateway para entrar en el nodo. */
+    val url: String = "",
+    @SerialName("external_url") val externalUrl: String = "",
+    /** netgrip://pair?... con el token dentro. Es un secreto, no se registra. */
+    val link: String = "",
+    val error: String = "",
+)
+
 /** GET /api/fleet/discovered: routers que se anuncian en la LAN y aun no estan. */
 @Serializable
 data class FleetPeersDto(

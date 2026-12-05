@@ -72,6 +72,40 @@ class SiteRulesTest {
     }
 
     @Test
+    fun elHostIgnoraEsquemaPuertoYRuta() {
+        assertEquals("192.168.1.4", SiteRules.hostOf("http://192.168.1.4:8080/admin"))
+        assertEquals("192.168.1.4", SiteRules.hostOf("https://192.168.1.4"))
+        assertEquals("mandor.cloudless.club", SiteRules.hostOf("https://mandor.cloudless.club/"))
+    }
+
+    @Test
+    fun laDireccionExternaLlevaHttpsSiNoTraeEsquema() {
+        assertEquals("https://mandor.cloudless.club", SiteRules.normalizeExternalUrl("mandor.cloudless.club/"))
+        assertEquals("http://203.0.113.5:8090", SiteRules.normalizeExternalUrl("http://203.0.113.5:8090"))
+        assertEquals("", SiteRules.normalizeExternalUrl("   "))
+    }
+
+    @Test
+    fun lasDireccionesSePruebanLocalPrimeroYExternaDespues() {
+        val device = SavedDevice(
+            id = "dev-a",
+            url = "http://192.168.1.1:8090",
+            externalUrl = "https://mandor.cloudless.club/",
+        )
+        assertEquals(
+            listOf("http://192.168.1.1:8090", "https://mandor.cloudless.club"),
+            SiteRules.candidateUrls(device),
+        )
+        assertEquals(listOf("http://solo.local"), SiteRules.candidateUrls(SavedDevice("dev-b", "http://solo.local")))
+    }
+
+    @Test
+    fun unaExternaIgualALaLocalNoSeRepite() {
+        val device = SavedDevice("dev-a", "https://router.local", externalUrl = "https://router.local/")
+        assertEquals(listOf("https://router.local"), SiteRules.candidateUrls(device))
+    }
+
+    @Test
     fun laRedYElDispositivoActualesSeResuelvenConRespaldo() {
         val sites = SavedSites(
             networks = listOf(SavedNetwork("net-1", "Casa", listOf(SavedDevice("dev-a", "http://a")))),

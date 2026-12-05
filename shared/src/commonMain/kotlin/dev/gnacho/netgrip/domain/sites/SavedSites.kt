@@ -14,6 +14,18 @@ data class SavedDevice(
     val model: String = "",
     val role: String = "",
     val lastSeenAt: Long = 0,
+    /**
+     * Como se llega al router desde fuera de la LAN (DDNS o IP fija). Vacio
+     * significa que solo se conoce la direccion local. El token es el mismo:
+     * el router lo valida igual por la direccion que sea.
+     */
+    val externalUrl: String = "",
+    /**
+     * Permiso del token guardado ("owner" o "viewer"). Vacio en dispositivos
+     * de antes de este campo. Un token viewer de flota se renueva solo para
+     * poder editar el router desde la app.
+     */
+    val tokenRole: String = "",
 ) {
     /** Nombre legible: el del router o, si aun no se conoce, la URL. */
     val label: String get() = name.ifBlank { url.removePrefix("https://").removePrefix("http://") }
@@ -66,6 +78,12 @@ data class SavedSites(
         return withNetwork(target.copy(devices = devices))
     }
 
+    /** Primer dispositivo de la red que apunta al mismo host. */
+    fun deviceAtHost(networkId: String, host: String): SavedDevice? {
+        if (host.isBlank()) return null
+        return network(networkId)?.devices?.firstOrNull { SiteRules.hostOf(it.url) == host }
+    }
+
     fun withoutDevice(networkId: String, deviceId: String): SavedSites {
         val target = network(networkId) ?: return this
         return withNetwork(target.copy(devices = target.devices.filterNot { it.id == deviceId }))
@@ -92,6 +110,41 @@ object SiteRules {
 
     /** URL sin espacios ni barra final, conservando esquema y puerto. */
     fun normalizeUrl(raw: String): String = raw.trim().trimEnd('/')
+
+    /**
+     * Direccion externa escrita a mano. Sin esquema se asume https, que es lo
+     * que sirve el panel cuando va cifrado; para una IP fija por HTTP hay que
+     * escribir el esquema. Vacio se queda vacio (borra la direccion).
+     */
+    fun normalizeExternalUrl(raw: String): String {
+        val clean = raw.trim().trimEnd('/')
+        if (clean.isEmpty()) return ""
+        return when {
+            clean.startsWith("http://", ignoreCase = true) -> clean
+            clean.startsWith("https://", ignoreCase = true) -> clean
+            else -> "https://$clean"
+        }
+    }
+
+    /**
+     * Host de una URL, sin esquema, puerto ni ruta. Sirve para reconocer el
+     * mismo router aunque un lado lo tenga en http y otro en https.
+     */
+    fun hostOf(raw: String): String = normalizeUrl(raw)
+        .removePrefix("https://")
+        .removePrefix("http://")
+        .substringBefore('/')
+        .substringBefore(':')
+
+    /** Direcciones a probar, local primero y externa de respaldo, sin repetir. */
+    fun candidateUrls(device: SavedDevice): List<String> {
+        val urls = mutableListOf<String>()
+        val local = normalizeUrl(device.url)
+        if (local.isNotEmpty()) urls += local
+        val external = normalizeUrl(device.externalUrl)
+        if (external.isNotEmpty() && external !in urls) urls += external
+        return urls
+    }
 
     /**
      * URL de un nodo del fleet. El panel web antepone http:// cuando falta el

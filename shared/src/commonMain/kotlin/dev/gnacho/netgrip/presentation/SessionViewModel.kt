@@ -15,6 +15,7 @@ import dev.gnacho.netgrip.core.network.SelfSignedCertificatesUnsupportedExceptio
 import dev.gnacho.netgrip.core.network.platformEngine
 import dev.gnacho.netgrip.core.storage.SecureStorage
 import dev.gnacho.netgrip.data.api.NetGripApi
+import dev.gnacho.netgrip.data.dto.ExternalCandidateDto
 import dev.gnacho.netgrip.domain.format.nowEpochSeconds
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
@@ -88,6 +89,9 @@ class SessionViewModel(
     /** Enlace de emparejamiento esperando confirmacion de certificado. */
     private var pendingPair: PendingPair? = null
 
+    /** Evita dos importaciones de flota a la vez (resumen y temporizador). */
+    private var syncingFleet = false
+
     /** Hay sesion con el router: cookie de propietario o token de dispositivo. */
     val loggedIn: Boolean get() = api?.let { it.sessionCookie != null || it.bearerToken != null } == true
 
@@ -121,31 +125,48 @@ class SessionViewModel(
 
     private suspend fun restore(device: SavedDevice) {
         uiState = UiState.Loading
-        val client = try {
-            apiFactory.create(device.url, pinFor(device.url))
-        } catch (error: SelfSignedCertificatesUnsupportedException) {
-            uiState = UiState.Error(error.message ?: "Certificado no soportado")
-            return
-        }
-        when (val result = sessionManager.restoreWithResult(client, device.id)) {
-            is ApiResult.Ok -> {
-                api = client
-                baseUrl = device.url
-                uiState = UiState.Ready
-                pendingLoginUrl = null
-                markSeen(device)
-                refreshDeviceInfo(client, device)
+        // Local primero. Si no responde se prueba la direccion externa con el
+        // mismo token: el router lo valida igual venga por donde venga.
+        var attempted = device.url
+        for (url in SiteRules.candidateUrls(device)) {
+            attempted = url
+            val client = try {
+                apiFactory.create(url, pinFor(url))
+            } catch (error: SelfSignedCertificatesUnsupportedException) {
+                uiState = UiState.Error(error.message ?: "Certificado no soportado")
+                return
             }
-            is ApiResult.CertificateChanged -> uiState = UiState.Error(certificateChangedMessage(result.host))
-            is ApiResult.CertificateUnsupported -> uiState = UiState.Error(result.message)
-            else -> {
-                // Sin cookie, 401 o router inalcanzable: al login de ese router.
-                api = null
-                baseUrl = null
-                pendingLoginUrl = device.url
-                uiState = UiState.Idle
+            when (val result = sessionManager.restoreWithResult(client, device.id)) {
+                is ApiResult.Ok -> {
+                    api = client
+                    baseUrl = url
+                    uiState = UiState.Ready
+                    pendingLoginUrl = null
+                    markSeen(device)
+                    refreshDeviceInfo(client, device)
+                    // Un nodo anadido en el panel mientras la app estaba
+                    // cerrada entra aqui, con su token.
+                    networkOfDevice(device.id)?.let { importFleetInto(client, it, announce = false) }
+                    return
+                }
+                is ApiResult.CertificateChanged -> {
+                    uiState = UiState.Error(certificateChangedMessage(result.host))
+                    return
+                }
+                is ApiResult.CertificateUnsupported -> {
+                    uiState = UiState.Error(result.message)
+                    return
+                }
+                ApiResult.Unreachable -> continue
+                else -> break
             }
         }
+        // Sin cookie, 401 o ninguna direccion alcanzable: al login del router,
+        // con la ultima direccion probada (la externa si la local no responde).
+        api = null
+        baseUrl = null
+        pendingLoginUrl = attempted
+        uiState = UiState.Idle
     }
 
     fun login(baseUrl: String, username: String, password: String) {
@@ -232,13 +253,16 @@ class SessionViewModel(
                     id = SiteRules.deviceId(target.url),
                     url = SiteRules.normalizeUrl(target.url),
                     name = target.name,
+                    externalUrl = SiteRules.normalizeUrl(target.externalUrl),
                     lastSeenAt = nowEpochSeconds(),
+                    tokenRole = result.value.role,
                 )
                 sessionManager.onPairOk(client, target.url, target.token, device.id)
                 pendingLoginUrl = null
                 forceLogin = false
                 upsertDevice(device)
                 refreshDeviceInfo(client, device)
+                hydrateExternal(client, device.id)
                 networkOfDevice(device.id)?.let { importFleetInto(client, it) }
                 UiState.Ready
             }
@@ -316,6 +340,7 @@ class SessionViewModel(
                 )
                 upsertDevice(device)
                 refreshDeviceInfo(client, device)
+                hydrateExternal(client, device.id)
                 networkOfDevice(device.id)?.let { importFleetInto(client, it) }
                 UiState.Ready
             }
@@ -379,6 +404,7 @@ class SessionViewModel(
                 uiState = UiState.Ready
                 upsertDevice(device, networkOverride = networkId)
                 refreshDeviceInfo(client, device)
+                hydrateExternal(client, device.id)
                 networkOfDevice(device.id)?.let { importFleetInto(client, it) }
                 ConnectResult.Ok
             }
@@ -396,36 +422,76 @@ class SessionViewModel(
     }
 
     /**
-     * Cambia al dispositivo indicado restaurando su cookie. Devuelve false si
-     * no hay sesion guardada, para que la UI pida credenciales.
+     * Cambia al dispositivo indicado con su sesion guardada (token de
+     * emparejamiento o cookie). Devuelve false si no hay sesion, para que la
+     * UI pida credenciales.
      */
-    suspend fun trySwitchDevice(deviceId: String): Boolean {
+    suspend fun trySwitchDevice(deviceId: String): Boolean =
+        switchToDevice(deviceId) is ConnectResult.Ok
+
+    /**
+     * Abre un dispositivo guardado. Con un certificado desconocido devuelve
+     * [ConnectResult.Certificate] sin conectar nada: la pantalla pide la
+     * huella y vuelve a llamar con [trustHost] y [trustFingerprint]. Tras
+     * confirmarla, el token de flota entra sin pedir contrasena.
+     */
+    suspend fun switchToDevice(
+        deviceId: String,
+        trustHost: String? = null,
+        trustFingerprint: String? = null,
+    ): ConnectResult {
         ensureSites()
-        val device = sites.device(deviceId) ?: return false
-        if (loggedIn && siteMessage == null && device.id == currentDevice?.id) return true
-        val client = try {
-            apiFactory.create(device.url, pinFor(device.url))
-        } catch (error: SelfSignedCertificatesUnsupportedException) {
-            return false
+        val device = sites.device(deviceId) ?: return ConnectResult.Failure("Ese dispositivo ya no está en la lista")
+        if (trustHost != null && trustFingerprint != null) {
+            runCatching { fingerprints.save(trustHost, trustFingerprint) }
+                .onFailure { return ConnectResult.Failure("No se pudo guardar la huella del certificado") }
         }
-        val result = sessionManager.restoreWithResult(client, device.id)
-        return if (result is ApiResult.Ok) {
-            api = client
-            baseUrl = device.url
-            uiState = UiState.Ready
-            pendingLoginUrl = null
-            val owner = sites.networks.firstOrNull { network -> network.devices.any { it.id == device.id } }
-            sites = sites.copy(
-                currentNetworkId = owner?.id ?: sites.currentNetworkId,
-                currentDeviceId = device.id,
-            )
-            persist()
-            markSeen(device)
-            refreshDeviceInfo(client, device)
-            true
-        } else {
-            false
+        var failure = "No se puede alcanzar el router"
+        for (url in SiteRules.candidateUrls(device)) {
+            val resolved = when (val probe = endpointProbe.probe(url)) {
+                is EndpointProbeResult.Resolved -> probe
+                is EndpointProbeResult.CertificateConfirmationRequired ->
+                    return ConnectResult.Certificate(probe.host, probe.fingerprint)
+                is EndpointProbeResult.CertificateChanged ->
+                    return ConnectResult.Failure("El certificado de ${probe.host} ha cambiado")
+                is EndpointProbeResult.Unsupported -> return ConnectResult.Failure(probe.message)
+                EndpointProbeResult.Unreachable -> continue
+                EndpointProbeResult.InvalidUrl -> continue
+            }
+            val client = try {
+                apiFactory.create(resolved.baseUrl, resolved.certificatePin)
+            } catch (error: SelfSignedCertificatesUnsupportedException) {
+                return ConnectResult.Failure(error.message ?: "Certificado no soportado")
+            }
+            when (val result = sessionManager.restoreWithResult(client, device.id)) {
+                is ApiResult.Ok -> {
+                    api = client
+                    baseUrl = url
+                    uiState = UiState.Ready
+                    pendingLoginUrl = null
+                    val owner = sites.networks.firstOrNull { network -> network.devices.any { it.id == device.id } }
+                    sites = sites.copy(
+                        currentNetworkId = owner?.id ?: sites.currentNetworkId,
+                        currentDeviceId = device.id,
+                    )
+                    persist()
+                    markSeen(device)
+                    refreshDeviceInfo(client, device)
+                    hydrateExternal(client, device.id)
+                    markTokenRole(device.id, client.role)
+                    return ConnectResult.Ok
+                }
+                null -> failure = "Ese router no tiene una sesión guardada"
+                ApiResult.Unreachable -> continue
+                ApiResult.Unauthorized -> failure = "La sesión guardada ya no vale"
+                is ApiResult.RateLimited -> failure = "El router limita los intentos"
+                is ApiResult.HttpError -> failure = result.message ?: "Error HTTP ${result.code}"
+                is ApiResult.CertificateChanged -> failure = "El certificado de ${result.host} ha cambiado"
+                is ApiResult.CertificateUnsupported -> failure = result.message
+                is ApiResult.Unknown -> failure = result.message ?: "Error desconocido"
+            }
         }
+        return ConnectResult.Failure(failure)
     }
 
     fun selectNetwork(networkId: String) {
@@ -558,6 +624,58 @@ class SessionViewModel(
     }
 
     /**
+     * Nombres por los que el router dice que se llega a él desde fuera:
+     * primero el endpoint de WireGuard, luego sus dominios DDNS. Si el router
+     * es antiguo y no tiene el endpoint, se cae a la lista de DDNS a secas.
+     */
+    suspend fun externalCandidates(): List<ExternalCandidateDto> {
+        val client = api ?: return emptyList()
+        val external = client.externalAccess()
+        if (external is ApiResult.Ok && external.value.candidates.isNotEmpty()) {
+            return external.value.candidates
+        }
+        val ddns = client.ddns()
+        if (ddns !is ApiResult.Ok) return emptyList()
+        return ddns.value.entries
+            .filter { it.enabled && it.domain.isNotBlank() }
+            .map { ExternalCandidateDto(host = it.domain, url = "", source = "ddns") }
+    }
+
+    /**
+     * Guarda la dirección externa de un dispositivo ya emparejado. Vacia la
+     * borra: el dispositivo vuelve a ser solo local.
+     */
+    fun setDeviceExternalUrl(deviceId: String, raw: String) {
+        val owner = sites.networks.firstOrNull { net -> net.devices.any { it.id == deviceId } }
+        val device = owner?.devices?.firstOrNull { it.id == deviceId } ?: return
+        val clean = SiteRules.normalizeExternalUrl(raw)
+        if (clean == device.externalUrl) return
+        sites = sites.withDevice(owner.id, device.copy(externalUrl = clean))
+        persist()
+    }
+
+    /** Guarda el permiso del token con el que se acaba de entrar. */
+    private suspend fun markTokenRole(deviceId: String, role: String?) {
+        val clean = role?.takeIf { it.isNotBlank() } ?: return
+        val owner = sites.networks.firstOrNull { net -> net.devices.any { it.id == deviceId } } ?: return
+        val device = owner.devices.firstOrNull { it.id == deviceId } ?: return
+        if (device.tokenRole == clean) return
+        sites = sites.withDevice(owner.id, device.copy(tokenRole = clean))
+        persist()
+    }
+
+    /** Rellena la dirección externa cuando el enlace no la traía (router antiguo). */
+    private suspend fun hydrateExternal(client: NetGripApi, deviceId: String) {
+        val device = sites.device(deviceId) ?: return
+        if (device.externalUrl.isNotBlank()) return
+        val external = client.externalAccess()
+        if (external !is ApiResult.Ok) return
+        val url = SiteRules.normalizeUrl(external.value.url)
+        if (url.isBlank()) return
+        setDeviceExternalUrl(deviceId, url)
+    }
+
+    /**
      * Añade a la red indicada los routers que el panel conoce en su flota y
      * que aún no están en ninguna red. Devuelve cuántos añadió, o -1 si la
      * lectura falló. Nunca guarda credenciales de la flota.
@@ -565,37 +683,115 @@ class SessionViewModel(
     private suspend fun importFleetInto(client: NetGripApi, networkId: String, announce: Boolean = true): Int {
         ensureSites()
         val network = sites.network(networkId) ?: return 0
-        when (val result = client.fleet()) {
-            is ApiResult.Ok -> {
-                var added = 0
-                var state = sites
-                result.value.nodes.forEach { node ->
-                    val url = SiteRules.urlFromFleetAddress(node.address)
-                    if (url.isBlank()) return@forEach
-                    val id = SiteRules.deviceId(url)
-                    if (state.device(id) != null) return@forEach
-                    state = state.withDevice(
-                        network.id,
-                        SavedDevice(
-                            id = id,
-                            url = url,
-                            name = node.name.takeIf { it.isNotBlank() }.orEmpty(),
-                        ),
-                    )
-                    added++
-                }
-                if (added > 0) {
-                    sites = state
-                    persist()
-                    if (announce) siteMessage = "Añadidos $added routers de la flota"
-                }
-                return added
-            }
+        val nodes = when (val result = client.fleet()) {
+            is ApiResult.Ok -> result.value.nodes
             ApiResult.Unauthorized -> {
                 onSessionExpired()
                 return -1
             }
             else -> return -1
+        }
+        // Solo se piden tokens para nodos que aun no tienen uno guardado. Un
+        // nodo recien anadido a la flota entra aqui la siguiente vez.
+        val missing = nodes.filterNot { nodeHasToken(it.address) }
+        val links = if (missing.isEmpty()) {
+            emptyMap()
+        } else {
+            when (val result = client.fleetPair(missing.map { it.id }, sessionManager.fleetTokenName())) {
+                is ApiResult.Ok -> result.value.nodes.associateBy { it.id }
+                // 403 si el movil entro como solo lectura: se importan las
+                // direcciones y cada router pedira su contrasena al abrirlo.
+                else -> emptyMap()
+            }
+        }
+        var added = 0
+        var state = sites
+        nodes.forEach { node ->
+            val paired = links[node.id]
+            val target = paired?.link?.takeIf { it.isNotBlank() }?.let(PairLinks::parse)
+            val url = target?.url?.let(SiteRules::normalizeUrl)
+                ?.takeIf { it.isNotBlank() }
+                ?: SiteRules.urlFromFleetAddress(node.address)
+            if (url.isBlank()) return@forEach
+            val host = SiteRules.hostOf(url)
+            val external = SiteRules.normalizeUrl(target?.externalUrl.orEmpty())
+            val name = node.name.ifBlank { target?.name.orEmpty() }
+            // El mismo router puede estar guardado en http y llegar ahora en
+            // https: se conserva su id y su sesion en vez de duplicarlo.
+            val existing = state.deviceAtHost(network.id, host)
+            if (existing != null) {
+                // El nombre del panel es una etiqueta de gestion: si el
+                // router ya se presento con su hostname, no se pisa. Solo se
+                // rellena lo que falte.
+                val updated = existing.copy(
+                    name = existing.name.ifBlank { name },
+                    externalUrl = existing.externalUrl.ifBlank { external },
+                    tokenRole = if (target != null) "owner" else existing.tokenRole,
+                )
+                if (updated != existing) state = state.withDevice(network.id, updated)
+                if (target != null) sessionManager.saveDeviceToken(existing.id, target.token)
+                return@forEach
+            }
+            val id = SiteRules.deviceId(url)
+            state = state.withDevice(
+                network.id,
+                SavedDevice(
+                    id = id,
+                    url = url,
+                    name = name,
+                    externalUrl = external,
+                    tokenRole = if (target != null) "owner" else "",
+                ),
+            )
+            if (target != null) sessionManager.saveDeviceToken(id, target.token)
+            added++
+        }
+        if (state != sites) {
+            sites = state
+            persist()
+        }
+        if (added > 0 && announce) {
+            siteMessage = if (links.isEmpty() && missing.isNotEmpty()) {
+                "Añadidos $added routers. Para que no pidan contraseña, empareja el gateway como propietario."
+            } else {
+                "Añadidos $added routers de la flota"
+            }
+        }
+        return added
+    }
+
+    /**
+     * True si el dispositivo de ese host ya tiene un token de propietario.
+     * Un token viewer (el que emitian las primeras versiones de la flota) no
+     * vale: se renueva en la siguiente sincronizacion para poder editar.
+     */
+    private suspend fun nodeHasToken(address: String): Boolean {
+        val host = SiteRules.hostOf(SiteRules.urlFromFleetAddress(address))
+        if (host.isBlank()) return false
+        val device = sites.networks.asSequence()
+            .flatMap { it.devices.asSequence() }
+            .firstOrNull { SiteRules.hostOf(it.url) == host }
+            ?: return false
+        val token = sessionManager.deviceToken(device.id) ?: return false
+        return token.isNotBlank() && device.tokenRole == "owner"
+    }
+
+    /**
+     * Refresca la flota del router conectado. Es lo que hace que un nodo
+     * anadido en el panel aparezca solo en la app, con su token. Se llama al
+     * volver a primer plano y cada minuto mientras hay sesion.
+     */
+    fun syncFleet() {
+        val client = api ?: return
+        if (!loggedIn || syncingFleet) return
+        syncingFleet = true
+        viewModelScope.launch {
+            try {
+                ensureSites()
+                currentNetwork?.let { importFleetInto(client, it.id, announce = false) }
+            } finally {
+                syncingFleet = false
+            }
         }
     }
 

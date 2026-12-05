@@ -82,8 +82,8 @@ class SessionViewModelTest {
         testScheduler.advanceUntilIdle()
 
         assertEquals(UiState.Ready, viewModel.uiState)
-        // login + board + mode + fleet (la flota se trae al conectar)
-        assertEquals(4, engine.requestHistory.size)
+        // login + board + mode + external + fleet (la flota se trae al conectar)
+        assertEquals(5, engine.requestHistory.size)
         assertEquals(testFingerprint, store.read("router.local")?.sha256)
         assertEquals("https://router.local:8080", SessionManager(storage).lastUrl())
     }
@@ -157,8 +157,8 @@ class SessionViewModelTest {
 
         assertEquals(UiState.Ready, viewModel.uiState)
         assertEquals<List<CertificatePin?>>(listOf(null), factory.pins)
-        // login + board + mode + fleet: el alta guarda nombre, rol y la flota
-        assertEquals(4, engine.requestHistory.size)
+        // login + board + mode + external + fleet: el alta guarda nombre, rol y la flota
+        assertEquals(5, engine.requestHistory.size)
     }
 
     @Test
@@ -180,8 +180,8 @@ class SessionViewModelTest {
 
         assertEquals(UiState.Ready, viewModel.uiState)
         assertEquals<List<CertificatePin?>>(listOf(pin), factory.pins)
-        // me + board + mode
-        assertEquals(3, engine.requestHistory.size)
+        // me + board + mode + fleet (la flota se refresca al restaurar)
+        assertEquals(4, engine.requestHistory.size)
     }
 
     private fun runSessionTest(block: suspend TestScope.() -> Unit) = runTest {

@@ -3,6 +3,7 @@ package dev.gnacho.netgrip.session
 import dev.gnacho.netgrip.core.network.ApiResult
 import dev.gnacho.netgrip.core.storage.SecureStorage
 import dev.gnacho.netgrip.data.api.NetGripApi
+import kotlin.random.Random
 
 /**
  * Ciclo de vida de la sesion contra un router: restaurar, validar y cerrar.
@@ -110,6 +111,27 @@ class SessionManager(private val storage: SecureStorage) {
 
     suspend fun deviceToken(profileName: String): String? = storage.read(tokenKey(profileName))
 
+    /**
+     * Guarda un token emitido a traves de otro router (la flota) sin tocar la
+     * ultima URL ni la cookie: solo se anade la sesion de ese dispositivo.
+     */
+    suspend fun saveDeviceToken(profileName: String, token: String) {
+        storage.save(tokenKey(profileName), token)
+    }
+
+    /**
+     * Nombre estable de esta instalacion para los tokens que emite el
+     * gateway. Evita que dos moviles choquen y que una reinstalacion repita
+     * el mismo nombre hasta agotar los sufijos.
+     */
+    suspend fun fleetTokenName(): String {
+        storage.read(KEY_FLEET_NAME)?.let { return it }
+        val suffix = (0 until 4).joinToString("") { HEX[Random.nextInt(HEX.length)].toString() }
+        val name = "netgrip-mobile-$suffix"
+        storage.save(KEY_FLEET_NAME, name)
+        return name
+    }
+
     private fun tokenKey(profileName: String) =
         if (profileName == DEFAULT_PROFILE) "token.$profileName" else "token.device.$profileName"
 
@@ -118,5 +140,7 @@ class SessionManager(private val storage: SecureStorage) {
         const val ROLE_OWNER = "owner"
         const val VIEWER = "viewer"
         private const val KEY_LAST_URL = "last.url"
+        private const val KEY_FLEET_NAME = "fleet.token.name"
+        private const val HEX = "0123456789abcdef"
     }
 }

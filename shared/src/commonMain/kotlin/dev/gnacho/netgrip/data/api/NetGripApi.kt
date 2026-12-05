@@ -22,6 +22,8 @@ import dev.gnacho.netgrip.data.dto.FleetDiscoveryConfigDto
 import dev.gnacho.netgrip.data.dto.FleetIdRequest
 import dev.gnacho.netgrip.data.dto.FleetRebootRequest
 import dev.gnacho.netgrip.data.dto.FleetNodeDto
+import dev.gnacho.netgrip.data.dto.FleetPairRequest
+import dev.gnacho.netgrip.data.dto.FleetPairResponse
 import dev.gnacho.netgrip.data.dto.FleetPeersDto
 import dev.gnacho.netgrip.data.dto.FleetStatusResponse
 import dev.gnacho.netgrip.data.dto.EmailDto
@@ -48,6 +50,7 @@ import dev.gnacho.netgrip.data.dto.TelegramSetRequest
 import dev.gnacho.netgrip.data.dto.TelegramSetResponse
 import dev.gnacho.netgrip.data.dto.PasswordChangeRequest
 import dev.gnacho.netgrip.data.dto.DdnsDto
+import dev.gnacho.netgrip.data.dto.ExternalAccessDto
 import dev.gnacho.netgrip.data.dto.ConfigSnapshotDto
 import dev.gnacho.netgrip.data.dto.DdnsForceRequest
 import dev.gnacho.netgrip.data.dto.DiffsDto
@@ -338,6 +341,21 @@ class NetGripApi(
      */
     suspend fun fleetUpdate(id: String): ApiResult<FleetStatusResponse> =
         postJson("/api/fleet/update", FleetIdRequest(id), longRunning = true) {
+            json.decodeFromJsonElement(it)
+        }
+
+    /**
+     * POST /api/fleet/pair: el gateway emite un token por nodo con la
+     * contrasena de flota que ya guarda. Solo vale con sesion de propietario.
+     */
+    suspend fun fleetPair(ids: List<String> = emptyList(), name: String = "netgrip-mobile"): ApiResult<FleetPairResponse> =
+        postJson(
+            "/api/fleet/pair",
+            // Propietario: el gateway ya lo es y guarda la contrasena de cada
+            // nodo. Con solo lectura, editar un nodo pediria contrasena.
+            FleetPairRequest(ids = ids, name = name, role = "owner"),
+            longRunning = true,
+        ) {
             json.decodeFromJsonElement(it)
         }
 
@@ -634,6 +652,13 @@ class NetGripApi(
         postJson("/api/ddns/force", DdnsForceRequest(section), longRunning = true) {
             json.decodeFromJsonElement(it)
         }
+
+    /**
+     * GET /api/external-access: direccion del panel desde fuera de la LAN y
+     * los nombres que la pueden servir (WireGuard primero, luego DDNS).
+     */
+    suspend fun externalAccess(): ApiResult<ExternalAccessDto> =
+        getData("/api/external-access") { json.decodeFromJsonElement(it) }
 
     /** GET /api/remoteaccess: que puertos de la WAN aceptan conexiones. */
     suspend fun remoteAccess(): ApiResult<RemoteAccessDto> =
