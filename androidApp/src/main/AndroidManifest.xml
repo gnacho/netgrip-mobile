@@ -12,6 +12,8 @@
     <!-- usesCleartextTraffic: NetGrip suele servirse por HTTP en la LAN.
          Se endurecera con networkSecurityConfig y huella TLS (ADR 0003). -->
     <application
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="NetGrip"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true">
