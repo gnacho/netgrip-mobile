@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import dev.gnacho.netgrip.core.storage.SecureStorage
+import dev.gnacho.netgrip.i18n.I18n
+import dev.gnacho.netgrip.i18n.LanguageController
 import dev.gnacho.netgrip.discovery.RouterDiscovery
 import dev.gnacho.netgrip.discovery.platformRouterDiscovery
 import dev.gnacho.netgrip.presentation.SessionViewModel
@@ -42,6 +44,7 @@ fun App(
     val sessionViewModel = remember { SessionViewModel(secureStorage) }
     val scope = rememberCoroutineScope()
     val themeController = remember { ThemeController(secureStorage, scope) }
+    val languageController = remember { LanguageController(secureStorage, scope) }
     LaunchedEffect(Unit) { sessionViewModel.autoRestore() }
     // Un enlace de emparejamiento llega por intent (o se pega en el login).
     // Se consume una vez: el enlace lleva un token y no se reutiliza. Por
@@ -54,7 +57,9 @@ fun App(
         }
     }
     LaunchedEffect(Unit) { themeController.load() }
+    LaunchedEffect(Unit) { languageController.load() }
 
+    val language = I18n.lang
     val systemDark = isSystemInDarkTheme()
     val dark = when (themeController.mode) {
         ThemeMode.SYSTEM -> systemDark
@@ -93,6 +98,8 @@ fun App(
                 routerDiscovery = routerDiscovery,
                 isLocalNetworkGranted = isLocalNetworkGranted,
                 requestLocalNetworkPermission = requestLocalNetworkPermission,
+                language = language,
+                onLanguageChange = { languageController.set(it) },
             )
         }
         loggedIn && level is SiteLevel.Device -> NetGripTheme(darkTheme = dark) {
@@ -101,6 +108,8 @@ fun App(
                 platformBackHandler = platformBackHandler,
                 themeMode = themeController.mode,
                 onThemeModeChange = { themeController.set(it) },
+                language = language,
+                onLanguageChange = { languageController.set(it) },
                 onBack = {
                     val networkId = sessionViewModel.currentNetwork?.id
                     level = if (networkId != null) SiteLevel.Devices(networkId) else SiteLevel.Networks

@@ -9,6 +9,7 @@ import dev.gnacho.netgrip.discovery.DiscoveredRouter
 import dev.gnacho.netgrip.discovery.RouterDiscovery
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import dev.gnacho.netgrip.i18n.tr
 
 enum class DiscoveryStatus { Idle, Searching, Complete, Error }
 
@@ -43,7 +44,7 @@ class DiscoveryViewModel(
                 if (granted) {
                     search()
                 } else {
-                    errorMessage = "Permiso de red local denegado. Actívalo para descubrir routers."
+                    errorMessage = tr("Permiso de red local denegado. Actívalo para descubrir routers.")
                     status = DiscoveryStatus.Error
                 }
             }

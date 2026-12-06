@@ -59,6 +59,7 @@ import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.theme.MonoStyle
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Copias de la configuracion UCI del router. Restaurar una copia recarga la
@@ -94,19 +95,19 @@ fun SnapshotsScreen(viewModel: ShellViewModel) {
             ) {
                 item {
                     NetGripCard(
-                        eyebrow = "Copias",
-                        title = "Configuración guardada",
+                        eyebrow = tr("Copias"),
+                        title = tr("Configuración guardada"),
                         subtitle = if (state.snapshots.isEmpty()) {
-                            "Aún no hay copias"
+                            tr("Aún no hay copias")
                         } else {
-                            "${state.snapshots.size} copias en el router"
+                            tr("{0} copias en el router", state.snapshots.size)
                         },
                         icon = NetGripIcons.Archive,
                         iconTone = Tone.VIOLET,
                     ) {
                         Text(
-                            "Una copia guarda los ficheros UCI del router. Restaurarla los devuelve " +
-                                "tal como estaban y recarga la red, así que la conexión puede cortarse un momento.",
+                            tr("Una copia guarda los ficheros UCI del router. Restaurarla los devuelve ") +
+                                tr("tal como estaban y recarga la red, así que la conexión puede cortarse un momento."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -122,7 +123,7 @@ fun SnapshotsScreen(viewModel: ShellViewModel) {
                             } else {
                                 Icon(NetGripIcons.Archive, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Guardar una copia ahora")
+                                Text(tr("Guardar una copia ahora"))
                             }
                         }
                     }
@@ -130,8 +131,8 @@ fun SnapshotsScreen(viewModel: ShellViewModel) {
                 if (state.snapshots.isEmpty()) {
                     item {
                         EmptyStateView(
-                            title = "Sin copias todavía",
-                            body = "Guarda una antes de tocar algo delicado: es la vuelta atrás más rápida.",
+                            title = tr("Sin copias todavía"),
+                            body = tr("Guarda una antes de tocar algo delicado: es la vuelta atrás más rápida."),
                             icon = NetGripIcons.Archive,
                         )
                     }
@@ -173,12 +174,14 @@ fun SnapshotsScreen(viewModel: ShellViewModel) {
         AlertDialog(
             onDismissRequest = { restore = null },
             icon = { IconTile(NetGripIcons.Warning, Tone.DANGER) },
-            title = { Text("Restaurar ${snapshot.id}") },
+            title = { Text(tr("Restaurar {0}", snapshot.id)) },
             text = {
                 Text(
-                    "Se devolverán los ${snapshot.configs} ficheros de configuración de esa copia " +
-                        "y se recargará la red. Los cambios hechos después se pierden y la conexión " +
-                        "puede cortarse mientras se aplica.",
+                    tr(
+                        "Se devolverán los {0} ficheros de configuración de esa copia y se recargará la red. " +
+                            "Los cambios hechos después se pierden y la conexión puede cortarse mientras se aplica.",
+                        snapshot.configs,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                 )
             },
@@ -193,9 +196,9 @@ fun SnapshotsScreen(viewModel: ShellViewModel) {
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
-                ) { Text("Restaurar") }
+                ) { Text(tr("Restaurar")) }
             },
-            dismissButton = { TextButton(onClick = { restore = null }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { restore = null }) { Text(tr("Cancelar")) } },
         )
     }
 
@@ -203,10 +206,10 @@ fun SnapshotsScreen(viewModel: ShellViewModel) {
         AlertDialog(
             onDismissRequest = { delete = null },
             icon = { IconTile(NetGripIcons.Trash, Tone.DANGER) },
-            title = { Text("Borrar ${snapshot.id}") },
+            title = { Text(tr("Borrar {0}", snapshot.id)) },
             text = {
                 Text(
-                    "La copia se borra del router y no se puede recuperar. La configuración actual no cambia.",
+                    tr("La copia se borra del router y no se puede recuperar. La configuración actual no cambia."),
                     style = MaterialTheme.typography.bodySmall,
                 )
             },
@@ -221,9 +224,9 @@ fun SnapshotsScreen(viewModel: ShellViewModel) {
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
-                ) { Text("Borrar") }
+                ) { Text(tr("Borrar")) }
             },
-            dismissButton = { TextButton(onClick = { delete = null }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { delete = null }) { Text(tr("Cancelar")) } },
         )
     }
 }
@@ -237,20 +240,20 @@ private fun SnapshotCard(
     onDelete: () -> Unit,
 ) {
     NetGripCard(
-        eyebrow = "Copia",
+        eyebrow = tr("Copia"),
         title = snapshot.id,
-        subtitle = Formats.clock(snapshot.timestamp).ifBlank { "Sin fecha" },
+        subtitle = Formats.clock(snapshot.timestamp).ifBlank { tr("Sin fecha") },
         icon = NetGripIcons.Archive,
         iconTone = Tone.NEUTRAL,
     ) {
-        Pill("${snapshot.configs} ficheros", Tone.NEUTRAL, dot = false)
+        Pill(tr("{0} ficheros", snapshot.configs), Tone.NEUTRAL, dot = false)
         Spacer(Modifier.size(10.dp))
         OutlinedButton(
             onClick = onDiff,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-        ) { Text("Ver qué cambiaría") }
+        ) { Text(tr("Ver qué cambiaría")) }
         Spacer(Modifier.size(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
@@ -258,13 +261,13 @@ private fun SnapshotCard(
                 enabled = !busy,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f),
-            ) { Text("Restaurar") }
+            ) { Text(tr("Restaurar")) }
             OutlinedButton(
                 onClick = onDelete,
                 enabled = !busy,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f),
-            ) { Text("Borrar") }
+            ) { Text(tr("Borrar")) }
         }
     }
 }
@@ -285,7 +288,7 @@ private fun DiffSheet(
             .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Cambios al restaurar $id", style = MaterialTheme.typography.headlineSmall)
+        Text(tr("Cambios al restaurar {0}", id), style = MaterialTheme.typography.headlineSmall)
         when {
             busy -> Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -293,26 +296,26 @@ private fun DiffSheet(
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 Text(
-                    "Comparando con la configuración actual",
+                    tr("Comparando con la configuración actual"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             diff == null -> Text(
-                "No se pudo comparar.",
+                tr("No se pudo comparar."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
             diff.isEmpty() -> Banner(
-                "La copia es igual a la configuración actual: restaurarla no cambiaría nada.",
+                tr("La copia es igual a la configuración actual: restaurarla no cambiaría nada."),
                 Tone.SUCCESS,
             )
             else -> {
                 Text(
                     if (diff.size == 1) {
-                        "1 fichero cambia. Arriba lo que hay ahora, abajo lo que quedaría."
+                        tr("1 fichero cambia. Arriba lo que hay ahora, abajo lo que quedaría.")
                     } else {
-                        "${diff.size} ficheros cambian. Arriba lo que hay ahora, abajo lo que quedaría."
+                        tr("{0} ficheros cambian. Arriba lo que hay ahora, abajo lo que quedaría.", diff.size)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -324,7 +327,7 @@ private fun DiffSheet(
             onClick = onClose,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-        ) { Text("Cerrar") }
+        ) { Text(tr("Cerrar")) }
     }
 }
 
@@ -332,14 +335,14 @@ private fun DiffSheet(
 private fun DiffBlock(entry: ConfigDiffDto) {
     NetGripCard(modifier = Modifier.fillMaxWidth(), title = entry.config, icon = NetGripIcons.Archive) {
         Text(
-            "Ahora",
+            tr("Ahora"),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.size(2.dp))
         SelectionContainer {
             Text(
-                entry.after.ifBlank { "(vacío)" },
+                entry.after.ifBlank { tr("(vacío)") },
                 style = MonoStyle,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -348,14 +351,14 @@ private fun DiffBlock(entry: ConfigDiffDto) {
         CardDivider()
         Spacer(Modifier.size(8.dp))
         Text(
-            "Con la copia",
+            tr("Con la copia"),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.size(2.dp))
         SelectionContainer {
             Text(
-                entry.before.ifBlank { "(vacío)" },
+                entry.before.ifBlank { tr("(vacío)") },
                 style = MonoStyle,
                 color = MaterialTheme.colorScheme.onSurface,
             )

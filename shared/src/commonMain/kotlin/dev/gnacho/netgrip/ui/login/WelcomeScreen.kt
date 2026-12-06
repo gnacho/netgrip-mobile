@@ -41,7 +41,9 @@ import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.discovery.DiscoveredRouter
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
+import dev.gnacho.netgrip.i18n.Lang
 import dev.gnacho.netgrip.presentation.DiscoveryStatus
+import dev.gnacho.netgrip.i18n.tr
 
 @Composable
 fun WelcomeScreen(
@@ -56,6 +58,8 @@ fun WelcomeScreen(
     onPair: () -> Unit = {},
     savedNetworks: List<SavedNetwork> = emptyList(),
     onSelectSaved: (SavedDevice) -> Unit = {},
+    language: Lang = Lang.ES,
+    onLanguageChange: (Lang) -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -72,12 +76,20 @@ fun WelcomeScreen(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 NetGripMark()
                 Column {
-                    Text("NetGrip", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(tr("NetGrip"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(
-                        "PANEL PARA OPENWRT",
+                        tr("PANEL PARA OPENWRT"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = {
+                        onLanguageChange(if (language == Lang.ES) Lang.EN else Lang.ES)
+                    },
+                ) {
+                    Text(if (language == Lang.ES) "EN" else "ES")
                 }
             }
             Spacer(Modifier.height(22.dp))
@@ -86,7 +98,7 @@ fun WelcomeScreen(
                 Spacer(Modifier.height(22.dp))
             }
             Text(
-                "Tus routers, al alcance de la mano.",
+                tr("Tus routers, al alcance de la mano."),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -109,7 +121,7 @@ fun WelcomeScreen(
 
             if (routers.isNotEmpty()) {
                 Text(
-                    "ENCONTRADOS EN TU RED",
+                    tr("ENCONTRADOS EN TU RED"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -127,18 +139,18 @@ fun WelcomeScreen(
                     enabled = status != DiscoveryStatus.Searching,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
-                    Text("Buscar de nuevo")
+                    Text(tr("Buscar de nuevo"))
                 }
             } else if (!isDiscoverySupported) {
                 Text(
-                    "El descubrimiento automático aún no está disponible en iOS. Añade el router a mano.",
+                    tr("El descubrimiento automático aún no está disponible en iOS. Añade el router a mano."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else if (status != DiscoveryStatus.Searching) {
                 if (status == DiscoveryStatus.Complete) {
                     Text(
-                        "No hemos encontrado routers. Comprueba que el móvil y NetGrip están en la misma red.",
+                        tr("No hemos encontrado routers. Comprueba que el móvil y NetGrip están en la misma red."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -148,7 +160,7 @@ fun WelcomeScreen(
                     onClick = onSearch,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 ) {
-                    Text(if (status == DiscoveryStatus.Idle) "Buscar routers en esta red" else "Volver a buscar")
+                    Text(if (status == DiscoveryStatus.Idle) tr("Buscar routers en esta red") else tr("Volver a buscar"))
                 }
             }
             Spacer(Modifier.height(20.dp))
@@ -158,7 +170,7 @@ fun WelcomeScreen(
             onClick = onPair,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
         ) {
-            Text("Ya tengo un enlace de emparejamiento")
+            Text(tr("Ya tengo un enlace de emparejamiento"))
         }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
@@ -169,14 +181,14 @@ fun WelcomeScreen(
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp),
             ) {
-                Text("Añadir a mano", maxLines = 1)
+                Text(tr("Añadir a mano"), maxLines = 1)
             }
             Button(
                 onClick = { selectedRouter?.let(onConnect) },
                 enabled = selectedRouter != null && status != DiscoveryStatus.Searching,
                 modifier = Modifier.weight(1.15f).heightIn(min = 52.dp),
             ) {
-                Text(if (selectedRouter == null) "Elige un router" else "Conectar", maxLines = 1)
+                Text(if (selectedRouter == null) tr("Elige un router") else tr("Conectar"), maxLines = 1)
             }
         }
     }
@@ -192,7 +204,7 @@ private fun DiscoveredRouterCard(router: DiscoveredRouter, selected: Boolean, on
             .semantics(mergeDescendants = true) {
                 role = Role.RadioButton
                 this.selected = selected
-                contentDescription = "${router.name}, ${router.address}, NetGrip ${router.version}, Sin verificar"
+                contentDescription = "${router.name}, ${router.address}, NetGrip ${router.version}, " + tr("Sin verificar")
             },
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
@@ -217,7 +229,7 @@ private fun DiscoveredRouterCard(router: DiscoveredRouter, selected: Boolean, on
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "Sin verificar",
+                    tr("Sin verificar"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -238,12 +250,12 @@ private fun DiscoveredRouterCard(router: DiscoveredRouter, selected: Boolean, on
 }
 
 private fun discoveryStatusText(status: DiscoveryStatus, count: Int, supported: Boolean): String = when {
-    !supported -> "DESCUBRIMIENTO NO DISPONIBLE"
-    status == DiscoveryStatus.Idle -> "BÚSQUEDA BAJO DEMANDA"
-    status == DiscoveryStatus.Searching -> "BUSCANDO ROUTERS EN TU RED"
-    status == DiscoveryStatus.Error -> "NO SE PUDO BUSCAR EN ESTA RED"
-    count == 0 -> "BÚSQUEDA TERMINADA · 0 ROUTERS"
-    else -> "BÚSQUEDA TERMINADA · $count ROUTERS"
+    !supported -> tr("DESCUBRIMIENTO NO DISPONIBLE")
+    status == DiscoveryStatus.Idle -> tr("BÚSQUEDA BAJO DEMANDA")
+    status == DiscoveryStatus.Searching -> tr("BUSCANDO ROUTERS EN TU RED")
+    status == DiscoveryStatus.Error -> tr("NO SE PUDO BUSCAR EN ESTA RED")
+    count == 0 -> tr("BÚSQUEDA TERMINADA · 0 ROUTERS")
+    else -> tr("BÚSQUEDA TERMINADA · {0} ROUTERS", count)
 }
 
 /** Redes y routers ya guardados: entrar sin volver a buscarlos. */
@@ -253,7 +265,7 @@ private fun SavedNetworksSection(
     onSelect: (SavedDevice) -> Unit,
 ) {
     Text(
-        "TUS REDES",
+        tr("TUS REDES"),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

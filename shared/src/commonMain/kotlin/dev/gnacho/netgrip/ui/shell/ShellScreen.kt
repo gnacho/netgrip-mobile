@@ -58,6 +58,7 @@ import dev.gnacho.netgrip.domain.panel.HealthTone
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
 import dev.gnacho.netgrip.presentation.SessionViewModel
+import dev.gnacho.netgrip.i18n.Lang
 import dev.gnacho.netgrip.presentation.ShellTab
 import dev.gnacho.netgrip.presentation.ShellViewModel
 import dev.gnacho.netgrip.ui.common.Banner
@@ -71,22 +72,23 @@ import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.ThemeMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import dev.gnacho.netgrip.i18n.tr
 
 private data class NavEntry(val tab: ShellTab, val icon: ImageVector, val group: String)
 
 private val Navigation = listOf(
-    NavEntry(ShellTab.PANEL, NetGripIcons.Panel, "Resumen"),
-    NavEntry(ShellTab.CLIENTS, NetGripIcons.Clients, "Tu red"),
-    NavEntry(ShellTab.TRAFFIC, NetGripIcons.ChartColumn, "Tu red"),
-    NavEntry(ShellTab.SQM, NetGripIcons.Settings, "Tu red"),
-    NavEntry(ShellTab.WIFI, NetGripIcons.Wifi, "Tu red"),
-    NavEntry(ShellTab.REMOTE, NetGripIcons.Globe, "Tu red"),
-    NavEntry(ShellTab.FLEET, NetGripIcons.Router, "Tu red"),
-    NavEntry(ShellTab.SNAPSHOTS, NetGripIcons.Archive, "Sistema"),
-    NavEntry(ShellTab.STORAGE, NetGripIcons.Layers, "Sistema"),
-    NavEntry(ShellTab.PORTS, NetGripIcons.Ports, "Tu red"),
-    NavEntry(ShellTab.DIAGNOSTICS, NetGripIcons.Diagnostics, "Sistema"),
-    NavEntry(ShellTab.SETTINGS, NetGripIcons.Settings, "Sistema"),
+    NavEntry(ShellTab.PANEL, NetGripIcons.Panel, tr("Resumen")),
+    NavEntry(ShellTab.CLIENTS, NetGripIcons.Clients, tr("Tu red")),
+    NavEntry(ShellTab.TRAFFIC, NetGripIcons.ChartColumn, tr("Tu red")),
+    NavEntry(ShellTab.SQM, NetGripIcons.Settings, tr("Tu red")),
+    NavEntry(ShellTab.WIFI, NetGripIcons.Wifi, tr("Tu red")),
+    NavEntry(ShellTab.REMOTE, NetGripIcons.Globe, tr("Tu red")),
+    NavEntry(ShellTab.FLEET, NetGripIcons.Router, tr("Tu red")),
+    NavEntry(ShellTab.SNAPSHOTS, NetGripIcons.Archive, tr("Sistema")),
+    NavEntry(ShellTab.STORAGE, NetGripIcons.Layers, tr("Sistema")),
+    NavEntry(ShellTab.PORTS, NetGripIcons.Ports, tr("Tu red")),
+    NavEntry(ShellTab.DIAGNOSTICS, NetGripIcons.Diagnostics, tr("Sistema")),
+    NavEntry(ShellTab.SETTINGS, NetGripIcons.Settings, tr("Sistema")),
 )
 
 private val DrawerWidth = 252.dp
@@ -104,6 +106,8 @@ fun ShellScreen(
     platformBackHandler: PlatformBackHandler = { _, _ -> },
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     onThemeModeChange: (ThemeMode) -> Unit = {},
+    language: Lang = Lang.ES,
+    onLanguageChange: (Lang) -> Unit = {},
     onBack: () -> Unit = {},
 ) {
     val api = sessionViewModel.api ?: return
@@ -207,16 +211,16 @@ fun ShellScreen(
                 if (sessionViewModel.readOnly) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         Banner(
-                            text = "Sesión de solo lectura: el router rechaza cualquier cambio. " +
-                                "Para editar, empareja el móvil con un token de propietario.",
+                            text = tr("Sesión de solo lectura: el router rechaza cualquier cambio. ") +
+                                tr("Para editar, empareja el móvil con un token de propietario."),
                             tone = Tone.WARN,
                         )
                         Box(modifier = Modifier.weight(1f)) {
-                            TabContent(tab, viewModel, sessionViewModel, themeMode, onThemeModeChange)
+                            TabContent(tab, viewModel, sessionViewModel, themeMode, onThemeModeChange, language, onLanguageChange)
                         }
                     }
                 } else {
-                    TabContent(tab, viewModel, sessionViewModel, themeMode, onThemeModeChange)
+                    TabContent(tab, viewModel, sessionViewModel, themeMode, onThemeModeChange, language, onLanguageChange)
                 }
             }
         }
@@ -303,7 +307,7 @@ private fun ShellContent(
                 IconButton(onClick = onMenu) {
                     Icon(
                         NetGripIcons.Menu,
-                        contentDescription = "Abrir menú",
+                        contentDescription = tr("Abrir menú"),
                         modifier = Modifier.size(20.dp),
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
@@ -323,7 +327,7 @@ private fun ShellContent(
             IconButton(onClick = onRefresh) {
                 Icon(
                     NetGripIcons.Refresh,
-                    contentDescription = "Actualizar",
+                    contentDescription = tr("Actualizar"),
                     modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -332,7 +336,7 @@ private fun ShellContent(
                 IconButton(onClick = onThemeToggle) {
                     Icon(
                         if (darkTheme) NetGripIcons.Sun else NetGripIcons.Moon,
-                        contentDescription = "Cambiar tema",
+                        contentDescription = tr("Cambiar tema"),
                         modifier = Modifier.size(20.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -341,7 +345,7 @@ private fun ShellContent(
             IconButton(onClick = onLogout) {
                 Icon(
                     NetGripIcons.Logout,
-                    contentDescription = "Cerrar sesión",
+                    contentDescription = tr("Cerrar sesión"),
                     modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -414,7 +418,7 @@ private fun NavigationList(
             if (showLabels) {
                 Column {
                     Text(
-                        "NetGrip",
+                        tr("NetGrip"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -435,13 +439,13 @@ private fun NavigationList(
         ) {
             Icon(
                 NetGripIcons.ChevronLeft,
-                contentDescription = "Todas las redes",
+                contentDescription = tr("Todas las redes"),
                 modifier = Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (showLabels) {
                 Text(
-                    "Todas las redes",
+                    tr("Todas las redes"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -482,9 +486,9 @@ private fun NavigationList(
             Spacer(Modifier.height(12.dp))
             SegmentedControl(
                 options = listOf(
-                    ThemeMode.SYSTEM to "Auto",
-                    ThemeMode.LIGHT to "Claro",
-                    ThemeMode.DARK to "Oscuro",
+                    ThemeMode.SYSTEM to tr("Auto"),
+                    ThemeMode.LIGHT to tr("Claro"),
+                    ThemeMode.DARK to tr("Oscuro"),
                 ),
                 selected = themeMode,
                 onSelect = onThemeModeChange,
@@ -498,13 +502,13 @@ private fun NavigationList(
             ) {
                 Icon(NetGripIcons.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Cerrar sesión")
+                Text(tr("Cerrar sesión"))
             }
         } else {
             IconButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
                 Icon(
                     NetGripIcons.Logout,
-                    contentDescription = "Cerrar sesión",
+                    contentDescription = tr("Cerrar sesión"),
                     modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -561,21 +565,21 @@ private fun healthTone(health: HealthScore): Tone = when (health.tone) {
 }
 
 private fun healthSummary(health: HealthScore): String = when (health.level) {
-    HealthLevel.EXCELLENT -> "Todo en orden"
-    HealthLevel.GOOD -> "Funciona bien"
-    HealthLevel.ATTENTION -> "${health.reasons.size} cosas a revisar"
-    HealthLevel.CRITICAL -> "Requiere atención"
+    HealthLevel.EXCELLENT -> tr("Todo en orden")
+    HealthLevel.GOOD -> tr("Funciona bien")
+    HealthLevel.ATTENTION -> tr("{0} cosas a revisar", health.reasons.size)
+    HealthLevel.CRITICAL -> tr("Requiere atención")
 }
 
 private fun hostFromUrl(url: String?): String {
-    if (url.isNullOrBlank()) return "Sin conexión"
+    if (url.isNullOrBlank()) return tr("Sin conexión")
     return url
         .removePrefix("https://")
         .removePrefix("http://")
         .trimEnd('/')
         .substringBefore('/')
         .substringBefore(':')
-        .ifBlank { "Sin conexión" }
+        .ifBlank { tr("Sin conexión") }
 }
 
 /** Las pantallas del shell, una por pestana. */
@@ -586,6 +590,8 @@ private fun TabContent(
     sessionViewModel: SessionViewModel,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
+    language: Lang,
+    onLanguageChange: (Lang) -> Unit,
 ) {
     when (tab) {
                     ShellTab.PANEL -> PanelScreen(viewModel)
@@ -611,6 +617,8 @@ private fun TabContent(
                         onLogout = { sessionViewModel.logout() },
                         themeMode = themeMode,
                         onThemeModeChange = onThemeModeChange,
+                        language = language,
+                        onLanguageChange = onLanguageChange,
                     )
     }
 }

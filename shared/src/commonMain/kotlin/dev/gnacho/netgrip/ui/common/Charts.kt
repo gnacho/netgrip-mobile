@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.domain.format.Formats
 import dev.gnacho.netgrip.ui.theme.netGrip
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Grafica de area de dos series, con la misma geometria que el panel web:
@@ -48,14 +49,14 @@ fun TrafficChart(
     times: List<Long>,
     modifier: Modifier = Modifier,
     height: Dp = 170.dp,
-    rxLabel: String = "Entrada",
-    txLabel: String = "Salida",
+    rxLabel: String = tr("Entrada"),
+    txLabel: String = tr("Salida"),
 ) {
     val count = minOf(rx.size, tx.size, times.size)
     if (count < 2) {
         EmptyStateView(
-            title = "Recogiendo datos",
-            body = "El router guarda una muestra cada 5 minutos. La grafica aparece con dos muestras.",
+            title = tr("Recogiendo datos"),
+            body = tr("El router guarda una muestra cada 5 minutos. La grafica aparece con dos muestras."),
             icon = NetGripIcons.Activity,
             modifier = modifier.height(height),
         )

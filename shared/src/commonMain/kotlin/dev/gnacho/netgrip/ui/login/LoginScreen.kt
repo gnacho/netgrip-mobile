@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import dev.gnacho.netgrip.discovery.RouterDiscovery
+import dev.gnacho.netgrip.i18n.Lang
 import dev.gnacho.netgrip.discovery.platformRouterDiscovery
 import dev.gnacho.netgrip.presentation.DiscoveryViewModel
 import dev.gnacho.netgrip.presentation.SessionViewModel
@@ -26,6 +27,8 @@ fun LoginScreen(
     requestLocalNetworkPermission: (callback: (Boolean) -> Unit) -> Unit = { callback ->
         callback(true)
     },
+    language: Lang = Lang.ES,
+    onLanguageChange: (Lang) -> Unit = {},
 ) {
     val discoveryViewModel = remember {
         DiscoveryViewModel(routerDiscovery, isLocalNetworkGranted, requestLocalNetworkPermission)
@@ -79,6 +82,8 @@ fun LoginScreen(
                     }
                 }
             },
+            language = language,
+            onLanguageChange = onLanguageChange,
         )
     }
 

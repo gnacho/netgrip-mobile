@@ -56,6 +56,7 @@ import dev.gnacho.netgrip.data.dto.SelfUpdateScheduleDto
 import dev.gnacho.netgrip.data.dto.TelegramDto
 import dev.gnacho.netgrip.domain.format.Formats
 import dev.gnacho.netgrip.domain.sites.SavedDevice
+import dev.gnacho.netgrip.i18n.Lang
 import dev.gnacho.netgrip.data.dto.UpdateCheckDto
 import dev.gnacho.netgrip.presentation.ConnectResult
 import dev.gnacho.netgrip.presentation.SessionViewModel
@@ -78,6 +79,7 @@ import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.ThemeMode
 import dev.gnacho.netgrip.ui.theme.netGrip
+import dev.gnacho.netgrip.i18n.tr
 
 @Composable
 fun SettingsScreen(
@@ -87,6 +89,8 @@ fun SettingsScreen(
     onLogout: () -> Unit,
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     onThemeModeChange: (ThemeMode) -> Unit = {},
+    language: Lang = Lang.ES,
+    onLanguageChange: (Lang) -> Unit = {},
 ) {
     val state by viewModel.settings.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -114,13 +118,13 @@ fun SettingsScreen(
         ) {
             item {
                 Banner(
-                    text = "Las acciones de clientes se hacen desde la app. El resto de ajustes, desde el panel web de NetGrip.",
+                    text = tr("Las acciones de clientes se hacen desde la app. El resto de ajustes, desde el panel web de NetGrip."),
                     tone = Tone.ACCENT,
                     icon = NetGripIcons.Info,
                 )
             }
             state.error?.let { message -> item { InlineWarning(message) } }
-            item { AppearanceCard(themeMode, onThemeModeChange) }
+            item { AppearanceCard(themeMode, onThemeModeChange, language, onLanguageChange) }
             item { DeviceCard(state.board) }
             item { AppDeviceCard(session, baseUrl) }
             item { ModeCard(state.mode) }
@@ -129,7 +133,7 @@ fun SettingsScreen(
             state.rebooting.takeIf { it }?.let { _ ->
                 item {
                     Banner(
-                        "El router se está reiniciando. La app espera a que vuelva; no hace falta reintentar.",
+                        tr("El router se está reiniciando. La app espera a que vuelva; no hace falta reintentar."),
                         Tone.WARN,
                         icon = NetGripIcons.Refresh,
                     )
@@ -181,22 +185,40 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun AppearanceCard(themeMode: ThemeMode, onChange: (ThemeMode) -> Unit) {
+private fun AppearanceCard(
+    themeMode: ThemeMode,
+    onChange: (ThemeMode) -> Unit,
+    language: Lang,
+    onLanguageChange: (Lang) -> Unit,
+) {
     NetGripCard(
-        eyebrow = "Esta app",
-        title = "Apariencia",
-        subtitle = "Tema claro, oscuro o el del sistema",
+        eyebrow = tr("Esta app"),
+        title = tr("Apariencia"),
+        subtitle = tr("Tema claro, oscuro o el del sistema"),
         icon = NetGripIcons.Sun,
         iconTone = Tone.VIOLET,
     ) {
         SegmentedControl(
             options = listOf(
-                ThemeMode.SYSTEM to "Auto",
-                ThemeMode.LIGHT to "Claro",
-                ThemeMode.DARK to "Oscuro",
+                ThemeMode.SYSTEM to tr("Auto"),
+                ThemeMode.LIGHT to tr("Claro"),
+                ThemeMode.DARK to tr("Oscuro"),
             ),
             selected = themeMode,
             onSelect = onChange,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.size(12.dp))
+        Text(
+            tr("Idioma"),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.size(8.dp))
+        SegmentedControl(
+            options = listOf(Lang.ES to tr("Español"), Lang.EN to "English"),
+            selected = language,
+            onSelect = onLanguageChange,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -205,36 +227,36 @@ private fun AppearanceCard(themeMode: ThemeMode, onChange: (ThemeMode) -> Unit) 
 @Composable
 private fun DeviceCard(board: BoardDto?) {
     NetGripCard(
-        eyebrow = "Equipo",
-        title = board?.hostname?.takeIf { it.isNotBlank() } ?: "Router",
+        eyebrow = tr("Equipo"),
+        title = board?.hostname?.takeIf { it.isNotBlank() } ?: tr("Router"),
         subtitle = board?.model?.takeIf { it.isNotBlank() },
         icon = NetGripIcons.Router,
         iconTone = Tone.TEAL,
     ) {
         val release = board?.release
         InfoRow(
-            "Firmware",
+            tr("Firmware"),
             listOfNotNull(release?.distribution, release?.version)
                 .filter { it.isNotBlank() }
                 .joinToString(" ")
-                .ifBlank { "Sin dato" },
+                .ifBlank { tr("Sin dato") },
         )
-        release?.revision?.takeIf { it.isNotBlank() }?.let { InfoRow("Revisión", it, mono = true) }
-        InfoRow("Kernel", board?.kernel?.takeIf { it.isNotBlank() } ?: "Sin dato", mono = true)
+        release?.revision?.takeIf { it.isNotBlank() }?.let { InfoRow(tr("Revisión"), it, mono = true) }
+        InfoRow(tr("Kernel"), board?.kernel?.takeIf { it.isNotBlank() } ?: tr("Sin dato"), mono = true)
     }
 }
 
 @Composable
 private fun ModeCard(mode: ModeDto?) {
     NetGripCard(
-        eyebrow = "Función",
-        title = "Modo de trabajo",
+        eyebrow = tr("Función"),
+        title = tr("Modo de trabajo"),
         icon = NetGripIcons.Settings,
         iconTone = Tone.ACCENT,
     ) {
         if (mode == null) {
             Text(
-                "Sin datos del modo.",
+                tr("Sin datos del modo."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -242,56 +264,56 @@ private fun ModeCard(mode: ModeDto?) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill(mode.effectiveRole.uppercase(), Tone.ACCENT, dot = false)
-            Pill(if (mode.hasWifi) "Con WiFi" else "Sin WiFi", if (mode.hasWifi) Tone.SUCCESS else Tone.NEUTRAL, dot = false)
+            Pill(if (mode.hasWifi) tr("Con WiFi") else tr("Sin WiFi"), if (mode.hasWifi) Tone.SUCCESS else Tone.NEUTRAL, dot = false)
         }
         Spacer(Modifier.size(8.dp))
-        InfoRow("Modo", mode.mode.ifBlank { "Sin dato" })
-        InfoRow("Puertos", mode.portCount.toString())
-        mode.dnsmasqOn?.let { InfoRow("DNS local (dnsmasq)", yesNo(it)) }
-        mode.firewallOn?.let { InfoRow("Cortafuegos", yesNo(it)) }
+        InfoRow(tr("Modo"), mode.mode.ifBlank { tr("Sin dato") })
+        InfoRow(tr("Puertos"), mode.portCount.toString())
+        mode.dnsmasqOn?.let { InfoRow(tr("DNS local (dnsmasq)"), yesNo(it)) }
+        mode.firewallOn?.let { InfoRow(tr("Cortafuegos"), yesNo(it)) }
     }
 }
 
 @Composable
 private fun AccessCard(access: AccessDto?) {
     NetGripCard(
-        eyebrow = "Administración",
-        title = "Acceso",
+        eyebrow = tr("Administración"),
+        title = tr("Acceso"),
         icon = NetGripIcons.Settings,
         iconTone = Tone.WARN,
     ) {
         if (access == null) {
             Text(
-                "Sin datos de acceso.",
+                tr("Sin datos de acceso."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             return@NetGripCard
         }
-        InfoRow("Panel, puerto HTTP", access.panel.httpPort.toString(), mono = true)
-        InfoRow("Panel, HTTPS", yesNo(access.panel.httpsEnabled))
-        InfoRow("Panel, forzar HTTPS", yesNo(access.panel.forceHttps))
-        InfoRow("Duración de sesión", access.panel.sessionTtl.ifBlank { "Sin dato" })
-        InfoRow("Panel web", if (access.web.enabled) "Activo" else "Apagado")
+        InfoRow(tr("Panel, puerto HTTP"), access.panel.httpPort.toString(), mono = true)
+        InfoRow(tr("Panel, HTTPS"), yesNo(access.panel.httpsEnabled))
+        InfoRow(tr("Panel, forzar HTTPS"), yesNo(access.panel.forceHttps))
+        InfoRow(tr("Duración de sesión"), access.panel.sessionTtl.ifBlank { tr("Sin dato") })
+        InfoRow(tr("Panel web"), if (access.web.enabled) tr("Activo") else tr("Apagado"))
         if (access.web.enabled) {
-            InfoRow("Panel web, puertos", "${access.web.httpPort} / ${access.web.httpsPort}", mono = true)
-            InfoRow("Panel web, forzar HTTPS", yesNo(access.web.forceHttps))
+            InfoRow(tr("Panel web, puertos"), "${access.web.httpPort} / ${access.web.httpsPort}", mono = true)
+            InfoRow(tr("Panel web, forzar HTTPS"), yesNo(access.web.forceHttps))
         }
-        InfoRow("SSH", if (access.ssh.enabled) "Activo, puerto ${access.ssh.port}" else "Apagado")
+        InfoRow(tr("SSH"), if (access.ssh.enabled) tr("Activo, puerto {0}", access.ssh.port) else tr("Apagado"))
     }
 }
 
 @Composable
 private fun MdnsCard(mdns: MdnsDto?) {
     NetGripCard(
-        eyebrow = "Descubrimiento",
+        eyebrow = tr("Descubrimiento"),
         title = "mDNS",
         icon = NetGripIcons.Search,
         iconTone = Tone.TEAL,
     ) {
         if (mdns == null) {
             Text(
-                "Sin datos de mDNS.",
+                tr("Sin datos de mDNS."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -299,18 +321,18 @@ private fun MdnsCard(mdns: MdnsDto?) {
         }
         if (!mdns.installed) {
             Text(
-                "umdns no está instalado en este equipo.",
+                tr("umdns no está instalado en este equipo."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             return@NetGripCard
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(if (mdns.enabled) "Activado" else "Desactivado", if (mdns.enabled) Tone.SUCCESS else Tone.NEUTRAL)
-            Pill(if (mdns.running) "En marcha" else "Parado", if (mdns.running) Tone.SUCCESS else Tone.WARN)
+            Pill(if (mdns.enabled) tr("Activado") else tr("Desactivado"), if (mdns.enabled) Tone.SUCCESS else Tone.NEUTRAL)
+            Pill(if (mdns.running) tr("En marcha") else tr("Parado"), if (mdns.running) Tone.SUCCESS else Tone.WARN)
         }
         Spacer(Modifier.size(8.dp))
-        InfoRow("Dominio", mdns.domain.ifBlank { "Sin dato" }, mono = true)
+        InfoRow(tr("Dominio"), mdns.domain.ifBlank { tr("Sin dato") }, mono = true)
     }
 }
 
@@ -325,27 +347,27 @@ private fun UpdateCard(
 ) {
     var confirmOpen by remember { mutableStateOf(false) }
     NetGripCard(
-        eyebrow = "Sistema",
-        title = "Actualización",
+        eyebrow = tr("Sistema"),
+        title = tr("Actualización"),
         icon = NetGripIcons.CloudOff,
         iconTone = Tone.VIOLET,
     ) {
         if (update == null) {
             Text(
-                "Sin datos de actualización.",
+                tr("Sin datos de actualización."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             return@NetGripCard
         }
-        InfoRow("Versión instalada", update.current.ifBlank { "Sin dato" }, mono = true)
-        InfoRow("Última publicada", update.latest.ifBlank { "Sin dato" }, mono = true)
+        InfoRow(tr("Versión instalada"), update.current.ifBlank { tr("Sin dato") }, mono = true)
+        InfoRow(tr("Última publicada"), update.latest.ifBlank { tr("Sin dato") }, mono = true)
         Spacer(Modifier.size(6.dp))
         when {
             update.checkError != null && update.checkError.isNotBlank() ->
-                Pill("Error al comprobar", Tone.WARN)
-            update.available -> Pill("Hay una versión nueva", Tone.WARN)
-            else -> Pill("Al día", Tone.SUCCESS)
+                Pill(tr("Error al comprobar"), Tone.WARN)
+            update.available -> Pill(tr("Hay una versión nueva"), Tone.WARN)
+            else -> Pill(tr("Al día"), Tone.SUCCESS)
         }
         if (update.checkError != null && update.checkError.isNotBlank()) {
             Spacer(Modifier.size(6.dp))
@@ -373,7 +395,7 @@ private fun UpdateCard(
             ) {
                 Icon(NetGripIcons.CloudOff, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Actualizar NetGrip")
+                Text(tr("Actualizar NetGrip"))
             }
         }
         schedule?.let { sched ->
@@ -381,14 +403,14 @@ private fun UpdateCard(
             CardDivider()
             Spacer(Modifier.size(10.dp))
             Text(
-                "PROGRAMAR",
+                tr("PROGRAMAR"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.netGrip.faint,
             )
             Spacer(Modifier.size(6.dp))
             ToggleRow(
-                title = "Actualizar el panel solo",
-                subtitle = "Busca versiones y aplica la que haya dentro de la franja elegida.",
+                title = tr("Actualizar el panel solo"),
+                subtitle = tr("Busca versiones y aplica la que haya dentro de la franja elegida."),
                 checked = sched.config.enabled,
                 enabled = !scheduleSaving,
                 onChange = { onSchedule(it, null, null, null) },
@@ -396,7 +418,7 @@ private fun UpdateCard(
             if (sched.config.enabled) {
                 Spacer(Modifier.size(8.dp))
                 SegmentedControl(
-                    options = listOf(24 to "Cada día", 168 to "Cada semana"),
+                    options = listOf(24 to tr("Cada día"), 168 to tr("Cada semana")),
                     selected = if (sched.config.intervalHours <= 24) 24 else 168,
                     onSelect = { onSchedule(null, it, null, null) },
                 )
@@ -410,7 +432,7 @@ private fun UpdateCard(
                 sched.state.lastResult.takeIf { it.isNotBlank() }?.let { result ->
                     Spacer(Modifier.size(8.dp))
                     Text(
-                        "Última comprobación: $result" +
+                        tr("Última comprobación: {0}", result) +
                             Formats.clock(sched.state.lastCheck).takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -424,11 +446,13 @@ private fun UpdateCard(
         AlertDialog(
             onDismissRequest = { confirmOpen = false },
             icon = { IconTile(NetGripIcons.CloudOff, Tone.VIOLET) },
-            title = { Text("Actualizar NetGrip a ${update?.latest.orEmpty()}") },
+            title = { Text(tr("Actualizar NetGrip a {0}", update?.latest.orEmpty())) },
             text = {
                 Text(
-                    "Se descargará la versión ${update?.latest.orEmpty()} y el panel se reiniciará. " +
-                        "El router y su red siguen funcionando; solo el panel deja de responder unos segundos.",
+                    tr(
+                        tr("Se descargará la versión {0} y el panel se reiniciará. El router y su red siguen funcionando; solo el panel deja de responder unos segundos."),
+                        update?.latest.orEmpty(),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                 )
             },
@@ -438,9 +462,9 @@ private fun UpdateCard(
                         confirmOpen = false
                         onUpdate()
                     },
-                ) { Text("Actualizar") }
+                ) { Text(tr("Actualizar")) }
             },
-            dismissButton = { TextButton(onClick = { confirmOpen = false }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { confirmOpen = false }) { Text(tr("Cancelar")) } },
         )
     }
 }
@@ -454,9 +478,9 @@ private fun WindowRow(start: Int, end: Int, enabled: Boolean, onChange: (Int) ->
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text("Franja", style = MaterialTheme.typography.bodyMedium)
+            Text(tr("Franja"), style = MaterialTheme.typography.bodyMedium)
             Text(
-                "${start.toString().padStart(2, '0')}:00 a ${end.toString().padStart(2, '0')}:00",
+                tr("{0} a {1}", "${start.toString().padStart(2, '0')}:00", "${end.toString().padStart(2, '0')}:00"),
                 style = MonoStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -495,14 +519,14 @@ private fun FirmwareCard(
     val blocked = firmware != null && !firmware.safeToProceed && !firmware.safeWithReinstall
 
     NetGripCard(
-        eyebrow = "Sistema",
-        title = "Firmware del router",
+        eyebrow = tr("Sistema"),
+        title = tr("Firmware del router"),
         icon = NetGripIcons.Router,
         iconTone = if (showUpgrade) Tone.WARN else Tone.TEAL,
     ) {
         if (firmware == null) {
             Text(
-                "No se pudo leer el estado del firmware. Puede que este router no tenga owut: en ese caso se actualiza desde la consola del router.",
+                tr("No se pudo leer el estado del firmware. Puede que este router no tenga owut: en ese caso se actualiza desde la consola del router."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -510,22 +534,22 @@ private fun FirmwareCard(
         }
         if (!firmware.owutPresent) {
             Text(
-                "owut no está instalado, así que el router no puede actualizarse desde aquí. Usa la consola del router.",
+                tr("owut no está instalado, así que el router no puede actualizarse desde aquí. Usa la consola del router."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             return@NetGripCard
         }
-        InfoRow("Instalada", firmware.versionFrom.ifBlank { "Sin dato" }, mono = true)
+        InfoRow(tr("Instalada"), firmware.versionFrom.ifBlank { tr("Sin dato") }, mono = true)
         if (showUpgrade) {
-            InfoRow("Disponible", firmware.versionTo.ifBlank { "Sin dato" }, mono = true)
+            InfoRow(tr("Disponible"), firmware.versionTo.ifBlank { tr("Sin dato") }, mono = true)
         }
         Spacer(Modifier.size(6.dp))
         when {
-            firmware.upgradeStarted -> Pill("Actualización en marcha", Tone.WARN)
-            showUpgrade && blocked -> Pill("Bloqueada por owut", Tone.DANGER)
-            showUpgrade -> Pill("Hay firmware nuevo", Tone.WARN)
-            else -> Pill("Al día", Tone.SUCCESS)
+            firmware.upgradeStarted -> Pill(tr("Actualización en marcha"), Tone.WARN)
+            showUpgrade && blocked -> Pill(tr("Bloqueada por owut"), Tone.DANGER)
+            showUpgrade -> Pill(tr("Hay firmware nuevo"), Tone.WARN)
+            else -> Pill(tr("Al día"), Tone.SUCCESS)
         }
         if (firmware.warnings.isNotEmpty()) {
             Spacer(Modifier.size(8.dp))
@@ -541,10 +565,12 @@ private fun FirmwareCard(
             Spacer(Modifier.size(8.dp))
             Banner(
                 if (firmware.missingPackages.isNotEmpty()) {
-                    "Faltan paquetes en la versión destino: ${firmware.missingPackages.joinToString(", ")}. " +
-                        "owut no lo considera seguro."
+                    tr(
+                        tr("Faltan paquetes en la versión destino: {0}. owut no lo considera seguro."),
+                        firmware.missingPackages.joinToString(", "),
+                    )
                 } else {
-                    "owut no considera seguro actualizar este equipo."
+                    tr("owut no considera seguro actualizar este equipo.")
                 },
                 Tone.DANGER,
             )
@@ -559,7 +585,7 @@ private fun FirmwareCard(
             ) {
                 Icon(NetGripIcons.CloudOff, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Instalar firmware ${firmware.versionTo}")
+                Text(tr("Instalar firmware {0}", firmware.versionTo))
             }
         }
     }
@@ -568,13 +594,13 @@ private fun FirmwareCard(
         AlertDialog(
             onDismissRequest = { confirmOpen = false },
             icon = { IconTile(NetGripIcons.Warning, Tone.DANGER) },
-            title = { Text("Instalar firmware ${firmware.versionTo}") },
+            title = { Text(tr("Instalar firmware {0}", firmware.versionTo)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "El router descargará el firmware, lo instalará y se reiniciará. " +
-                            "Dejará de responder varios minutos y se cortará Internet. " +
-                            "Si el firmware no arranca, la recuperación puede exigir acceso físico al equipo.",
+                        tr("El router descargará el firmware, lo instalará y se reiniciará. ") +
+                            tr("Dejará de responder varios minutos y se cortará Internet. ") +
+                            tr("Si el firmware no arranca, la recuperación puede exigir acceso físico al equipo."),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Row(
@@ -583,7 +609,7 @@ private fun FirmwareCard(
                     ) {
                         Checkbox(checked = accepted, onCheckedChange = { accepted = it })
                         Text(
-                            "Entiendo que el router se reiniciará y puede tardar varios minutos.",
+                            tr("Entiendo que el router se reiniciará y puede tardar varios minutos."),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -600,9 +626,9 @@ private fun FirmwareCard(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
-                ) { Text("Instalar") }
+                ) { Text(tr("Instalar")) }
             },
-            dismissButton = { TextButton(onClick = { confirmOpen = false }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { confirmOpen = false }) { Text(tr("Cancelar")) } },
         )
     }
 }
@@ -610,12 +636,12 @@ private fun FirmwareCard(
 @Composable
 private fun ConnectionCard(baseUrl: String?, onLogout: () -> Unit) {
     NetGripCard(
-        eyebrow = "Sesión",
-        title = "Conexión",
+        eyebrow = tr("Sesión"),
+        title = tr("Conexión"),
         icon = NetGripIcons.Cable,
         iconTone = Tone.NEUTRAL,
     ) {
-        InfoRow("Dirección", baseUrl?.takeIf { it.isNotBlank() } ?: "Sin dato", mono = true)
+        InfoRow(tr("Dirección"), baseUrl?.takeIf { it.isNotBlank() } ?: tr("Sin dato"), mono = true)
         Spacer(Modifier.size(8.dp))
         OutlinedButton(
             onClick = onLogout,
@@ -624,12 +650,12 @@ private fun ConnectionCard(baseUrl: String?, onLogout: () -> Unit) {
         ) {
             Icon(NetGripIcons.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Cerrar sesión")
+            Text(tr("Cerrar sesión"))
         }
     }
 }
 
-private fun yesNo(value: Boolean): String = if (value) "Sí" else "No"
+private fun yesNo(value: Boolean): String = if (value) tr("Sí") else tr("No")
 
 /**
  * Reinicio del router y cambio de la contrasena de administracion. Las dos son
@@ -647,9 +673,9 @@ private fun SystemActionsCard(
     var passwordOpen by remember { mutableStateOf(false) }
 
     NetGripCard(
-        eyebrow = "Sistema",
-        title = "Reinicio y contraseña",
-        subtitle = "Acciones que cortan la sesión",
+        eyebrow = tr("Sistema"),
+        title = tr("Reinicio y contraseña"),
+        subtitle = tr("Acciones que cortan la sesión"),
         icon = NetGripIcons.Warning,
         iconTone = Tone.DANGER,
     ) {
@@ -661,7 +687,7 @@ private fun SystemActionsCard(
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 Text(
-                    "Reiniciando. La app espera a que el router vuelva.",
+                    tr("Reiniciando. La app espera a que el router vuelva."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -677,7 +703,7 @@ private fun SystemActionsCard(
         ) {
             Icon(NetGripIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Reiniciar el router")
+            Text(tr("Reiniciar el router"))
         }
         Spacer(Modifier.size(8.dp))
         OutlinedButton(
@@ -691,11 +717,11 @@ private fun SystemActionsCard(
         ) {
             Icon(NetGripIcons.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Cambiar la contraseña")
+            Text(tr("Cambiar la contraseña"))
         }
         Spacer(Modifier.size(10.dp))
         Text(
-            "Cambiar la contraseña cierra todas las sesiones del panel, también esta.",
+            tr("Cambiar la contraseña cierra todas las sesiones del panel, también esta."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -710,12 +736,12 @@ private fun SystemActionsCard(
         AlertDialog(
             onDismissRequest = { confirmReboot = false },
             icon = { IconTile(NetGripIcons.Warning, Tone.DANGER) },
-            title = { Text("Reiniciar el router") },
+            title = { Text(tr("Reiniciar el router")) },
             text = {
                 Text(
-                    "El router dejará de responder uno o dos minutos y se cortará Internet " +
-                        "mientras arranca. La app esperará a que vuelva y, si la sesión no " +
-                        "sobrevive, te pedirá entrar de nuevo.",
+                    tr("El router dejará de responder uno o dos minutos y se cortará Internet ") +
+                        tr("mientras arranca. La app esperará a que vuelva y, si la sesión no ") +
+                        tr("sobrevive, te pedirá entrar de nuevo."),
                     style = MaterialTheme.typography.bodySmall,
                 )
             },
@@ -729,9 +755,9 @@ private fun SystemActionsCard(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
-                ) { Text("Reiniciar") }
+                ) { Text(tr("Reiniciar")) }
             },
-            dismissButton = { TextButton(onClick = { confirmReboot = false }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { confirmReboot = false }) { Text(tr("Cancelar")) } },
         )
     }
 
@@ -758,8 +784,8 @@ private fun PasswordDialog(
     var show by remember { mutableStateOf(false) }
 
     val localError = when {
-        next.isNotEmpty() && next.length < 8 -> "La nueva contraseña necesita al menos 8 caracteres"
-        repeat.isNotEmpty() && next != repeat -> "Las dos contraseñas no coinciden"
+        next.isNotEmpty() && next.length < 8 -> tr("La nueva contraseña necesita al menos 8 caracteres")
+        repeat.isNotEmpty() && next != repeat -> tr("Las dos contraseñas no coinciden")
         else -> null
     }
     val canSave = !busy && current.isNotEmpty() && next.length >= 8 && next == repeat
@@ -768,18 +794,18 @@ private fun PasswordDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { IconTile(NetGripIcons.Settings, Tone.WARN) },
-        title = { Text("Cambiar la contraseña") },
+        title = { Text(tr("Cambiar la contraseña")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Se cambiará la contraseña de administración del router y se cerrarán todas " +
-                        "las sesiones del panel. Tendrás que entrar otra vez con la nueva.",
+                    tr("Se cambiará la contraseña de administración del router y se cerrarán todas ") +
+                        tr("las sesiones del panel. Tendrás que entrar otra vez con la nueva."),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 OutlinedTextField(
                     value = current,
                     onValueChange = { current = it },
-                    label = { Text("Contraseña actual") },
+                    label = { Text(tr("Contraseña actual")) },
                     singleLine = true,
                     visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -788,7 +814,7 @@ private fun PasswordDialog(
                 OutlinedTextField(
                     value = next,
                     onValueChange = { next = it },
-                    label = { Text("Nueva contraseña") },
+                    label = { Text(tr("Nueva contraseña")) },
                     singleLine = true,
                     visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -797,7 +823,7 @@ private fun PasswordDialog(
                 OutlinedTextField(
                     value = repeat,
                     onValueChange = { repeat = it },
-                    label = { Text("Repite la nueva") },
+                    label = { Text(tr("Repite la nueva")) },
                     singleLine = true,
                     visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -806,7 +832,7 @@ private fun PasswordDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 TextButton(onClick = { show = !show }) {
-                    Text(if (show) "Ocultar las contraseñas" else "Mostrar las contraseñas")
+                    Text(if (show) tr("Ocultar las contraseñas") else tr("Mostrar las contraseñas"))
                 }
             }
         },
@@ -815,11 +841,11 @@ private fun PasswordDialog(
                 if (busy) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Cambiar")
+                    Text(tr("Cambiar"))
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancelar")) } },
     )
 }
 
@@ -839,29 +865,29 @@ private fun NotificationsCard(
     var ntfyOpen by remember { mutableStateOf(false) }
 
     NetGripCard(
-        eyebrow = "Avisos",
-        title = "Notificaciones",
-        subtitle = "Telegram y ntfy",
+        eyebrow = tr("Avisos"),
+        title = tr("Notificaciones"),
+        subtitle = tr("Telegram y ntfy"),
         icon = NetGripIcons.Bell,
         iconTone = Tone.VIOLET,
     ) {
         val telegram = state.telegram
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Telegram", style = MaterialTheme.typography.titleSmall)
+                Text(tr("Telegram"), style = MaterialTheme.typography.titleSmall)
                 Text(
                     when {
-                        telegram == null -> "Sin datos"
-                        !telegram.enabled -> "Desactivado"
-                        telegram.chatId.isBlank() -> "Sin chat configurado"
-                        else -> "Chat ${telegram.chatId}"
+                        telegram == null -> tr("Sin datos")
+                        !telegram.enabled -> tr("Desactivado")
+                        telegram.chatId.isBlank() -> tr("Sin chat configurado")
+                        else -> tr("Chat {0}", telegram.chatId)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Pill(
-                if (telegram?.enabled == true) "Activo" else "Apagado",
+                if (telegram?.enabled == true) tr("Activo") else tr("Apagado"),
                 if (telegram?.enabled == true) Tone.SUCCESS else Tone.NEUTRAL,
             )
         }
@@ -872,13 +898,13 @@ private fun NotificationsCard(
                 enabled = !state.notifyBusy,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f),
-            ) { Text("Configurar") }
+            ) { Text(tr("Configurar")) }
             OutlinedButton(
                 onClick = onTestTelegram,
                 enabled = !state.notifyBusy && telegram?.enabled == true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f),
-            ) { Text("Enviar prueba") }
+            ) { Text(tr("Enviar prueba")) }
         }
 
         Spacer(Modifier.size(10.dp))
@@ -891,8 +917,8 @@ private fun NotificationsCard(
                 Text("ntfy", style = MaterialTheme.typography.titleSmall)
                 Text(
                     when {
-                        ntfy == null -> "Sin datos"
-                        ntfy.topic.isBlank() -> "Sin topic configurado"
+                        ntfy == null -> tr("Sin datos")
+                        ntfy.topic.isBlank() -> tr("Sin topic configurado")
                         else -> "${ntfy.server.ifBlank { "ntfy.sh" }} · ${ntfy.topic}"
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -900,7 +926,7 @@ private fun NotificationsCard(
                 )
             }
             Pill(
-                if (ntfy?.enabled == true) "Activo" else "Apagado",
+                if (ntfy?.enabled == true) tr("Activo") else tr("Apagado"),
                 if (ntfy?.enabled == true) Tone.SUCCESS else Tone.NEUTRAL,
             )
         }
@@ -911,17 +937,17 @@ private fun NotificationsCard(
                 enabled = !state.notifyBusy,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f),
-            ) { Text("Configurar") }
+            ) { Text(tr("Configurar")) }
             OutlinedButton(
                 onClick = onTestNtfy,
                 enabled = !state.notifyBusy && ntfy?.enabled == true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f),
-            ) { Text("Enviar prueba") }
+            ) { Text(tr("Enviar prueba")) }
         }
         Spacer(Modifier.size(10.dp))
         Text(
-            "Los mensajes los envía el router. Aquí solo se guarda a dónde.",
+            tr("Los mensajes los envía el router. Aquí solo se guarda a dónde."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -968,28 +994,28 @@ private fun TelegramDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { IconTile(NetGripIcons.Bell, Tone.VIOLET) },
-        title = { Text("Telegram") },
+        title = { Text(tr("Telegram")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "El router valida el bot y el chat contra Telegram antes de guardarlos. " +
-                        "El token se queda en el router y no se puede leer desde aquí.",
+                    tr("El router valida el bot y el chat contra Telegram antes de guardarlos. ") +
+                        tr("El token se queda en el router y no se puede leer desde aquí."),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 OutlinedTextField(
                     value = token,
                     onValueChange = { token = it },
-                    label = { Text("Token del bot") },
+                    label = { Text(tr("Token del bot")) },
                     placeholder = {
-                        Text(if (hasToken) current?.botToken.orEmpty() else "123456:ABC...")
+                        Text(if (hasToken) current?.botToken.orEmpty() else tr("123456:ABC..."))
                     },
                     singleLine = true,
                     supportingText = {
                         Text(
                             if (hasToken) {
-                                "Vacío conserva el token guardado."
+                                tr("Vacío conserva el token guardado.")
                             } else {
-                                "Lo da BotFather al crear el bot."
+                                tr("Lo da BotFather al crear el bot.")
                             },
                         )
                     },
@@ -998,13 +1024,13 @@ private fun TelegramDialog(
                 OutlinedTextField(
                     value = chat,
                     onValueChange = { chat = it },
-                    label = { Text("Chat ID") },
+                    label = { Text(tr("Chat ID")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 ToggleRow(
-                    title = "Enviar avisos",
-                    subtitle = "Apagado se guarda la configuración pero no se envía nada.",
+                    title = tr("Enviar avisos"),
+                    subtitle = tr("Apagado se guarda la configuración pero no se envía nada."),
                     checked = enabled,
                     enabled = !busy,
                     onChange = { enabled = it },
@@ -1013,10 +1039,10 @@ private fun TelegramDialog(
         },
         confirmButton = {
             Button(onClick = { onApply(token, chat.trim(), enabled) }, enabled = canSave) {
-                Text("Guardar")
+                Text(tr("Guardar"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancelar")) } },
     )
 }
 
@@ -1040,13 +1066,13 @@ private fun NtfyDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "ntfy entrega el aviso en el topic. Si el servidor es privado, añade su token.",
+                    tr("ntfy entrega el aviso en el topic. Si el servidor es privado, añade su token."),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 OutlinedTextField(
                     value = server,
                     onValueChange = { server = it },
-                    label = { Text("Servidor") },
+                    label = { Text(tr("Servidor")) },
                     placeholder = { Text("https://ntfy.sh") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -1054,29 +1080,29 @@ private fun NtfyDialog(
                 OutlinedTextField(
                     value = topic,
                     onValueChange = { topic = it },
-                    label = { Text("Topic") },
+                    label = { Text(tr("Topic")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = token,
                     onValueChange = { token = it },
-                    label = { Text("Token (opcional)") },
+                    label = { Text(tr("Token (opcional)")) },
                     singleLine = true,
                     supportingText = {
                         Text(
                             if (current?.tokenSet == true) {
-                                "Ya hay un token guardado. Vacío lo conserva."
+                                tr("Ya hay un token guardado. Vacío lo conserva.")
                             } else {
-                                "Solo para servidores que lo pidan."
+                                tr("Solo para servidores que lo pidan.")
                             },
                         )
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 ToggleRow(
-                    title = "Enviar avisos",
-                    subtitle = "Apagado se guarda la configuración pero no se envía nada.",
+                    title = tr("Enviar avisos"),
+                    subtitle = tr("Apagado se guarda la configuración pero no se envía nada."),
                     checked = enabled,
                     enabled = !busy,
                     onChange = { enabled = it },
@@ -1085,10 +1111,10 @@ private fun NtfyDialog(
         },
         confirmButton = {
             Button(onClick = { onApply(server.trim(), topic.trim(), token.trim(), enabled) }, enabled = canSave) {
-                Text("Guardar")
+                Text(tr("Guardar"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancelar")) } },
     )
 }
 
@@ -1106,27 +1132,27 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
     val device = session.currentDevice
     val role = session.authRole
     val roleLabel = when (role) {
-        "owner" -> "Propietario"
-        "viewer" -> "Solo lectura"
-        else -> "Sin sesión"
+        "owner" -> tr("Propietario")
+        "viewer" -> tr("Solo lectura")
+        else -> tr("Sin sesión")
     }
 
     NetGripCard(
-        eyebrow = "App",
-        title = "Este dispositivo",
-        subtitle = device?.label ?: "Sin dispositivo activo",
+        eyebrow = tr("App"),
+        title = tr("Este dispositivo"),
+        subtitle = device?.label ?: tr("Sin dispositivo activo"),
         icon = NetGripIcons.Router,
         iconTone = if (role == "viewer") Tone.WARN else Tone.ACCENT,
     ) {
-        InfoRow("Dirección", baseUrl ?: device?.url ?: "-", mono = true)
+        InfoRow(tr("Dirección"), baseUrl ?: device?.url ?: "-", mono = true)
         InfoRow(
-            "Fuera de casa",
-            device?.externalUrl?.takeIf { it.isNotBlank() } ?: "Sin dirección externa",
+            tr("Fuera de casa"),
+            device?.externalUrl?.takeIf { it.isNotBlank() } ?: tr("Sin dirección externa"),
             mono = device?.externalUrl?.isNotBlank() == true,
         )
-        InfoRow("Permiso", roleLabel)
+        InfoRow(tr("Permiso"), roleLabel)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(if (role == "viewer") "Solo lectura" else "Dentro", if (role == "viewer") Tone.WARN else Tone.SUCCESS, dot = false)
+            Pill(if (role == "viewer") tr("Solo lectura") else tr("Dentro"), if (role == "viewer") Tone.WARN else Tone.SUCCESS, dot = false)
             if (session.currentNetwork != null) Pill(session.currentNetwork!!.name, Tone.NEUTRAL, dot = false)
         }
         Spacer(Modifier.size(10.dp))
@@ -1135,24 +1161,24 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
             enabled = device != null,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-        ) { Text("Cambiar dirección del router") }
+        ) { Text(tr("Cambiar dirección del router")) }
         Spacer(Modifier.size(8.dp))
         OutlinedButton(
             onClick = { editingExternal = true },
             enabled = device != null,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-        ) { Text("Dirección desde fuera") }
+        ) { Text(tr("Dirección desde fuera")) }
         Spacer(Modifier.size(8.dp))
         TextButton(
             onClick = { forgetting = true },
             enabled = device != null,
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Olvidar este dispositivo") }
+        ) { Text(tr("Olvidar este dispositivo")) }
         if (role == "viewer") {
             Spacer(Modifier.size(8.dp))
             Text(
-                "Este móvil entró con un token de solo lectura: el router rechaza cualquier cambio.",
+                tr("Este móvil entró con un token de solo lectura: el router rechaza cualquier cambio."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1161,7 +1187,7 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
 
     if (editing && device != null) {
         DeviceLoginDialog(
-            title = "Cambiar dirección",
+            title = tr("Cambiar dirección"),
             initialUrl = device.url,
             onDismiss = { editing = false },
             onConnected = { editing = false },
@@ -1179,9 +1205,9 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
     }
     if (forgetting && device != null) {
         ConfirmDialog(
-            title = "Olvidar ${device.label}",
-            body = "Se quita de la app con su sesión guardada. El router no cambia y la contraseña sigue igual.",
-            confirmLabel = "Olvidar",
+            title = tr("Olvidar {0}", device.label),
+            body = tr("Se quita de la app con su sesión guardada. El router no cambia y la contraseña sigue igual."),
+            confirmLabel = tr("Olvidar"),
             onDismiss = { forgetting = false },
             onConfirm = {
                 forgetting = false
@@ -1213,21 +1239,21 @@ private fun ExternalAddressDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Dirección desde fuera") },
+        title = { Text(tr("Dirección desde fuera")) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    "La app usa esta dirección cuando la local no responde. Sin esquema se asume https.",
+                    tr("La app usa esta dirección cuando la local no responde. Sin esquema se asume https."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 when {
                     loading -> CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     candidates.isEmpty() -> Text(
-                        "El router no anuncia ningún nombre externo. Escribe una IP fija o configura antes un DDNS.",
+                        tr("El router no anuncia ningún nombre externo. Escribe una IP fija o configura antes un DDNS."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1239,8 +1265,8 @@ private fun ExternalAddressDialog(
                             label = {
                                 Text(
                                     candidate.host + when (candidate.source) {
-                                        "wireguard" -> " · WireGuard"
-                                        "ddns" -> " · DDNS"
+                                        "wireguard" -> tr(" · WireGuard")
+                                        "ddns" -> tr(" · DDNS")
                                         else -> ""
                                     },
                                 )
@@ -1264,7 +1290,7 @@ private fun ExternalAddressDialog(
                     session.setDeviceExternalUrl(device.id, value)
                     onDismiss()
                 },
-            ) { Text("Guardar") }
+            ) { Text(tr("Guardar")) }
         },
         dismissButton = {
             if (device.externalUrl.isNotBlank()) {
@@ -1273,9 +1299,9 @@ private fun ExternalAddressDialog(
                         session.setDeviceExternalUrl(device.id, "")
                         onDismiss()
                     },
-                ) { Text("Quitar") }
+                ) { Text(tr("Quitar")) }
             } else {
-                TextButton(onClick = onDismiss) { Text("Cancelar") }
+                TextButton(onClick = onDismiss) { Text(tr("Cancelar")) }
             }
         },
     )
@@ -1302,12 +1328,12 @@ private fun EmailCard(
     var password by remember(email?.hasPassword) { mutableStateOf("") }
 
     NetGripCard(
-        eyebrow = "Avisos",
-        title = "Email",
+        eyebrow = tr("Avisos"),
+        title = tr("Email"),
         subtitle = when {
-            email == null -> "Sin datos"
-            !email.enabled -> "Desactivado"
-            email.host.isBlank() -> "Sin servidor"
+            email == null -> tr("Sin datos")
+            !email.enabled -> tr("Desactivado")
+            email.host.isBlank() -> tr("Sin servidor")
             else -> "${email.host}:${email.port}"
         },
         icon = NetGripIcons.Bell,
@@ -1315,9 +1341,9 @@ private fun EmailCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Enviar avisos por email", style = MaterialTheme.typography.bodyMedium)
+                Text(tr("Enviar avisos por email"), style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "El mismo aviso que va a Telegram y ntfy.",
+                    tr("El mismo aviso que va a Telegram y ntfy."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1328,7 +1354,7 @@ private fun EmailCard(
         OutlinedTextField(
             value = host,
             onValueChange = { host = it },
-            label = { Text("Servidor SMTP") },
+            label = { Text(tr("Servidor SMTP")) },
             singleLine = true,
             enabled = !state.notifyBusy,
             modifier = Modifier.fillMaxWidth(),
@@ -1338,7 +1364,7 @@ private fun EmailCard(
             OutlinedTextField(
                 value = port,
                 onValueChange = { port = it.filter(Char::isDigit) },
-                label = { Text("Puerto") },
+                label = { Text(tr("Puerto")) },
                 singleLine = true,
                 enabled = !state.notifyBusy,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1347,14 +1373,14 @@ private fun EmailCard(
             OutlinedTextField(
                 value = user,
                 onValueChange = { user = it },
-                label = { Text("Usuario") },
+                label = { Text(tr("Usuario")) },
                 singleLine = true,
                 enabled = !state.notifyBusy,
                 modifier = Modifier.weight(1f),
             )
         }
         Spacer(Modifier.size(8.dp))
-        val options = listOf("starttls" to "STARTTLS", "tls" to "TLS", "none" to "Sin cifrar")
+        val options = listOf("starttls" to tr("STARTTLS"), "tls" to tr("TLS"), "none" to tr("Sin cifrar"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEach { (value, label) ->
                 FilterChip(
@@ -1369,7 +1395,7 @@ private fun EmailCard(
         OutlinedTextField(
             value = from,
             onValueChange = { from = it },
-            label = { Text("Remitente") },
+            label = { Text(tr("Remitente")) },
             singleLine = true,
             enabled = !state.notifyBusy,
             modifier = Modifier.fillMaxWidth(),
@@ -1378,7 +1404,7 @@ private fun EmailCard(
         OutlinedTextField(
             value = to,
             onValueChange = { to = it },
-            label = { Text("Destinatario") },
+            label = { Text(tr("Destinatario")) },
             singleLine = true,
             enabled = !state.notifyBusy,
             modifier = Modifier.fillMaxWidth(),
@@ -1387,9 +1413,9 @@ private fun EmailCard(
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("Contraseña") },
+            label = { Text(tr("Contraseña")) },
             placeholder = {
-                Text(if (email?.hasPassword == true) "Guardada: vacío la conserva" else "")
+                Text(if (email?.hasPassword == true) tr("Guardada: vacío la conserva") else "")
             },
             singleLine = true,
             enabled = !state.notifyBusy,
@@ -1404,7 +1430,7 @@ private fun EmailCard(
                 enabled = !state.notifyBusy && email?.host?.isNotBlank() == true && email?.to?.isNotBlank() == true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f),
-            ) { Text("Enviar prueba") }
+            ) { Text(tr("Enviar prueba")) }
             Button(
                 onClick = {
                     onSave(
@@ -1424,7 +1450,7 @@ private fun EmailCard(
                 enabled = !state.notifyBusy,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f),
-            ) { Text("Guardar") }
+            ) { Text(tr("Guardar")) }
         }
     }
 }

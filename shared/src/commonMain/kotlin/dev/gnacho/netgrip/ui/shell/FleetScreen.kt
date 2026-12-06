@@ -58,6 +58,7 @@ import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.theme.MonoStyle
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Flota: los routers que el panel gestiona juntos.
@@ -77,7 +78,7 @@ fun FleetScreen(
     LaunchedEffect(Unit) { viewModel.ensureFleet() }
 
     when {
-        state.loading && !state.loaded -> LoadingBox("Leyendo la flota del panel")
+        state.loading && !state.loaded -> LoadingBox(tr("Leyendo la flota del panel"))
         state.error != null && state.nodes.isEmpty() && state.discovered.isEmpty() ->
             ErrorBox(state.error!!) { viewModel.loadFleet() }
         else -> {
@@ -107,14 +108,15 @@ fun FleetScreen(
                 if (state.nodes.isEmpty()) {
                     item {
                         NetGripCard(
-                            eyebrow = "Sin routers",
-                            title = "La flota está vacía",
+                            eyebrow = tr("Sin routers"),
+                            title = tr("La flota está vacía"),
                             icon = NetGripIcons.Router,
                         ) {
                             EmptyStateView(
-                                title = "Ningún router añadido",
-                                body = "La flota se llena desde el panel o adoptando un router que " +
-                                    "se anuncie en la LAN (abajo). La app no inventa la lista.",
+                                title = tr("Ningún router añadido"),
+                                body = tr(
+                                    "La flota se llena desde el panel o adoptando un router que se anuncie en la LAN (abajo). La app no inventa la lista.",
+                                ),
                                 icon = NetGripIcons.Router,
                             )
                         }
@@ -128,8 +130,8 @@ fun FleetScreen(
                 }
                 item {
                     Text(
-                        "Las versiones y el alcance los comprueba el panel contra cada router. " +
-                            "La app no puede sondearlos: no tiene sus credenciales.",
+                        tr("Las versiones y el alcance los comprueba el panel contra cada router. ") +
+                            tr("La app no puede sondearlos: no tiene sus credenciales."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -149,14 +151,14 @@ private fun SummaryCard(
     var confirmReboot by remember { mutableStateOf(false) }
     val candidates = FleetRules.updateCandidates(state.nodes)
     NetGripCard(
-        eyebrow = "Flota",
-        title = "Routers gestionados juntos",
+        eyebrow = tr("Flota"),
+        title = tr("Routers gestionados juntos"),
         subtitle = when {
-            summary.total == 0 -> "Sin routers"
-            summary.unchecked > 0 -> "${summary.unchecked} sin comprobar"
-            summary.failing > 0 -> "${summary.failing} sin responder"
-            summary.updates > 0 -> "${summary.updates} con actualización"
-            else -> "${summary.reachable} de ${summary.total} responden"
+            summary.total == 0 -> tr("Sin routers")
+            summary.unchecked > 0 -> tr("{0} sin comprobar", summary.unchecked)
+            summary.failing > 0 -> tr("{0} sin responder", summary.failing)
+            summary.updates > 0 -> tr("{0} con actualización", summary.updates)
+            else -> tr("{0} de {1} responden", summary.reachable, summary.total)
         },
         icon = NetGripIcons.Router,
         iconTone = when {
@@ -175,11 +177,11 @@ private fun SummaryCard(
             if (state.checkingAll && !state.batch.running) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
-                Text("Comprobando la flota")
+                Text(tr("Comprobando la flota"))
             } else {
                 Icon(NetGripIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Comprobar toda la flota")
+                Text(tr("Comprobar toda la flota"))
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -192,12 +194,12 @@ private fun SummaryCard(
             ) {
                 Icon(NetGripIcons.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (state.batch.cancelled) "Deteniendo" else "Detener el lote")
+                Text(if (state.batch.cancelled) tr("Deteniendo") else tr("Detener el lote"))
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "Se actualizan de uno en uno. Detener para antes de la siguiente comprobación; " +
-                    "lo ya lanzado no se revierte.",
+                tr("Se actualizan de uno en uno. Detener para antes de la siguiente comprobación; ") +
+                    tr("lo ya lanzado no se revierte."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -210,9 +212,9 @@ private fun SummaryCard(
             ) {
                 Text(
                     when {
-                        candidates.isEmpty() -> "Todo al día"
-                        candidates.size == 1 -> "Actualizar 1 router"
-                        else -> "Actualizar ${candidates.size} routers"
+                        candidates.isEmpty() -> tr("Todo al día")
+                        candidates.size == 1 -> tr("Actualizar 1 router")
+                        else -> tr("Actualizar {0} routers", candidates.size)
                     },
                 )
             }
@@ -227,11 +229,11 @@ private fun SummaryCard(
             if (state.rebooting) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
-                Text("Reiniciando la flota")
+                Text(tr("Reiniciando la flota"))
             } else {
                 Icon(NetGripIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Reiniciar la flota")
+                Text(tr("Reiniciar la flota"))
             }
         }
     }
@@ -239,12 +241,12 @@ private fun SummaryCard(
         AlertDialog(
             onDismissRequest = { confirmReboot = false },
             icon = { IconTile(NetGripIcons.Warning, Tone.DANGER) },
-            title = { Text("Reiniciar ${summary.total} routers") },
+            title = { Text(tr("Reiniciar {0} routers", summary.total)) },
             text = {
                 Text(
-                    "Se reinician uno a uno, en orden. Cada router corta su red un momento. " +
-                        "El que se corta al reiniciar queda como \"sin confirmar\", no como fallo; " +
-                        "los que no tengan contraseña guardada se omiten con su motivo.",
+                    tr("Se reinician uno a uno, en orden. Cada router corta su red un momento. ") +
+                        tr("El que se corta al reiniciar queda como \"sin confirmar\", no como fallo; ") +
+                        tr("los que no tengan contraseña guardada se omiten con su motivo."),
                     style = MaterialTheme.typography.bodySmall,
                 )
             },
@@ -258,21 +260,21 @@ private fun SummaryCard(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
-                ) { Text("Reiniciar") }
+                ) { Text(tr("Reiniciar")) }
             },
-            dismissButton = { TextButton(onClick = { confirmReboot = false }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { confirmReboot = false }) { Text(tr("Cancelar")) } },
         )
     }
     if (confirmUpdate) {
         AlertDialog(
             onDismissRequest = { confirmUpdate = false },
-            title = { Text("Actualizar la flota") },
+            title = { Text(tr("Actualizar la flota")) },
             text = {
                 Text(
-                    "Se actualizará el panel de ${candidates.size} router(s), uno detrás de otro. " +
-                        "Cada uno se reinicia: el panel no responde mientras se actualiza y no se " +
-                        "da por actualizado hasta que una comprobación vea la versión nueva. " +
-                        "Los que no respondan o ya estén al día se omiten con su motivo.",
+                    tr(
+                        tr("Se actualizará el panel de {0} router(s), uno detrás de otro. Cada uno se reinicia: el panel no responde mientras se actualiza y no se da por actualizado hasta que una comprobación vea la versión nueva. Los que no respondan o ya estén al día se omiten con su motivo."),
+                        candidates.size,
+                    ),
                 )
             },
             confirmButton = {
@@ -281,10 +283,10 @@ private fun SummaryCard(
                         confirmUpdate = false
                         viewModel.startFleetUpdate()
                     },
-                ) { Text("Actualizar") }
+                ) { Text(tr("Actualizar")) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmUpdate = false }) { Text("Cancelar") }
+                TextButton(onClick = { confirmUpdate = false }) { Text(tr("Cancelar")) }
             },
         )
     }
@@ -295,12 +297,12 @@ private fun BatchCard(state: FleetState, viewModel: ShellViewModel) {
     val tasks = state.batch.tasks
     val done = tasks.count { it.status != FleetTaskStatus.PENDING && it.status != FleetTaskStatus.RUNNING }
     NetGripCard(
-        eyebrow = "Lote",
-        title = "Resultado por router",
+        eyebrow = tr("Lote"),
+        title = tr("Resultado por router"),
         subtitle = if (state.batch.running) {
-            "$done de ${tasks.size} procesados"
+            tr("{0} de {1} procesados", done, tasks.size)
         } else {
-            "${tasks.size} routers"
+            tr("{0} routers", tasks.size)
         },
         icon = NetGripIcons.Zap,
         iconTone = when {
@@ -311,7 +313,7 @@ private fun BatchCard(state: FleetState, viewModel: ShellViewModel) {
         },
         trailing = if (state.batch.running) null else {
             {
-                TextButton(onClick = viewModel::clearFleetBatch) { Text("Cerrar") }
+                TextButton(onClick = viewModel::clearFleetBatch) { Text(tr("Cerrar")) }
             }
         },
     ) {
@@ -344,13 +346,13 @@ private fun BatchCard(state: FleetState, viewModel: ShellViewModel) {
 }
 
 private fun taskLabel(status: FleetTaskStatus): String = when (status) {
-    FleetTaskStatus.PENDING -> "En cola"
-    FleetTaskStatus.RUNNING -> "Actualizando"
-    FleetTaskStatus.UPDATED -> "Actualizado"
-    FleetTaskStatus.UNCONFIRMED -> "Sin confirmar"
-    FleetTaskStatus.FAILED -> "Error"
-    FleetTaskStatus.SKIPPED -> "Omitido"
-    FleetTaskStatus.CANCELLED -> "No ejecutado"
+    FleetTaskStatus.PENDING -> tr("En cola")
+    FleetTaskStatus.RUNNING -> tr("Actualizando")
+    FleetTaskStatus.UPDATED -> tr("Actualizado")
+    FleetTaskStatus.UNCONFIRMED -> tr("Sin confirmar")
+    FleetTaskStatus.FAILED -> tr("Error")
+    FleetTaskStatus.SKIPPED -> tr("Omitido")
+    FleetTaskStatus.CANCELLED -> tr("No ejecutado")
 }
 
 private fun taskTone(status: FleetTaskStatus): Tone = when (status) {
@@ -364,13 +366,13 @@ private fun taskTone(status: FleetTaskStatus): Tone = when (status) {
 @Composable
 private fun NodeCard(node: FleetNodeDto, state: FleetState, viewModel: ShellViewModel) {
     NetGripCard(
-        eyebrow = if (node.name.isNotBlank()) node.name else "Router",
+        eyebrow = if (node.name.isNotBlank()) node.name else tr("Router"),
         title = node.address.ifBlank { node.id },
         subtitle = when {
-            !node.reachable && node.error.isNullOrBlank() -> "Sin comprobar"
-            !node.reachable -> "No responde"
-            node.currentVersion.isNotBlank() -> "Versión ${node.currentVersion}"
-            else -> "Responde"
+            !node.reachable && node.error.isNullOrBlank() -> tr("Sin comprobar")
+            !node.reachable -> tr("No responde")
+            node.currentVersion.isNotBlank() -> tr("Versión {0}", node.currentVersion)
+            else -> tr("Responde")
         },
         icon = NetGripIcons.Router,
         iconTone = when {
@@ -386,12 +388,12 @@ private fun NodeCard(node: FleetNodeDto, state: FleetState, viewModel: ShellView
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             when {
-                !node.reachable && node.error.isNullOrBlank() -> Pill("Sin datos", Tone.NEUTRAL)
-                !node.reachable -> Pill("No responde", Tone.DANGER)
-                else -> Pill("Responde", Tone.SUCCESS)
+                !node.reachable && node.error.isNullOrBlank() -> Pill(tr("Sin datos"), Tone.NEUTRAL)
+                !node.reachable -> Pill(tr("No responde"), Tone.DANGER)
+                else -> Pill(tr("Responde"), Tone.SUCCESS)
             }
             if (node.updateAvailable) {
-                Pill("Actualización a ${node.latestVersion}", Tone.ACCENT)
+                Pill(tr("Actualización a {0}", node.latestVersion), Tone.ACCENT)
             }
             Spacer(Modifier.weight(1f))
             TextButton(
@@ -401,7 +403,7 @@ private fun NodeCard(node: FleetNodeDto, state: FleetState, viewModel: ShellView
                 if (state.checkingId == node.id) {
                     CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Comprobar")
+                    Text(tr("Comprobar"))
                 }
             }
         }
@@ -426,12 +428,12 @@ private fun DiscoveryCard(
 ) {
     var adopting by remember { mutableStateOf<DiscoveredPeerDto?>(null) }
     NetGripCard(
-        eyebrow = "Descubrimiento",
-        title = "Routers que se anuncian en la LAN",
+        eyebrow = tr("Descubrimiento"),
+        title = tr("Routers que se anuncian en la LAN"),
         subtitle = when {
-            !state.discoveryEnabled -> "Apagado en este equipo"
-            state.discovered.isEmpty() -> "Encendido, nadie nuevo"
-            else -> "${state.discovered.size} sin añadir"
+            !state.discoveryEnabled -> tr("Apagado en este equipo")
+            state.discovered.isEmpty() -> tr("Encendido, nadie nuevo")
+            else -> tr("{0} sin añadir", state.discovered.size)
         },
         icon = NetGripIcons.Network,
     ) {
@@ -441,7 +443,7 @@ private fun DiscoveryCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "Escuchar anuncios de la flota",
+                tr("Escuchar anuncios de la flota"),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -455,9 +457,9 @@ private fun DiscoveryCard(
             Spacer(Modifier.height(6.dp))
             Text(
                 if (state.discoveryEnabled) {
-                    "Ningún router nuevo se ha anunciado todavía."
+                    tr("Ningún router nuevo se ha anunciado todavía.")
                 } else {
-                    "Enciende el descubrimiento para ver routers con el descubrimiento activo."
+                    tr("Enciende el descubrimiento para ver routers con el descubrimiento activo.")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -496,7 +498,7 @@ private fun DiscoveryCard(
                     if (state.adopting == peer.id) {
                         CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                     } else {
-                        Text("Adoptar")
+                        Text(tr("Adoptar"))
                     }
                 }
             }
@@ -535,19 +537,21 @@ private fun AdoptDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Añadir a la flota") },
+        title = { Text(tr("Añadir a la flota")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "El panel entrará en ${FleetRules.hostPort(peer.address, peer.port)} con esta " +
-                        "contraseña antes de añadirlo. Si no entra, no se guarda nada.",
+                    tr(
+                        tr("El panel entrará en {0} con esta contraseña antes de añadirlo. Si no entra, no se guarda nada."),
+                        FleetRules.hostPort(peer.address, peer.port),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nombre") },
+                    label = { Text(tr("Nombre")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.None,
@@ -558,7 +562,7 @@ private fun AdoptDialog(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Contraseña del router") },
+                    label = { Text(tr("Contraseña del router")) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(
@@ -570,13 +574,13 @@ private fun AdoptDialog(
                 )
                 if (networks.isEmpty()) {
                     Text(
-                        "No hay redes en la app: se creará una con este router.",
+                        tr("No hay redes en la app: se creará una con este router."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
                     Text(
-                        "Añadirlo también a esta red",
+                        tr("Añadirlo también a esta red"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -597,11 +601,11 @@ private fun AdoptDialog(
                 onClick = { onAdopt(name, password, networkId) },
                 enabled = !busy && name.isNotBlank() && password.isNotBlank(),
             ) {
-                Text("Adoptar")
+                Text(tr("Adoptar"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancelar")) }
         },
     )
 }
@@ -610,9 +614,9 @@ private fun AdoptDialog(
 @Composable
 private fun RebootRowsCard(rows: List<dev.gnacho.netgrip.data.dto.FleetActionRowDto>) {
     NetGripCard(
-        eyebrow = "Reinicio",
-        title = "Resultado por router",
-        subtitle = "Lo que respondió cada nodo, en orden",
+        eyebrow = tr("Reinicio"),
+        title = tr("Resultado por router"),
+        subtitle = tr("Lo que respondió cada nodo, en orden"),
         icon = NetGripIcons.Refresh,
     ) {
         rows.forEach { row ->
@@ -641,11 +645,11 @@ private fun RebootRowsCard(rows: List<dev.gnacho.netgrip.data.dto.FleetActionRow
                     else -> Tone.NEUTRAL
                 }
                 val label = when (row.state) {
-                    "applied" -> "Reiniciado"
-                    "rolled_back" -> "Deshecho"
-                    "unconfirmed" -> "Sin confirmar"
-                    "failed" -> "Falló"
-                    "skipped" -> "Omitido"
+                    "applied" -> tr("Reiniciado")
+                    "rolled_back" -> tr("Deshecho")
+                    "unconfirmed" -> tr("Sin confirmar")
+                    "failed" -> tr("Falló")
+                    "skipped" -> tr("Omitido")
                     else -> row.state
                 }
                 Pill(label, tone, dot = false)

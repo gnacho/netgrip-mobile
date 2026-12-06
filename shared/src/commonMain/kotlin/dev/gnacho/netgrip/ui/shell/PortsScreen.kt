@@ -40,6 +40,7 @@ import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.common.content
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.netGrip
+import dev.gnacho.netgrip.i18n.tr
 
 @Composable
 fun PortsScreen(viewModel: ShellViewModel) {
@@ -51,8 +52,8 @@ fun PortsScreen(viewModel: ShellViewModel) {
         state.error != null && state.ports.isEmpty() -> ErrorBox(state.error!!) { viewModel.loadPorts() }
         !state.loaded -> LoadingBox()
         state.ports.isEmpty() -> EmptyStateView(
-            title = "Sin puertos Ethernet",
-            body = "El router no ha devuelto puertos.",
+            title = tr("Sin puertos Ethernet"),
+            body = tr("El router no ha devuelto puertos."),
             icon = NetGripIcons.Ports,
             modifier = Modifier.fillMaxSize(),
         )
@@ -64,9 +65,9 @@ fun PortsScreen(viewModel: ShellViewModel) {
             state.error?.let { message -> item { InlineWarning(message) } }
             item {
                 NetGripCard(
-                    eyebrow = "Ethernet",
-                    title = "Chasis",
-                    subtitle = "${PortsInsight.activeCount(state.ports)} de ${state.ports.size} puertos activos",
+                    eyebrow = tr("Ethernet"),
+                    title = tr("Chasis"),
+                    subtitle = tr("{0} de {1} puertos activos", PortsInsight.activeCount(state.ports), state.ports.size),
                     icon = NetGripIcons.Ports,
                     iconTone = Tone.TEAL,
                 ) {
@@ -86,8 +87,8 @@ fun PortsScreen(viewModel: ShellViewModel) {
             }
             item {
                 NetGripCard(
-                    eyebrow = "Detalle",
-                    title = "Dispositivos por puerto",
+                    eyebrow = tr("Detalle"),
+                    title = tr("Dispositivos por puerto"),
                     icon = NetGripIcons.Cable,
                     iconTone = Tone.ACCENT,
                 ) {
@@ -109,9 +110,9 @@ fun PortsScreen(viewModel: ShellViewModel) {
                                     style = MonoStyle,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                if (port.wan) Pill("WAN", Tone.VIOLET, dot = false)
+                                if (port.wan) Pill(tr("WAN"), Tone.VIOLET, dot = false)
                                 Pill(
-                                    if (port.up) Formats.speed(port.speedMbps) else "Sin enlace",
+                                    if (port.up) Formats.speed(port.speedMbps) else tr("Sin enlace"),
                                     when {
                                         !port.up -> Tone.NEUTRAL
                                         PortsInsight.isDegradedLink(port) -> Tone.WARN
@@ -122,7 +123,7 @@ fun PortsScreen(viewModel: ShellViewModel) {
                             }
                             if (port.devices.isEmpty()) {
                                 Text(
-                                    if (port.up) "Conectado, sin dispositivos identificados" else "Sin dispositivos",
+                                    if (port.up) tr("Conectado, sin dispositivos identificados") else tr("Sin dispositivos"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -137,7 +138,7 @@ fun PortsScreen(viewModel: ShellViewModel) {
                             }
                             if (PortsInsight.isDegradedLink(port)) {
                                 Text(
-                                    "Negocia por debajo de 1 Gb/s: cable dañado o de 4 hilos.",
+                                    tr("Negocia por debajo de 1 Gb/s: cable dañado o de 4 hilos."),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.netGrip.warn,
                                 )
@@ -185,16 +186,16 @@ private fun PortTile(port: EthPortDto, modifier: Modifier = Modifier) {
                     style = MonoStyle,
                     fontWeight = FontWeight.SemiBold,
                 )
-                if (port.wan) Pill("WAN", Tone.VIOLET, dot = false)
+                if (port.wan) Pill(tr("WAN"), Tone.VIOLET, dot = false)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Pill(
-                    if (port.up) "Enlace" else "Sin enlace",
+                    if (port.up) tr("Enlace") else tr("Sin enlace"),
                     tone,
                 )
             }
             Text(
-                if (port.up) Formats.speed(port.speedMbps) else "Sin cable",
+                if (port.up) Formats.speed(port.speedMbps) else tr("Sin cable"),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,

@@ -1,8 +1,11 @@
 package dev.gnacho.netgrip.domain.format
 
+import dev.gnacho.netgrip.i18n.I18n
+import dev.gnacho.netgrip.i18n.Lang
+import dev.gnacho.netgrip.i18n.tr
 import kotlin.math.roundToLong
 
-/** Formato de magnitudes para la UI, en castellano y sin dependencias de JVM. */
+/** Formato de magnitudes para la UI, en el idioma activo y sin dependencias de JVM. */
 object Formats {
 
     /** Bytes (RAM) a "512,4 MiB". */
@@ -31,7 +34,7 @@ object Formats {
 
     /** Velocidad negociada en Mb/s a "1 Gb/s", "100 Mb/s" o "Sin enlace". */
     fun speed(mbps: Int): String = when {
-        mbps <= 0 -> "Sin enlace"
+        mbps <= 0 -> tr("Sin enlace")
         mbps >= 1000 -> {
             val units = mbps / 1000.0
             if (units == units.roundToLong().toDouble()) "${units.roundToLong()} Gb/s" else "${decimal(units, 1)} Gb/s"
@@ -64,7 +67,8 @@ object Formats {
         val whole = scaled / factor.toLong()
         val fraction = (scaled % factor.toLong()).let { if (it < 0) -it else it }
         if (decimals <= 0) return whole.toString()
-        return "$whole,${fraction.toString().padStart(decimals, '0')}"
+        val separator = if (I18n.lang == Lang.EN) "." else ","
+        return "$whole$separator${fraction.toString().padStart(decimals, '0')}"
     }
 
     private fun magnitude(value: Double, base: Double, units: List<String>): String {

@@ -6,13 +6,21 @@ import androidx.compose.runtime.setValue
 import dev.gnacho.netgrip.core.storage.SecureStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import dev.gnacho.netgrip.i18n.tr
 
 /** Preferencia de tema, persistida entre arranques. */
-enum class ThemeMode(val label: String) {
-    SYSTEM("Sistema"),
-    LIGHT("Claro"),
-    DARK("Oscuro"),
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK,
     ;
+
+    val label: String
+        get() = when (this) {
+            SYSTEM -> tr("Sistema")
+            LIGHT -> tr("Claro")
+            DARK -> tr("Oscuro")
+        }
 
     companion object {
         fun parse(value: String?): ThemeMode =

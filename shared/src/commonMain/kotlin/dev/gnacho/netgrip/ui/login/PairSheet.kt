@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.UiState
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Emparejamiento con un enlace `netgrip://pair?...`. El enlace lo imprime el
@@ -41,8 +42,8 @@ fun PairSheet(
     val busy = viewModel.uiState is UiState.Loading
     val error = when (val state = viewModel.uiState) {
         is UiState.Error -> state.message
-        UiState.RouterUnreachable -> "Router inalcanzable. Comprueba que el móvil está en su red o en su tailnet."
-        is UiState.RateLimited -> "Demasiados intentos. Reintenta en ${state.retryAfterSeconds ?: "?"} s."
+        UiState.RouterUnreachable -> tr("Router inalcanzable. Comprueba que el móvil está en su red o en su tailnet.")
+        is UiState.RateLimited -> tr("Demasiados intentos. Reintenta en {0} s.", state.retryAfterSeconds ?: "?")
         else -> null
     }
 
@@ -52,12 +53,12 @@ fun PairSheet(
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Enlace de emparejamiento") },
+        title = { Text(tr("Enlace de emparejamiento")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "En el router, ejecuta netgrip pair --url con la dirección que usa el móvil. " +
-                        "Escanea el QR o pega el enlace que imprime. El enlace es un secreto y no se vuelve a mostrar.",
+                    tr("En el router, ejecuta netgrip pair --url con la dirección que usa el móvil. ") +
+                        tr("Escanea el QR o pega el enlace que imprime. El enlace es un secreto y no se vuelve a mostrar."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -96,10 +97,10 @@ fun PairSheet(
                 enabled = !busy && link.isNotBlank(),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.padding(top = 4.dp),
-            ) { Text("Emparejar") }
+            ) { Text(tr("Emparejar")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancelar") }
+            TextButton(onClick = onDismiss, enabled = !busy) { Text(tr("Cancelar")) }
         },
     )
 }

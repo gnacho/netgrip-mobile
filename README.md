@@ -38,7 +38,7 @@ A Fleet tab lists the routers the panel manages together, checks one or all of t
 
 A Storage tab lists the disks the router sees and mounts or unmounts them: the mount dialog takes the mount point and a read-only switch, and only mounts created from the panel can be unmounted, so a hand-made one is shown without a button. See [docs/storage.md](docs/storage.md).
 
-380 Android host tests and the debug APK build pass. Emulator tests are done against a mock API, and the traffic, fleet and storage tabs have been checked against a real AX9000 through a local bridge that answered the login with a panel session: everything they show came from the router.
+410 Android host tests and the debug APK build pass. Emulator tests are done against a mock API, and the traffic, fleet and storage tabs have been checked against a real AX9000 through a local bridge that answered the login with a panel session: everything they show came from the router.
 
 The shell is described in [docs/readonly-shell.md](docs/readonly-shell.md), the client writes in [docs/client-writes.md](docs/client-writes.md), the WiFi writes in [docs/wifi-writes.md](docs/wifi-writes.md), the traffic readings in [docs/traffic.md](docs/traffic.md), the system actions in [docs/system-actions.md](docs/system-actions.md), remote access in [docs/remote-access.md](docs/remote-access.md) and the network and device handling in [docs/multi-network.md](docs/multi-network.md).
 
@@ -53,7 +53,7 @@ The app follows the data model: the home screen is the list of networks, tapping
 
 ## Interface
 
-The app reproduces the NetGrip web visual system instead of inventing a second one: the same light and dark palettes, spacing, radii, card borders, pills and typography scale, taken from `app/src/index.css` of the web panel. Navigation is a grouped side menu, a permanent drawer on wide screens, a rail on tablets and a modal drawer on phones. The three theme modes are stored on the device.
+The app reproduces the NetGrip web visual system instead of inventing a second one: the same light and dark palettes, spacing, radii, card borders, pills and typography scale, taken from `app/src/index.css` of the web panel. Navigation is a grouped side menu, a permanent drawer on wide screens, a rail on tablets and a modal drawer on phones. The three theme modes are stored on the device. The interface is available in Spanish and English: the language is chosen in Settings or on the welcome screen, is stored on the device and applies without restarting the app.
 
 Icons are the Lucide vectors the web panel uses, generated as Compose `ImageVector`s from the original SVG path data. No icon pack is bundled, so the look matches without adding tens of megabytes.
 

@@ -62,6 +62,7 @@ import dev.gnacho.netgrip.ui.shell.NameDialog
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.netGrip
 import kotlinx.coroutines.launch
+import dev.gnacho.netgrip.i18n.tr
 
 /** Niveles de navegacion: red, sus dispositivos y la configuracion del dispositivo. */
 sealed interface SiteLevel {
@@ -88,21 +89,25 @@ fun NetworksListScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         SiteHeader(
-            title = "Redes",
+            title = tr("Redes"),
             subtitle = if (sites.networks.isEmpty()) {
-                "Aún no hay redes guardadas"
+                tr("Aún no hay redes guardadas")
             } else {
                 val networks = sites.networks.size
                 val devices = sites.networks.sumOf { it.devices.size }
-                "${networks} ${if (networks == 1) "red" else "redes"} · " +
-                    "$devices ${if (devices == 1) "dispositivo" else "dispositivos"}"
+                when {
+                    networks == 1 && devices == 1 -> tr("1 red · 1 dispositivo")
+                    networks == 1 -> tr("1 red · {0} dispositivos", devices)
+                    devices == 1 -> tr("{0} redes · 1 dispositivo", networks)
+                    else -> tr("{0} redes · {1} dispositivos", networks, devices)
+                }
             },
             onBack = null,
         ) {
             IconButton(onClick = { creating = true }) {
                 Icon(
                     NetGripIcons.Plus,
-                    contentDescription = "Nueva red",
+                    contentDescription = tr("Nueva red"),
                     modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
@@ -112,10 +117,10 @@ fun NetworksListScreen(
 
         if (sites.networks.isEmpty()) {
             EmptyStateView(
-                title = "Sin redes",
-                body = "Crea una red y añade sus routers.",
+                title = tr("Sin redes"),
+                body = tr("Crea una red y añade sus routers."),
                 icon = NetGripIcons.Network,
-                actionLabel = "Nueva red",
+                actionLabel = tr("Nueva red"),
                 onAction = { creating = true },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -140,9 +145,9 @@ fun NetworksListScreen(
 
     if (creating) {
         NameDialog(
-            title = "Nueva red",
+            title = tr("Nueva red"),
             initial = "",
-            confirmLabel = "Crear",
+            confirmLabel = tr("Crear"),
             onDismiss = { creating = false },
             onConfirm = { name ->
                 viewModel.addNetwork(name)
@@ -162,9 +167,9 @@ fun NetworksListScreen(
     }
     deleting?.let { network ->
         ConfirmDialog(
-            title = "Borrar ${network.name}",
-            body = "Se quitarán la red y sus ${network.devices.size} dispositivos de la app. Los routers no cambian.",
-            confirmLabel = "Borrar red",
+            title = tr("Borrar {0}", network.name),
+            body = tr("Se quitarán la red y sus {0} dispositivos de la app. Los routers no cambian.", network.devices.size),
+            confirmLabel = tr("Borrar red"),
             onDismiss = { deleting = null },
             onConfirm = {
                 viewModel.deleteNetwork(network.id)
@@ -199,12 +204,12 @@ fun DevicesListScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         SiteHeader(
-            title = network?.name ?: "Dispositivos",
+            title = network?.name ?: tr("Dispositivos"),
             subtitle = when {
-                network == null -> "La red ya no existe"
-                network.devices.isEmpty() -> "Sin dispositivos"
-                network.devices.size == 1 -> "1 dispositivo"
-                else -> "${network.devices.size} dispositivos"
+                network == null -> tr("La red ya no existe")
+                network.devices.isEmpty() -> tr("Sin dispositivos")
+                network.devices.size == 1 -> tr("1 dispositivo")
+                else -> tr("{0} dispositivos", network.devices.size)
             },
             onBack = onBack,
         ) {
@@ -212,7 +217,7 @@ fun DevicesListScreen(
                 IconButton(onClick = { viewModel.clearSiteMessage(); adding = true }) {
                     Icon(
                         NetGripIcons.Plus,
-                        contentDescription = "Añadir dispositivo",
+                        contentDescription = tr("Añadir dispositivo"),
                         modifier = Modifier.size(20.dp),
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
@@ -224,10 +229,10 @@ fun DevicesListScreen(
         if (network == null || network.devices.isEmpty()) {
             Column(Modifier.fillMaxSize()) {
                 EmptyStateView(
-                    title = "Esta red no tiene dispositivos",
-                    body = "Añade la dirección del router y sus credenciales.",
+                    title = tr("Esta red no tiene dispositivos"),
+                    body = tr("Añade la dirección del router y sus credenciales."),
                     icon = NetGripIcons.Router,
-                    actionLabel = if (network != null) "Añadir dispositivo" else null,
+                    actionLabel = if (network != null) tr("Añadir dispositivo") else null,
                     onAction = { if (network != null) adding = true },
                     modifier = Modifier.weight(1f),
                 )
@@ -241,7 +246,7 @@ fun DevicesListScreen(
                     ) {
                         Icon(NetGripIcons.Layers, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Importar del fleet")
+                        Text(tr("Importar del fleet"))
                     }
                 }
             }
@@ -293,7 +298,7 @@ fun DevicesListScreen(
                     ) {
                         Icon(NetGripIcons.Plus, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Añadir dispositivo")
+                        Text(tr("Añadir dispositivo"))
                     }
                     if (canImport) {
                         OutlinedButton(
@@ -303,7 +308,7 @@ fun DevicesListScreen(
                         ) {
                             Icon(NetGripIcons.Layers, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Importar del fleet")
+                            Text(tr("Importar del fleet"))
                         }
                     }
                 }
@@ -313,7 +318,7 @@ fun DevicesListScreen(
 
     if (adding) {
         DeviceLoginDialog(
-            title = "Añadir dispositivo",
+            title = tr("Añadir dispositivo"),
             initialUrl = "",
             onDismiss = { adding = false },
             onConnected = {
@@ -327,7 +332,7 @@ fun DevicesListScreen(
     }
     connecting?.let { device ->
         DeviceLoginDialog(
-            title = "Conectar con ${device.label}",
+            title = tr("Conectar con {0}", device.label),
             initialUrl = device.url,
             onDismiss = { connecting = null },
             onConnected = {
@@ -341,9 +346,9 @@ fun DevicesListScreen(
     }
     removing?.let { device ->
         ConfirmDialog(
-            title = "Quitar ${device.label}",
-            body = "Se quitará de la app. El router no cambia.",
-            confirmLabel = "Quitar",
+            title = tr("Quitar {0}", device.label),
+            body = tr("Se quitará de la app. El router no cambia."),
+            confirmLabel = tr("Quitar"),
             onDismiss = { removing = null },
             onConfirm = {
                 viewModel.removeDevice(device.id)
@@ -398,7 +403,7 @@ private fun SiteHeader(
             IconButton(onClick = onBack) {
                 Icon(
                     NetGripIcons.ChevronLeft,
-                    contentDescription = "Volver",
+                    contentDescription = tr("Volver"),
                     modifier = Modifier.size(22.dp),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
@@ -463,7 +468,7 @@ private fun NetworkCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (network.devices.size == 1) "1 dispositivo" else "${network.devices.size} dispositivos",
+                    if (network.devices.size == 1) tr("1 dispositivo") else tr("{0} dispositivos", network.devices.size),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -479,11 +484,11 @@ private fun NetworkCard(
                     )
                 }
             }
-            if (selected) Pill("Actual", Tone.SUCCESS)
+            if (selected) Pill(tr("Actual"), Tone.SUCCESS)
             IconButton(onClick = onRename) {
                 Icon(
                     NetGripIcons.Pencil,
-                    contentDescription = "Renombrar red",
+                    contentDescription = tr("Renombrar red"),
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -491,7 +496,7 @@ private fun NetworkCard(
             IconButton(onClick = onDelete) {
                 Icon(
                     NetGripIcons.Trash,
-                    contentDescription = "Borrar red",
+                    contentDescription = tr("Borrar red"),
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.error,
                 )
@@ -551,7 +556,7 @@ private fun DeviceCard(
             IconButton(onClick = onRemove) {
                 Icon(
                     NetGripIcons.Trash,
-                    contentDescription = "Quitar dispositivo",
+                    contentDescription = tr("Quitar dispositivo"),
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -574,34 +579,34 @@ private fun NetworkEditDialog(
     var note by remember { mutableStateOf(network.note) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Editar red") },
+        title = { Text(tr("Editar red")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(40) },
                     singleLine = true,
-                    label = { Text("Nombre") },
+                    label = { Text(tr("Nombre")) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it.take(80) },
                     singleLine = true,
-                    label = { Text("Cómo se conecta") },
-                    placeholder = { Text("LAN, FRP, Tailscale...") },
+                    label = { Text(tr("Cómo se conecta")) },
+                    placeholder = { Text(tr("LAN, FRP, Tailscale...")) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    "Es una nota para ti: no cambia cómo conecta la app.",
+                    tr("Es una nota para ti: no cambia cómo conecta la app."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(name, note) }, enabled = name.isNotBlank()) { Text("Guardar") }
+            Button(onClick = { onConfirm(name, note) }, enabled = name.isNotBlank()) { Text(tr("Guardar")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancelar")) } },
     )
 }

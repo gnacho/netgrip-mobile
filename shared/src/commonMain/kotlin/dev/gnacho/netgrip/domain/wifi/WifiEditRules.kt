@@ -1,4 +1,5 @@
 package dev.gnacho.netgrip.domain.wifi
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Reglas del editor WiFi: que se puede enviar y con que limites. El router
@@ -20,21 +21,21 @@ object WifiEditRules {
      */
     fun encryptions(current: String): List<Encryption> {
         val base = listOf(WPA2, WPA3, MIXED)
-        return if (isOpen(current)) base + Encryption("none", "Abierta") else base
+        return if (isOpen(current)) base + Encryption("none", tr("Abierta")) else base
     }
 
     /** Valor del selector para el cifrado actual; psk y variantes antiguas van a WPA2. */
     fun selectedEncryption(current: String): Encryption = when (current) {
         "sae" -> WPA3
         "sae-mixed" -> MIXED
-        "none" -> Encryption("none", "Abierta")
+        "none" -> Encryption("none", tr("Abierta"))
         else -> WPA2
     }
 
     /** Etiqueta legible del valor UCI que sirve el router. */
     fun encryptionLabel(encryption: String): String = when (encryption) {
         "" -> ""
-        "none" -> "Abierta"
+        "none" -> tr("Abierta")
         "sae" -> "WPA3"
         "sae-mixed" -> "WPA2/WPA3"
         "psk2", "psk", "psk-mixed", "psk2+ccmp", "psk-mixed+ccmp" -> "WPA2"
@@ -48,8 +49,8 @@ object WifiEditRules {
     fun normalizeSsid(raw: String): String = raw.trim()
 
     fun ssidError(raw: String): String? = when {
-        raw.trim().isEmpty() -> "El nombre de la red no puede quedar vacío"
-        raw.trim().encodeToByteArray().size > 32 -> "El nombre no puede pasar de 32 caracteres"
+        raw.trim().isEmpty() -> tr("El nombre de la red no puede quedar vacío")
+        raw.trim().encodeToByteArray().size > 32 -> tr("El nombre no puede pasar de 32 caracteres")
         else -> null
     }
 
@@ -59,9 +60,9 @@ object WifiEditRules {
      */
     fun keyError(encryption: String, key: String): String? = when {
         key.isEmpty() -> null
-        isOpen(encryption) -> "Una red abierta no lleva clave"
-        key.length < 8 -> "La clave necesita al menos 8 caracteres"
-        key.length > 63 -> "La clave no puede pasar de 63 caracteres"
+        isOpen(encryption) -> tr("Una red abierta no lleva clave")
+        key.length < 8 -> tr("La clave necesita al menos 8 caracteres")
+        key.length > 63 -> tr("La clave no puede pasar de 63 caracteres")
         else -> null
     }
 
@@ -77,12 +78,12 @@ object WifiEditRules {
         disabled: Boolean,
         keyProvided: Boolean,
     ): List<String> = buildList {
-        if (normalizeSsid(ssid) != currentSsid) add("Nombre")
-        if (!isOpen(encryption) && keyProvided) add("Clave")
-        if (!isOpen(currentEncryption) && isOpen(encryption)) add("Quitar cifrado")
-        else if (!isOpen(currentEncryption) && encryption != currentEncryption) add("Seguridad")
-        if (hidden != currentHidden) add(if (hidden) "Ocultar la red" else "Dejar de ocultarla")
-        if (disabled != currentDisabled) add(if (disabled) "Apagar la red" else "Encender la red")
+        if (normalizeSsid(ssid) != currentSsid) add(tr("Nombre"))
+        if (!isOpen(encryption) && keyProvided) add(tr("Clave"))
+        if (!isOpen(currentEncryption) && isOpen(encryption)) add(tr("Quitar cifrado"))
+        else if (!isOpen(currentEncryption) && encryption != currentEncryption) add(tr("Seguridad"))
+        if (hidden != currentHidden) add(if (hidden) tr("Ocultar la red") else tr("Dejar de ocultarla"))
+        if (disabled != currentDisabled) add(if (disabled) tr("Apagar la red") else tr("Encender la red"))
     }
 
     /** Canales que acepta el panel por banda ("auto" va aparte). */
@@ -106,9 +107,9 @@ object WifiEditRules {
     }
 
     fun bandLabel(band: String): String = when (band.lowercase()) {
-        "2g" -> "2,4 GHz"
-        "5g" -> "5 GHz"
-        "6g" -> "6 GHz"
+        "2g" -> tr("2,4 GHz")
+        "5g" -> tr("5 GHz")
+        "6g" -> tr("6 GHz")
         else -> band
     }
 }

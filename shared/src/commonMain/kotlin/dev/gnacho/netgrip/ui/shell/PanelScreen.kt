@@ -60,6 +60,7 @@ import dev.gnacho.netgrip.ui.common.content
 import dev.gnacho.netgrip.ui.common.TrafficChart
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.netGrip
+import dev.gnacho.netgrip.i18n.tr
 
 @Composable
 fun PanelScreen(viewModel: ShellViewModel) {
@@ -101,9 +102,9 @@ private fun HealthCard(health: HealthScore) {
         HealthTone.DANGER -> Tone.DANGER
     }
     NetGripCard(
-        eyebrow = "Estado general",
+        eyebrow = tr("Estado general"),
         title = healthLabel(health.level),
-        subtitle = "Estimación con WAN, memoria, flash y carga",
+        subtitle = tr("Estimación con WAN, memoria, flash y carga"),
         icon = NetGripIcons.Activity,
         iconTone = tone,
     ) {
@@ -125,7 +126,7 @@ private fun HealthCard(health: HealthScore) {
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        "de 100",
+                        tr("de 100"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.netGrip.faint,
                     )
@@ -134,17 +135,17 @@ private fun HealthCard(health: HealthScore) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                 if (health.reasons.isEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Pill("Sin avisos", Tone.SUCCESS)
+                        Pill(tr("Sin avisos"), Tone.SUCCESS)
                     }
                     Text(
-                        "Todo funciona como debe.",
+                        tr("Todo funciona como debe."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
                     health.reasons.take(3).forEach { reason ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                            Pill("Aviso", Tone.WARN, dot = false)
+                            Pill(tr("Aviso"), Tone.WARN, dot = false)
                             Text(
                                 reasonText(reason),
                                 style = MaterialTheme.typography.bodySmall,
@@ -154,7 +155,7 @@ private fun HealthCard(health: HealthScore) {
                     }
                     if (health.reasons.size > 3) {
                         Text(
-                            "y ${health.reasons.size - 3} más",
+                            tr("y {0} más", health.reasons.size - 3),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.netGrip.faint,
                         )
@@ -173,8 +174,8 @@ private fun TrafficCard(
 ) {
     val window = remember(samples, range) { TrafficSeries.window(samples, range) }
     NetGripCard(
-        eyebrow = "Tráfico del puente LAN",
-        title = "Tráfico de la red",
+        eyebrow = tr("Tráfico del puente LAN"),
+        title = tr("Tráfico de la red"),
         icon = NetGripIcons.Activity,
         iconTone = Tone.ACCENT,
     ) {
@@ -188,8 +189,8 @@ private fun TrafficCard(
         Spacer(Modifier.size(10.dp))
         if (window.size < 2) {
             EmptyStateView(
-                title = "Sin histórico todavía",
-                body = "El router guarda una muestra cada 5 minutos. La gráfica aparece en cuanto haya dos.",
+                title = tr("Sin histórico todavía"),
+                body = tr("El router guarda una muestra cada 5 minutos. La gráfica aparece en cuanto haya dos."),
                 icon = NetGripIcons.Activity,
             )
         } else {
@@ -197,8 +198,8 @@ private fun TrafficCard(
                 rx = window.map { it.rxRate },
                 tx = window.map { it.txRate },
                 times = window.map { it.timestamp },
-                rxLabel = "Entrada",
-                txLabel = "Salida",
+                rxLabel = tr("Entrada"),
+                txLabel = tr("Salida"),
             )
             Spacer(Modifier.size(10.dp))
             CardDivider()
@@ -207,9 +208,9 @@ private fun TrafficCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                TrafficMetric("Entrada", Formats.bytes(TrafficSeries.transferred(window, rx = true)), MaterialTheme.netGrip.chartRx)
-                TrafficMetric("Salida", Formats.bytes(TrafficSeries.transferred(window, rx = false)), MaterialTheme.netGrip.chartTx)
-                TrafficMetric("Pico", Formats.rate(TrafficSeries.peakBytesPerSecond(window)), MaterialTheme.colorScheme.onSurface)
+                TrafficMetric(tr("Entrada"), Formats.bytes(TrafficSeries.transferred(window, rx = true)), MaterialTheme.netGrip.chartRx)
+                TrafficMetric(tr("Salida"), Formats.bytes(TrafficSeries.transferred(window, rx = false)), MaterialTheme.netGrip.chartTx)
+                TrafficMetric(tr("Pico"), Formats.rate(TrafficSeries.peakBytesPerSecond(window)), MaterialTheme.colorScheme.onSurface)
             }
         }
     }
@@ -231,57 +232,57 @@ private fun TrafficMetric(label: String, value: String, color: Color) {
 @Composable
 private fun EquipmentCard(board: BoardDto?) {
     NetGripCard(
-        eyebrow = "Equipo",
-        title = board?.hostname?.takeIf { it.isNotBlank() } ?: "Router",
+        eyebrow = tr("Equipo"),
+        title = board?.hostname?.takeIf { it.isNotBlank() } ?: tr("Router"),
         subtitle = board?.model?.takeIf { it.isNotBlank() },
         icon = NetGripIcons.Router,
         iconTone = Tone.TEAL,
     ) {
-        InfoRow("Firmware", firmwareLabel(board))
-        InfoRow("Kernel", board?.kernel?.takeIf { it.isNotBlank() } ?: "Sin dato", mono = true)
+        InfoRow(tr("Firmware"), firmwareLabel(board))
+        InfoRow(tr("Kernel"), board?.kernel?.takeIf { it.isNotBlank() } ?: tr("Sin dato"), mono = true)
     }
 }
 
 private fun firmwareLabel(board: BoardDto?): String {
-    val release = board?.release ?: return "Sin dato"
+    val release = board?.release ?: return tr("Sin dato")
     val name = listOfNotNull(release.distribution, release.version).filter { it.isNotBlank() }.joinToString(" ")
-    return name.ifBlank { "Sin dato" }
+    return name.ifBlank { tr("Sin dato") }
 }
 
 @Composable
 private fun InternetCard(wan: WanDto?, mode: ModeDto?) {
     NetGripCard(
-        eyebrow = "Conexión",
-        title = "Internet",
+        eyebrow = tr("Conexión"),
+        title = tr("Internet"),
         icon = NetGripIcons.Cable,
         iconTone = Tone.ACCENT,
     ) {
         val isAp = mode?.effectiveRole == "ap"
         when {
             isAp -> Text(
-                "Este equipo trabaja como punto de acceso. La salida a Internet la da el router principal.",
+                tr("Este equipo trabaja como punto de acceso. La salida a Internet la da el router principal."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             wan == null -> Text(
-                "Sin datos de la WAN.",
+                tr("Sin datos de la WAN."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             !wan.present -> Text(
-                "No hay una WAN configurada en este equipo.",
+                tr("No hay una WAN configurada en este equipo."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             else -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill(if (wan.up) "Conectada" else "Caída", if (wan.up) Tone.SUCCESS else Tone.DANGER)
-                    if (wan.uptime > 0) Pill("Activa ${Formats.uptime(wan.uptime)}", Tone.NEUTRAL, dot = false)
+                    Pill(if (wan.up) tr("Conectada") else tr("Caída"), if (wan.up) Tone.SUCCESS else Tone.DANGER)
+                    if (wan.uptime > 0) Pill(tr("Activa {0}", Formats.uptime(wan.uptime)), Tone.NEUTRAL, dot = false)
                 }
                 Spacer(Modifier.size(8.dp))
-                InfoRow("Dirección IP", wan.ipv4.joinToString(", ").ifBlank { "Sin dirección" }, mono = true)
-                InfoRow("Puerta de enlace", wan.gateway?.takeIf { it.isNotBlank() } ?: "Sin dato", mono = true)
-                InfoRow("DNS", wan.dns.joinToString(", ").ifBlank { "Sin dato" }, mono = true)
+                InfoRow(tr("Dirección IP"), wan.ipv4.joinToString(", ").ifBlank { tr("Sin dirección") }, mono = true)
+                InfoRow(tr("Puerta de enlace"), wan.gateway?.takeIf { it.isNotBlank() } ?: tr("Sin dato"), mono = true)
+                InfoRow(tr("DNS"), wan.dns.joinToString(", ").ifBlank { tr("Sin dato") }, mono = true)
             }
         }
     }
@@ -290,21 +291,21 @@ private fun InternetCard(wan: WanDto?, mode: ModeDto?) {
 @Composable
 private fun ResourcesCard(system: SystemDto?) {
     NetGripCard(
-        eyebrow = "Sistema",
-        title = "Recursos",
+        eyebrow = tr("Sistema"),
+        title = tr("Recursos"),
         icon = NetGripIcons.DeviceOther,
         iconTone = Tone.VIOLET,
     ) {
         if (system == null) {
             Text(
-                "Sin datos del sistema.",
+                tr("Sin datos del sistema."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             return@NetGripCard
         }
         val load = Formats.load(system.load)
-        InfoRow("Carga 1/5/15", load.ifBlank { "Sin dato" }, mono = true)
+        InfoRow(tr("Carga 1/5/15"), load.ifBlank { tr("Sin dato") }, mono = true)
         if (system.memory.total > 0) {
             val usedPct = Formats.percent(system.memory.total - system.memory.available, system.memory.total)
             val tone = when {
@@ -313,8 +314,8 @@ private fun ResourcesCard(system: SystemDto?) {
                 else -> BadgeTone.OK
             }
             InfoRow(
-                "Memoria",
-                "${Formats.bytes(system.memory.total - system.memory.available)} de ${Formats.bytes(system.memory.total)} ($usedPct %)",
+                tr("Memoria"),
+                tr("{0} de {1} ({2} %)", Formats.bytes(system.memory.total - system.memory.available), Formats.bytes(system.memory.total), usedPct),
             )
             Spacer(Modifier.size(4.dp))
             MeterBar(usedPct / 100f, when (tone) {
@@ -332,8 +333,8 @@ private fun ResourcesCard(system: SystemDto?) {
                 else -> BadgeTone.OK
             }
             InfoRow(
-                "Flash",
-                "Libre ${Formats.kib(system.root.free)} de ${Formats.kib(system.root.total)} ($freePct %)",
+                tr("Flash"),
+                tr("Libre {0} de {1} ({2} %)", Formats.kib(system.root.free), Formats.kib(system.root.total), freePct),
             )
             Spacer(Modifier.size(4.dp))
             MeterBar(1f - freePct / 100f, when (tone) {
@@ -343,22 +344,22 @@ private fun ResourcesCard(system: SystemDto?) {
             })
             Spacer(Modifier.size(8.dp))
         }
-        InfoRow("Encendido", Formats.uptime(system.uptime))
+        InfoRow(tr("Encendido"), Formats.uptime(system.uptime))
     }
 }
 
 @Composable
 private fun ChassisCard(ports: List<EthPortDto>) {
     NetGripCard(
-        eyebrow = "Ethernet",
-        title = "Chasis",
-        subtitle = if (ports.isEmpty()) null else "${PortsInsight.activeCount(ports)} de ${ports.size} puertos activos",
+        eyebrow = tr("Ethernet"),
+        title = tr("Chasis"),
+        subtitle = if (ports.isEmpty()) null else tr("{0} de {1} puertos activos", PortsInsight.activeCount(ports), ports.size),
         icon = NetGripIcons.Ports,
         iconTone = Tone.TEAL,
     ) {
         if (ports.isEmpty()) {
             Text(
-                "Sin datos de puertos Ethernet.",
+                tr("Sin datos de puertos Ethernet."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -380,17 +381,17 @@ private fun ChassisCard(ports: List<EthPortDto>) {
                 )
                 Text(
                     when {
-                        !port.up -> "Sin enlace"
-                        PortsInsight.isDegradedLink(port) -> "Enlace por debajo de 1 Gb/s"
-                        else -> "Conectado"
+                        !port.up -> tr("Sin enlace")
+                        PortsInsight.isDegradedLink(port) -> tr("Enlace por debajo de 1 Gb/s")
+                        else -> tr("Conectado")
                     },
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (port.wan) Badge("WAN", BadgeTone.NEUTRAL)
+                if (port.wan) Badge(tr("WAN"), BadgeTone.NEUTRAL)
                 Badge(
-                    if (port.up) Formats.speed(port.speedMbps) else "Sin enlace",
+                    if (port.up) Formats.speed(port.speedMbps) else tr("Sin enlace"),
                     if (port.up) (if (PortsInsight.isDegradedLink(port)) BadgeTone.WARN else BadgeTone.OK) else BadgeTone.NEUTRAL,
                 )
             }
@@ -404,29 +405,29 @@ private fun ClientsSummaryCard(clients: List<ClientDto>) {
     val band5 = clients.count { it.type == "wifi5" }
     val cable = clients.count { it.type == "cable" }
     NetGripCard(
-        eyebrow = "Dispositivos",
-        title = "Clientes conectados",
-        subtitle = if (clients.isEmpty()) null else "${clients.size} en total",
+        eyebrow = tr("Dispositivos"),
+        title = tr("Clientes conectados"),
+        subtitle = if (clients.isEmpty()) null else tr("{0} en total", clients.size),
         icon = NetGripIcons.Clients,
         iconTone = Tone.SUCCESS,
     ) {
         if (clients.isEmpty()) {
             Text(
-                "No hay clientes conectados.",
+                tr("No hay clientes conectados."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             return@NetGripCard
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("$band24 en 2,4 GHz", Tone.SUCCESS)
-            Pill("$band5 en 5 GHz", Tone.ACCENT)
-            Pill("$cable por cable", Tone.NEUTRAL)
+            Pill(tr("{0} en 2,4 GHz", band24), Tone.SUCCESS)
+            Pill(tr("{0} en 5 GHz", band5), Tone.ACCENT)
+            Pill(tr("{0} por cable", cable), Tone.NEUTRAL)
         }
         clients.firstOrNull { it.self }?.let { own ->
             Spacer(Modifier.size(8.dp))
             Text(
-                "Este móvil: ${own.ip ?: own.mac}",
+                tr("Este móvil: {0}", own.ip ?: own.mac),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -435,16 +436,16 @@ private fun ClientsSummaryCard(clients: List<ClientDto>) {
 }
 
 private fun healthLabel(level: HealthLevel): String = when (level) {
-    HealthLevel.EXCELLENT -> "Excelente"
-    HealthLevel.GOOD -> "Buena"
-    HealthLevel.ATTENTION -> "Atención"
-    HealthLevel.CRITICAL -> "Crítica"
+    HealthLevel.EXCELLENT -> tr("Excelente")
+    HealthLevel.GOOD -> tr("Buena")
+    HealthLevel.ATTENTION -> tr("Atención")
+    HealthLevel.CRITICAL -> tr("Crítica")
 }
 
 private fun reasonText(reason: HealthReason): String = when (reason) {
-    HealthReason.NoInternet -> "Sin Internet en la WAN."
-    is HealthReason.Memory -> "Memoria usada al ${reason.usedPct} %."
-    is HealthReason.Flash -> "Queda un ${reason.freePct} % de flash libre."
-    HealthReason.Load -> "Carga del sistema alta."
-    HealthReason.WifiOff -> "Todas las radios WiFi están apagadas."
+    HealthReason.NoInternet -> tr("Sin Internet en la WAN.")
+    is HealthReason.Memory -> tr("Memoria usada al {0} %.", reason.usedPct)
+    is HealthReason.Flash -> tr("Queda un {0} % de flash libre.", reason.freePct)
+    HealthReason.Load -> tr("Carga del sistema alta.")
+    HealthReason.WifiOff -> tr("Todas las radios WiFi están apagadas.")
 }

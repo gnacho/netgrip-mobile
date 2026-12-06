@@ -2,6 +2,7 @@ package dev.gnacho.netgrip.domain.wifi
 
 import dev.gnacho.netgrip.data.dto.WifiUiDto
 import dev.gnacho.netgrip.data.dto.WirelessRadioDto
+import dev.gnacho.netgrip.i18n.tr
 
 /** Datos fisicos de la radio que sirve un SSID. */
 data class WifiRadioInfo(
@@ -58,13 +59,13 @@ object WifiGrouping {
 
     /** Etiqueta legible de la banda tal como la publica ubus ("2g", "5g"...). */
     fun bandLabel(band: String): String = when (band.lowercase()) {
-        "2g", "2.4g", "2.4ghz" -> "2,4 GHz"
-        "5g", "5ghz" -> "5 GHz"
-        "6g", "6ghz" -> "6 GHz"
-        "60g", "60ghz" -> "60 GHz"
+        "2g", "2.4g", "2.4ghz" -> tr("2,4 GHz")
+        "5g", "5ghz" -> tr("5 GHz")
+        "6g", "6ghz" -> tr("6 GHz")
+        "60g", "60ghz" -> tr("60 GHz")
         else -> band
     }
 
     /** Nombre visible de un SSID: los ocultos no tienen uno real. */
-    fun ssidLabel(ssid: String): String = ssid.ifBlank { "SSID oculto" }
+    fun ssidLabel(ssid: String): String = ssid.ifBlank { tr("SSID oculto") }
 }

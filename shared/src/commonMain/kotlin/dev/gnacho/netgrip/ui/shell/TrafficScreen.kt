@@ -48,6 +48,7 @@ import dev.gnacho.netgrip.ui.common.PercentBar
 import dev.gnacho.netgrip.ui.common.Pill
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.theme.MonoStyle
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Trafico: quien y que consume la conexion, segun la contabilidad del router.
@@ -67,7 +68,7 @@ fun TrafficScreen(viewModel: ShellViewModel) {
     }
 
     when {
-        state.loading && !state.loaded -> LoadingBox("Leyendo la contabilidad del router")
+        state.loading && !state.loaded -> LoadingBox(tr("Leyendo la contabilidad del router"))
         state.error != null && state.devices.isEmpty() && state.apps.isEmpty() && state.dpi == null ->
             ErrorBox(state.error!!) { viewModel.loadTraffic() }
         else -> {
@@ -123,21 +124,21 @@ fun TrafficScreen(viewModel: ShellViewModel) {
 private fun AccountingCard(state: TrafficState, devices: Int, apps: Int) {
     val probe = state.nlbwmon
     val (subtitle, tone) = when {
-        probe == null -> "Sin leer" to Tone.NEUTRAL
-        !probe.installed -> "No está instalado en este equipo" to Tone.NEUTRAL
-        !probe.running -> "Instalado pero parado" to Tone.WARN
-        else -> "$devices dispositivos y $apps protocolos contados" to Tone.SUCCESS
+        probe == null -> tr("Sin leer") to Tone.NEUTRAL
+        !probe.installed -> tr("No está instalado en este equipo") to Tone.NEUTRAL
+        !probe.running -> tr("Instalado pero parado") to Tone.WARN
+        else -> tr("{0} dispositivos y {1} protocolos contados", devices, apps) to Tone.SUCCESS
     }
     NetGripCard(
-        eyebrow = "Contabilidad",
-        title = "Lo cuenta el router",
+        eyebrow = tr("Contabilidad"),
+        title = tr("Lo cuenta el router"),
         subtitle = subtitle,
         icon = NetGripIcons.ChartColumn,
         iconTone = tone,
     ) {
         if (probe == null) {
             Text(
-                "Sin datos todavía.",
+                tr("Sin datos todavía."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -145,9 +146,9 @@ private fun AccountingCard(state: TrafficState, devices: Int, apps: Int) {
         }
         if (!probe.installed) {
             Text(
-                "El desglose por dispositivo y por protocolo sale de nlbwmon, que este " +
-                    "router no tiene instalado, así que no hay nada que enseñar. Las cifras " +
-                    "no se estiman en el teléfono.",
+                tr("El desglose por dispositivo y por protocolo sale de nlbwmon, que este ") +
+                    tr("router no tiene instalado, así que no hay nada que enseñar. Las cifras ") +
+                    tr("no se estiman en el teléfono."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -155,17 +156,17 @@ private fun AccountingCard(state: TrafficState, devices: Int, apps: Int) {
         }
         if (!probe.running) {
             Banner(
-                "nlbwmon está instalado pero parado: no está contando tráfico nuevo.",
+                tr("nlbwmon está instalado pero parado: no está contando tráfico nuevo."),
                 Tone.WARN,
             )
             Spacer(Modifier.height(8.dp))
         }
         Text(
             listOfNotNull(
-                "histórico ${probe.preallocDays} d".takeIf { probe.preallocDays > 0 },
-                "guarda cada ${probe.commitInterval} s".takeIf { probe.commitInterval > 0 },
-                "${probe.generations} ficheros".takeIf { probe.generations > 0 },
-            ).ifEmpty { listOf("sin ajustes que mostrar") }.joinToString(" · "),
+                tr("histórico {0} d", probe.preallocDays).takeIf { probe.preallocDays > 0 },
+                tr("guarda cada {0} s", probe.commitInterval).takeIf { probe.commitInterval > 0 },
+                tr("{0} ficheros", probe.generations).takeIf { probe.generations > 0 },
+            ).ifEmpty { listOf(tr("sin ajustes que mostrar")) }.joinToString(" · "),
             style = MonoStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -175,33 +176,32 @@ private fun AccountingCard(state: TrafficState, devices: Int, apps: Int) {
 @Composable
 private fun DevicesCard(devices: List<TrafficRow>, total: Long, namesResolved: Boolean) {
     NetGripCard(
-        eyebrow = "Por dispositivo",
-        title = "Quién ha movido más",
+        eyebrow = tr("Por dispositivo"),
+        title = tr("Quién ha movido más"),
         subtitle = when {
-            devices.isEmpty() -> "Sin tráfico contado"
-            else -> "${Formats.bytes(total)} en total"
+            devices.isEmpty() -> tr("Sin tráfico contado")
+            else -> tr("{0} en total", Formats.bytes(total))
         },
         icon = NetGripIcons.Users,
     ) {
         if (devices.isEmpty()) {
             EmptyStateView(
-                title = "Sin datos por dispositivo",
-                body = "nlbwmon solo cuenta mientras está funcionando, y los contadores WiFi " +
-                    "del punto de acceso solo ven las estaciones asociadas a él. En cuanto " +
-                    "pase tráfico aparecerá aquí.",
+                title = tr("Sin datos por dispositivo"),
+                body = tr("nlbwmon solo cuenta mientras está funcionando, y los contadores WiFi ") +
+                    tr("del punto de acceso solo ven las estaciones asociadas a él. En cuanto ") +
+                    tr("pase tráfico aparecerá aquí."),
                 icon = NetGripIcons.ChartColumn,
             )
         } else {
             Text(
-                "Bytes contados por nlbwmon. La descarga y la subida son desde el punto " +
-                    "de vista del dispositivo.",
+                tr("Bytes contados por nlbwmon. La descarga y la subida son desde el punto de vista del dispositivo."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (!namesResolved) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "No se pudieron leer los nombres de los equipos: se muestran por IP o MAC.",
+                    tr("No se pudieron leer los nombres de los equipos: se muestran por IP o MAC."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -242,7 +242,7 @@ private fun DeviceRowCard(row: TrafficRow, share: Int, last: Boolean) {
             listOfNotNull(
                 "↓ ${Formats.bytes(row.down)}",
                 "↑ ${Formats.bytes(row.up)}",
-                "${row.connections} conexiones".takeIf { row.connections > 0 },
+                tr("{0} conexiones", row.connections).takeIf { row.connections > 0 },
             ).joinToString("  "),
             style = MonoStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -254,15 +254,16 @@ private fun DeviceRowCard(row: TrafficRow, share: Int, last: Boolean) {
 @Composable
 private fun ProtocolsCard(apps: List<TrafficRow>) {
     NetGripCard(
-        eyebrow = "Por protocolo",
-        title = "Qué tipo de tráfico",
-        subtitle = if (apps.isEmpty()) "Sin protocolos contados" else "${apps.size} protocolos",
+        eyebrow = tr("Por protocolo"),
+        title = tr("Qué tipo de tráfico"),
+        subtitle = if (apps.isEmpty()) tr("Sin protocolos contados") else tr("{0} protocolos", apps.size),
         icon = NetGripIcons.Layers,
     ) {
         if (apps.isEmpty()) {
             Text(
-                "nlbwmon nombra el protocolo con su base de datos (HTTPS, QUIC, DNS...). " +
-                    "Todavía no hay filas.",
+                tr(
+                    "nlbwmon nombra el protocolo con su base de datos (HTTPS, QUIC, DNS...). Todavía no hay filas.",
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -303,19 +304,19 @@ private fun ProtocolsCard(apps: List<TrafficRow>) {
 private fun DpiCard(state: TrafficState, protocols: List<DpiProtocolDto>, apps: List<DpiAppDto>) {
     val dpi = state.dpi
     NetGripCard(
-        eyebrow = "Aplicaciones",
-        title = "Qué apps usan la conexión",
+        eyebrow = tr("Aplicaciones"),
+        title = tr("Qué apps usan la conexión"),
         subtitle = when {
-            dpi == null -> "Sin leer"
-            !dpi.applicable -> "netifyd no está activo"
-            apps.isEmpty() -> "Sin aplicaciones identificadas"
-            else -> "${apps.size} aplicaciones · ${Formats.bytes(dpi.totalBytes)}"
+            dpi == null -> tr("Sin leer")
+            !dpi.applicable -> tr("netifyd no está activo")
+            apps.isEmpty() -> tr("Sin aplicaciones identificadas")
+            else -> tr("{0} aplicaciones · {1}", apps.size, Formats.bytes(dpi.totalBytes))
         },
         icon = NetGripIcons.DeviceAppliance,
     ) {
         if (dpi == null) {
             Text(
-                "Sin datos todavía.",
+                tr("Sin datos todavía."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -323,8 +324,8 @@ private fun DpiCard(state: TrafficState, protocols: List<DpiProtocolDto>, apps: 
         }
         if (!dpi.applicable) {
             Text(
-                "Este equipo no tiene netifyd en marcha, así que no hay DPI que leer. " +
-                    "nlbwmon sí puede seguir contando por protocolo.",
+                tr("Este equipo no tiene netifyd en marcha, así que no hay DPI que leer. ") +
+                    tr("nlbwmon sí puede seguir contando por protocolo."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -332,8 +333,8 @@ private fun DpiCard(state: TrafficState, protocols: List<DpiProtocolDto>, apps: 
         }
         if (protocols.isEmpty() && apps.isEmpty()) {
             Text(
-                "netifyd está activo pero no ha identificado flujos: puede que no haya " +
-                    "tráfico reenviado o que el panel no pueda leer las conexiones.",
+                tr("netifyd está activo pero no ha identificado flujos: puede que no haya ") +
+                    tr("tráfico reenviado o que el panel no pueda leer las conexiones."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -365,7 +366,7 @@ private fun DpiCard(state: TrafficState, protocols: List<DpiProtocolDto>, apps: 
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        "${app.flows} flujos",
+                        tr("{0} flujos", app.flows),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -379,7 +380,7 @@ private fun DpiCard(state: TrafficState, protocols: List<DpiProtocolDto>, apps: 
         }
         if (protocols.isNotEmpty()) {
             Text(
-                "Protocolos vistos por nDPI",
+                tr("Protocolos vistos por nDPI"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -411,15 +412,15 @@ private fun DpiCard(state: TrafficState, protocols: List<DpiProtocolDto>, apps: 
 @Composable
 private fun TimelineCard(points: List<TrafficPoint>, total: Long) {
     NetGripCard(
-        eyebrow = "Últimas 24 horas",
-        title = "Cómo se reparte",
-        subtitle = if (points.isEmpty()) "Sin cubos todavía" else "${Formats.bytes(total)} contados",
+        eyebrow = tr("Últimas 24 horas"),
+        title = tr("Cómo se reparte"),
+        subtitle = if (points.isEmpty()) tr("Sin cubos todavía") else tr("{0} contados", Formats.bytes(total)),
         icon = NetGripIcons.Clock,
     ) {
         if (points.isEmpty()) {
             Text(
-                "netifyd agrega el tráfico en cubos de 5 minutos y los guarda en memoria: " +
-                    "tras reiniciar el panel empieza de cero.",
+                tr("netifyd agrega el tráfico en cubos de 5 minutos y los guarda en memoria: ") +
+                    tr("tras reiniciar el panel empieza de cero."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -455,7 +456,7 @@ private fun TimelineCard(points: List<TrafficPoint>, total: Long) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                "cada 5 minutos",
+                tr("cada 5 minutos"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -467,7 +468,7 @@ private fun TimelineCard(points: List<TrafficPoint>, total: Long) {
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "Bytes por cubo, tal como los mide el router. No se convierten en tasas.",
+            tr("Bytes por cubo, tal como los mide el router. No se convierten en tasas."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

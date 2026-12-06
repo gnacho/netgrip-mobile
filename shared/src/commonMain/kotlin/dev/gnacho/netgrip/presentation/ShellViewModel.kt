@@ -86,6 +86,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import dev.gnacho.netgrip.i18n.tr
 
 /** Estado de la pestana Panel. */
 data class PanelState(
@@ -515,13 +516,13 @@ class ShellViewModel(
         if (state.busyMac != null) return
         val normalizedMac = MacAddress.normalize(mac)
         if (normalizedMac == null) {
-            failLocally("La MAC del cliente no es válida, no se envía la petición")
+            failLocally(tr("La MAC del cliente no es válida, no se envía la petición"))
             return
         }
         val name = ClientMetaRules.normalizeName(rawName)
         val deviceType = ClientMetaRules.normalizeDeviceType(rawDeviceType)
         if (name.isEmpty() && deviceType.isEmpty() && !ClientMetaRules.hasOverride(state.meta, normalizedMac)) {
-            setFeedback(message = "Este cliente no tenía nombre ni tipo guardados")
+            setFeedback(message = tr("Este cliente no tenía nombre ni tipo guardados"))
             return
         }
         viewModelScope.launch {
@@ -533,7 +534,7 @@ class ShellViewModel(
                     val readError = reloadAfterWrite()
                     when {
                         !applied -> setFeedback(
-                            error = "El router aceptó la petición, pero el nombre o el tipo no aparecen guardados.",
+                            error = tr("El router aceptó la petición, pero el nombre o el tipo no aparecen guardados."),
                         )
                         readError != null -> setFeedback(
                             error = ClientActionMessages.readFailed(readError),
@@ -563,9 +564,9 @@ class ShellViewModel(
             ReservationAction.Remove -> runReserveWrite(client, client.ip.orEmpty(), reserved = false)
             ReservationAction.Unavailable -> failLocally(
                 if (client.self) {
-                    "No se reserva la IP del propio dispositivo"
+                    tr("No se reserva la IP del propio dispositivo")
                 } else {
-                    "Este cliente no se puede reservar: no tiene IP o el router no la marca como reservable"
+                    tr("Este cliente no se puede reservar: no tiene IP o el router no la marca como reservable")
                 },
             )
         }
@@ -577,7 +578,7 @@ class ShellViewModel(
         if (state.busyMac != null) return
         val normalizedMac = MacAddress.normalize(client.mac)
         if (normalizedMac == null) {
-            failLocally("La MAC del cliente no es válida, no se envía el paquete")
+            failLocally(tr("La MAC del cliente no es válida, no se envía el paquete"))
             return
         }
         viewModelScope.launch {
@@ -588,7 +589,7 @@ class ShellViewModel(
                     if (status.isEmpty() || status == "sent") {
                         setFeedback(message = ClientActionMessages.wolSent())
                     } else {
-                        setFeedback(error = "El router respondió \"$status\" al despertar el cliente")
+                        setFeedback(error = tr("El router respondió \"{0}\" al despertar el cliente", status))
                     }
                 }
                 else -> setFeedback(error = failWith(result))
@@ -706,7 +707,7 @@ class ShellViewModel(
         _wifi.update { it.copy(pendingConfirm = null) }
         viewModelScope.launch {
             when (val result = api.keepConfirm(pending.id)) {
-                is ApiResult.Ok -> setWifiFeedback(message = "Cambios confirmados")
+                is ApiResult.Ok -> setWifiFeedback(message = tr("Cambios confirmados"))
                 else -> setWifiFeedback(error = failWith(result))
             }
         }
@@ -722,7 +723,7 @@ class ShellViewModel(
                 is ApiResult.Ok -> {
                     val readError = reloadWifi()
                     setWifiFeedback(
-                        message = if (readError == null) "Cambios deshechos" else null,
+                        message = if (readError == null) tr("Cambios deshechos") else null,
                         error = readError,
                     )
                 }
@@ -784,15 +785,15 @@ class ShellViewModel(
                 else -> readError = failWith(read)
             }
         }
-        val name = if (isGuest) "Red de invitados" else "Red IoT"
+        val name = if (isGuest) tr("Red de invitados") else tr("Red IoT")
         when {
             rolledBack || status == "rolled_back" || status == "failed" ->
                 setWifiFeedback(
                     error = error?.takeIf { it.isNotBlank() }
-                        ?: "$name: el router deshizo el cambio y dejó la configuración como estaba",
+                        ?: tr("{0}: el router deshizo el cambio y dejó la configuración como estaba", name),
                 )
-            readError != null -> setWifiFeedback(error = "$name aplicada, pero no se pudo releer: $readError")
-            else -> setWifiFeedback(message = "$name aplicada y verificada")
+            readError != null -> setWifiFeedback(error = tr("{0} aplicada, pero no se pudo releer: {1}", name, readError))
+            else -> setWifiFeedback(message = tr("{0} aplicada y verificada", name))
         }
     }
 
@@ -815,12 +816,12 @@ class ShellViewModel(
                         response.rolledBack || response.status == "rolled_back" || response.status == "failed" ->
                             setWifiFeedback(
                                 error = response.error?.takeIf { it.isNotBlank() }
-                                    ?: "El router deshizo el horario y dejó el anterior",
+                                    ?: tr("El router deshizo el horario y dejó el anterior"),
                             )
                         readError != null -> setWifiFeedback(
-                            error = "Horario guardado, pero no se pudo releer: $readError",
+                            error = tr("Horario guardado, pero no se pudo releer: {0}", readError),
                         )
-                        else -> setWifiFeedback(message = "Horario guardado y verificado")
+                        else -> setWifiFeedback(message = tr("Horario guardado y verificado"))
                     }
                 }
                 else -> setWifiFeedback(error = failWith(result))
@@ -844,7 +845,7 @@ class ShellViewModel(
             val readError = reloadWifi()
             setWifiFeedback(
                 error = serverError ?: if (readError == null) {
-                    "El router deshizo el cambio y dejó la configuración como estaba"
+                    tr("El router deshizo el cambio y dejó la configuración como estaba")
                 } else {
                     readError
                 },
@@ -859,16 +860,16 @@ class ShellViewModel(
             startConfirmTicker()
             setWifiFeedback(
                 message = if (readError == null) {
-                    "Cambio aplicado. Confírmalo antes de que el router lo deshaga."
+                    tr("Cambio aplicado. Confírmalo antes de que el router lo deshaga.")
                 } else {
                     null
                 },
-                error = readError?.let { "El cambio se aplicó, pero no se pudo releer: $it" },
+                error = readError?.let { tr("El cambio se aplicó, pero no se pudo releer: {0}", it) },
             )
             return
         }
         setWifiFeedback(
-            message = if (readError == null) "Cambios aplicados y verificados" else null,
+            message = if (readError == null) tr("Cambios aplicados y verificados") else null,
             error = readError,
         )
     }
@@ -922,7 +923,7 @@ class ShellViewModel(
                     _wifi.update { it.copy(pendingConfirm = null) }
                     val readError = reloadWifi()
                     setWifiFeedback(
-                        error = readError ?: "El router deshizo el cambio al no confirmarse a tiempo",
+                        error = readError ?: tr("El router deshizo el cambio al no confirmarse a tiempo"),
                     )
                     return@launch
                 }
@@ -1139,16 +1140,16 @@ class ShellViewModel(
      */
     fun saveQuota(device: ClientDto, quota: QuotaDto) {
         val mac = device.mac.lowercase()
-        runPolicyWrite(mac, "Cuota guardada") {
+        runPolicyWrite(mac, tr("Cuota guardada")) {
             api.setQuota(quota.copy(mac = mac, ip = quota.ip.ifBlank { device.ip.orEmpty() }))
         }
     }
 
-    fun removeQuota(mac: String) = runPolicyWrite(mac, "Cuota quitada") { api.deleteQuota(mac) }
+    fun removeQuota(mac: String) = runPolicyWrite(mac, tr("Cuota quitada")) { api.deleteQuota(mac) }
 
     fun saveQos(device: ClientDto, download: Int, upload: Int) {
         val mac = device.mac.lowercase()
-        runPolicyWrite(mac, "Velocidad guardada") {
+        runPolicyWrite(mac, tr("Velocidad guardada")) {
             api.setNftQosLimit(
                 NftQoSSetRequest(
                     mac = mac,
@@ -1160,13 +1161,13 @@ class ShellViewModel(
         }
     }
 
-    fun removeQos(mac: String) = runPolicyWrite(mac, "Velocidad liberada") { api.deleteNftQosLimit(mac) }
+    fun removeQos(mac: String) = runPolicyWrite(mac, tr("Velocidad liberada")) { api.deleteNftQosLimit(mac) }
 
     fun saveParental(rule: ParentalRuleDto) =
-        runPolicyWrite(rule.mac.lowercase(), "Horario guardado") { api.setParentalRule(rule) }
+        runPolicyWrite(rule.mac.lowercase(), tr("Horario guardado")) { api.setParentalRule(rule) }
 
     fun removeParental(mac: String) =
-        runPolicyWrite(mac, "Horario quitado") { api.deleteParentalRule(mac) }
+        runPolicyWrite(mac, tr("Horario quitado")) { api.deleteParentalRule(mac) }
 
     fun clearPolicyFeedback() {
         _policies.update { it.copy(actionMessage = null, actionError = null) }
@@ -1209,7 +1210,7 @@ class ShellViewModel(
         if (readError != null) {
             next = next.copy(
                 actionMessage = null,
-                actionError = "Se guardó, pero no se pudo releer: $readError",
+                actionError = tr("Se guardó, pero no se pudo releer: {0}", readError),
             )
         }
         _policies.value = next
@@ -1296,7 +1297,7 @@ class ShellViewModel(
                         it.copy(
                             rebooting = false,
                             rebootRows = rows,
-                            actionMessage = "Reinicio enviado: $applied confirmados, $unconfirmed sin confirmar",
+                            actionMessage = tr("Reinicio enviado: {0} confirmados, {1} sin confirmar", applied, unconfirmed),
                         )
                     }
                 }
@@ -1319,9 +1320,9 @@ class ShellViewModel(
                             checkingAll = false,
                             nodes = nodes,
                             actionMessage = when {
-                                nodes.isEmpty() -> "La flota está vacía"
-                                summary.updates > 0 -> "${summary.updates} con actualización disponible"
-                                else -> "Todo al día · ${summary.reachable} de ${summary.total} responden"
+                                nodes.isEmpty() -> tr("La flota está vacía")
+                                summary.updates > 0 -> tr("{0} con actualización disponible", summary.updates)
+                                else -> tr("Todo al día · {0} de {1} responden", summary.reachable, summary.total)
                             },
                         )
                     }
@@ -1340,9 +1341,9 @@ class ShellViewModel(
                     it.copy(
                         discoveryEnabled = result.value.enabled,
                         actionMessage = if (result.value.enabled) {
-                            "Descubrimiento encendido"
+                            tr("Descubrimiento encendido")
                         } else {
-                            "Descubrimiento apagado"
+                            tr("Descubrimiento apagado")
                         },
                     )
                 }
@@ -1372,7 +1373,7 @@ class ShellViewModel(
                     _fleet.update {
                         it.copy(
                             adopting = null,
-                            actionMessage = "$cleanName añadido a la flota",
+                            actionMessage = tr("{0} añadido a la flota", cleanName),
                         )
                     }
                     onAdopted(request)
@@ -1437,13 +1438,13 @@ class ShellViewModel(
             }
             val candidates = tasks.filter { it.status == FleetTaskStatus.PENDING }
             if (candidates.isEmpty()) {
-                finishFleetBatch("No hay nada que actualizar")
+                finishFleetBatch(tr("No hay nada que actualizar"))
                 return@launch
             }
             for (task in candidates) {
                 if (_fleet.value.batch.cancelled) break
                 val before = _fleet.value.nodes.firstOrNull { it.id == task.id } ?: continue
-                updateFleetTask(task.id) { it.copy(status = FleetTaskStatus.RUNNING, detail = "enviando la orden") }
+                updateFleetTask(task.id) { it.copy(status = FleetTaskStatus.RUNNING, detail = tr("enviando la orden")) }
                 val result = api.fleetUpdate(task.id)
                 if (result !is ApiResult.Ok) {
                     updateFleetTask(task.id) {
@@ -1451,7 +1452,7 @@ class ShellViewModel(
                     }
                     continue
                 }
-                updateFleetTask(task.id) { it.copy(detail = "esperando a que vuelva") }
+                updateFleetTask(task.id) { it.copy(detail = tr("esperando a que vuelva")) }
                 when (val outcome = awaitFleetVersion(before)) {
                     is FleetUpdateOutcome.Updated -> updateFleetTask(task.id) {
                         it.copy(status = FleetTaskStatus.UPDATED, detail = outcome.detail)
@@ -1494,7 +1495,7 @@ class ShellViewModel(
                         if (it.status == FleetTaskStatus.PENDING) {
                             it.copy(
                                 status = FleetTaskStatus.CANCELLED,
-                                detail = "no ejecutado: lote detenido",
+                                detail = tr("no ejecutado: lote detenido"),
                             )
                         } else {
                             it
@@ -1522,12 +1523,12 @@ class ShellViewModel(
         val skipped = tasks.count { it.status == FleetTaskStatus.SKIPPED }
         val cancelled = tasks.count { it.status == FleetTaskStatus.CANCELLED }
         return buildList {
-            if (updated > 0) add("$updated actualizados")
-            if (unconfirmed > 0) add("$unconfirmed sin confirmar")
-            if (failed > 0) add("$failed con error")
-            if (skipped > 0) add("$skipped omitidos")
-            if (cancelled > 0) add("$cancelled no ejecutados")
-        }.joinToString(", ").ifBlank { "Sin cambios" }
+            if (updated > 0) add(tr("{0} actualizados", updated))
+            if (unconfirmed > 0) add(tr("{0} sin confirmar", unconfirmed))
+            if (failed > 0) add(tr("{0} con error", failed))
+            if (skipped > 0) add(tr("{0} omitidos", skipped))
+            if (cancelled > 0) add(tr("{0} no ejecutados", cancelled))
+        }.joinToString(", ").ifBlank { tr("Sin cambios") }
     }
 
     /**
@@ -1539,7 +1540,7 @@ class ShellViewModel(
         repeat(UPDATE_POLLS) {
             delay(UPDATE_POLL_MS)
             if (_fleet.value.batch.cancelled) {
-                return FleetUpdateOutcome.Unconfirmed("detenido antes de confirmar")
+                return FleetUpdateOutcome.Unconfirmed(tr("detenido antes de confirmar"))
             }
             when (val result = api.fleetCheck(before.id)) {
                 is ApiResult.Ok -> {
@@ -1547,7 +1548,7 @@ class ShellViewModel(
                     _fleet.update { state -> state.copy(nodes = replaceFleetNode(state.nodes, node)) }
                     val changed = node.currentVersion.isNotBlank() && node.currentVersion != before.currentVersion
                     if (node.reachable && changed) {
-                        return FleetUpdateOutcome.Updated("ahora en la ${node.currentVersion}")
+                        return FleetUpdateOutcome.Updated(tr("ahora en la {0}", node.currentVersion))
                     }
                 }
                 ApiResult.Unauthorized -> _sessionExpired.value = true
@@ -1557,10 +1558,10 @@ class ShellViewModel(
         val minutes = UPDATE_POLLS * UPDATE_POLL_MS / 60_000
         val last = _fleet.value.nodes.firstOrNull { it.id == before.id }
         val detail = when {
-            last == null -> "sin datos tras $minutes min"
-            !last.reachable -> "sigue sin responder tras $minutes min"
-            last.currentVersion.isNotBlank() -> "sigue en la ${last.currentVersion} tras $minutes min"
-            else -> "sin confirmar tras $minutes min"
+            last == null -> tr("sin datos tras {0} min", minutes)
+            !last.reachable -> tr("sigue sin responder tras {0} min", minutes)
+            last.currentVersion.isNotBlank() -> tr("sigue en la {0} tras {1} min", last.currentVersion, minutes)
+            else -> tr("sin confirmar tras {0} min", minutes)
         }
         return FleetUpdateOutcome.Unconfirmed(detail)
     }
@@ -1574,10 +1575,10 @@ class ShellViewModel(
     private fun checkSummary(node: FleetNodeDto): String {
         val name = node.name.ifBlank { node.id }
         return when {
-            !node.reachable -> "$name no responde"
-            node.updateAvailable -> "$name puede pasar a ${node.latestVersion}"
-            node.currentVersion.isNotBlank() -> "$name está en la ${node.currentVersion}"
-            else -> "$name responde"
+            !node.reachable -> tr("{0} no responde", name)
+            node.updateAvailable -> tr("{0} puede pasar a {1}", name, node.latestVersion)
+            node.currentVersion.isNotBlank() -> tr("{0} está en la {1}", name, node.currentVersion)
+            else -> tr("{0} responde", name)
         }
     }
 
@@ -1620,7 +1621,7 @@ class ShellViewModel(
                     it.copy(
                         busy = null,
                         probe = result.value,
-                        actionMessage = "${device.substringAfterLast('/')} montado en $target",
+                        actionMessage = tr("{0} montado en {1}", device.substringAfterLast('/'), target),
                     )
                 }
                 else -> _storage.update { it.copy(busy = null, actionError = failWith(result)) }
@@ -1638,7 +1639,7 @@ class ShellViewModel(
                     it.copy(
                         busy = null,
                         probe = result.value,
-                        actionMessage = "Desmontado $target",
+                        actionMessage = tr("Desmontado {0}", target),
                     )
                 }
                 else -> _storage.update { it.copy(busy = null, actionError = failWith(result)) }
@@ -1682,7 +1683,7 @@ class ShellViewModel(
                         current.copy(
                             busy = false,
                             snapshots = (read as? ApiResult.Ok)?.value?.snapshots ?: current.snapshots,
-                            actionMessage = "Copia ${result.value.id} guardada",
+                            actionMessage = tr("Copia {0} guardada", result.value.id),
                         )
                     }
                 }
@@ -1733,7 +1734,7 @@ class ShellViewModel(
                             busy = false,
                             diffFor = null,
                             diff = null,
-                            actionMessage = "Configuración restaurada desde $id",
+                            actionMessage = tr("Configuración restaurada desde {0}", id),
                         )
                     }
                     loadSnapshots()
@@ -1755,7 +1756,7 @@ class ShellViewModel(
                         current.copy(
                             busy = false,
                             snapshots = (read as? ApiResult.Ok)?.value?.snapshots ?: current.snapshots,
-                            actionMessage = "Copia $id borrada",
+                            actionMessage = tr("Copia {0} borrada", id),
                         )
                     }
                 }
@@ -1817,7 +1818,7 @@ class ShellViewModel(
                     rolledBack = result.value.rolledBack,
                     error = result.value.error,
                     reload = { (api.tailscale() as? ApiResult.Ok)?.value?.let { _remote.update { r -> r.copy(tailscale = it) } } },
-                    okMessage = if (enabled) "Tailscale conectado" else "Tailscale detenido",
+                    okMessage = if (enabled) tr("Tailscale conectado") else tr("Tailscale detenido"),
                 )
                 else -> setRemoteFeedback(error = failWith(result))
             }
@@ -1835,7 +1836,7 @@ class ShellViewModel(
                     rolledBack = result.value.rolledBack,
                     error = result.value.error,
                     reload = { (api.remoteAccess() as? ApiResult.Ok)?.value?.let { _remote.update { r -> r.copy(exposure = it) } } },
-                    okMessage = "Permiso actualizado y verificado",
+                    okMessage = tr("Permiso actualizado y verificado"),
                 )
                 else -> setRemoteFeedback(error = failWith(result))
             }
@@ -1853,7 +1854,7 @@ class ShellViewModel(
                     rolledBack = result.value.rolledBack,
                     error = result.value.error,
                     reload = { (api.ddns() as? ApiResult.Ok)?.value?.let { _remote.update { r -> r.copy(ddns = it) } } },
-                    okMessage = "Actualización de DDNS pedida al router",
+                    okMessage = tr("Actualización de DDNS pedida al router"),
                 )
                 else -> setRemoteFeedback(error = failWith(result))
             }
@@ -1874,7 +1875,7 @@ class ShellViewModel(
         reload()
         when {
             rolledBack || status == "rolled_back" || status == "failed" -> setRemoteFeedback(
-                error = error?.takeIf { it.isNotBlank() } ?: "El router deshizo el cambio",
+                error = error?.takeIf { it.isNotBlank() } ?: tr("El router deshizo el cambio"),
             )
             error != null && error.isNotBlank() -> setRemoteFeedback(error = error)
             else -> setRemoteFeedback(message = okMessage)
@@ -1978,7 +1979,7 @@ class ShellViewModel(
                                 it.copy(
                                     rebooting = false,
                                     actionBusy = false,
-                                    actionMessage = "El router ha vuelto a responder",
+                                    actionMessage = tr("El router ha vuelto a responder"),
                                 )
                             }
                             loadSettings()
@@ -1992,8 +1993,8 @@ class ShellViewModel(
                                 it.copy(
                                     rebooting = false,
                                     actionBusy = false,
-                                    actionError = "El router no responde todavía. Puede tardar algo más: " +
-                                        "comprueba la red o vuelve a entrar cuando esté listo.",
+                                    actionError = tr("El router no responde todavía. Puede tardar algo más: ") +
+                                        tr("comprueba la red o vuelve a entrar cuando esté listo."),
                                 )
                             }
                         }
@@ -2045,7 +2046,7 @@ class ShellViewModel(
                                     rebooting = false,
                                     firmwareRunning = false,
                                     actionBusy = false,
-                                    actionMessage = "El router ha vuelto tras el firmware",
+                                    actionMessage = tr("El router ha vuelto tras el firmware"),
                                 )
                             }
                             loadSettings()
@@ -2060,8 +2061,8 @@ class ShellViewModel(
                                     rebooting = false,
                                     firmwareRunning = false,
                                     actionBusy = false,
-                                    actionError = "El router sigue sin responder. Un sysupgrade puede tardar " +
-                                        "varios minutos: vuelve a entrar cuando esté listo.",
+                                    actionError = tr("El router sigue sin responder. Un sysupgrade puede tardar ") +
+                                        tr("varios minutos: vuelve a entrar cuando esté listo."),
                                 )
                             }
                         }
@@ -2089,7 +2090,7 @@ class ShellViewModel(
                                     rebooting = false,
                                     selfUpdateRunning = false,
                                     actionBusy = false,
-                                    actionMessage = "El panel se ha actualizado y ha vuelto",
+                                    actionMessage = tr("El panel se ha actualizado y ha vuelto"),
                                 )
                             }
                             loadSettings()
@@ -2104,7 +2105,7 @@ class ShellViewModel(
                                     rebooting = false,
                                     selfUpdateRunning = false,
                                     actionBusy = false,
-                                    actionError = "El panel no ha vuelto todavía. Comprueba la conexión con el router.",
+                                    actionError = tr("El panel no ha vuelto todavía. Comprueba la conexión con el router."),
                                 )
                             }
                         }
@@ -2137,12 +2138,12 @@ class ShellViewModel(
                     var next = _settings.value.copy(selfUpdateSchedule = result.value)
                     when (val read = api.selfUpdateSchedule()) {
                         is ApiResult.Ok -> next = next.copy(selfUpdateSchedule = read.value)
-                        else -> next = next.copy(actionError = "Programación guardada, pero no se pudo releer")
+                        else -> next = next.copy(actionError = tr("Programación guardada, pero no se pudo releer"))
                     }
                     _settings.update {
                         next.copy(
                             scheduleSaving = false,
-                            actionMessage = if (next.actionError == null) "Programación guardada" else null,
+                            actionMessage = if (next.actionError == null) tr("Programación guardada") else null,
                         )
                     }
                 }
@@ -2171,9 +2172,9 @@ class ShellViewModel(
                             notifyBusy = false,
                             telegram = (read as? ApiResult.Ok)?.value ?: current.telegram,
                             actionMessage = buildString {
-                                append("Telegram guardado")
+                                append(tr("Telegram guardado"))
                                 if (name.isNotBlank()) append(": $name")
-                                if (chat.isNotBlank()) append(" en $chat")
+                                if (chat.isNotBlank()) append(" " + tr("en {0}", chat))
                             },
                         )
                     }
@@ -2194,7 +2195,7 @@ class ShellViewModel(
                 is ApiResult.Ok -> _settings.update {
                     it.copy(
                         notifyBusy = false,
-                        actionMessage = if (result.value.ok) "Mensaje de prueba enviado" else "El router no confirmó el envío",
+                        actionMessage = if (result.value.ok) tr("Mensaje de prueba enviado") else tr("El router no confirmó el envío"),
                     )
                 }
                 else -> _settings.update { it.copy(notifyBusy = false, actionError = failWith(result)) }
@@ -2210,7 +2211,7 @@ class ShellViewModel(
             _settings.update { it.copy(notifyBusy = true, actionMessage = null, actionError = null) }
             when (val result = api.setEmail(request)) {
                 is ApiResult.Ok -> _settings.update {
-                    it.copy(notifyBusy = false, email = result.value, actionMessage = "Email guardado")
+                    it.copy(notifyBusy = false, email = result.value, actionMessage = tr("Email guardado"))
                 }
                 else -> _settings.update { it.copy(notifyBusy = false, actionError = failWith(result)) }
             }
@@ -2226,7 +2227,7 @@ class ShellViewModel(
                 is ApiResult.Ok -> _settings.update {
                     it.copy(
                         notifyBusy = false,
-                        actionMessage = if (result.value.ok) "Correo de prueba enviado" else "El router no confirmó el envío",
+                        actionMessage = if (result.value.ok) tr("Correo de prueba enviado") else tr("El router no confirmó el envío"),
                     )
                 }
                 else -> _settings.update { it.copy(notifyBusy = false, actionError = failWith(result)) }
@@ -2245,7 +2246,7 @@ class ShellViewModel(
                         current.copy(
                             notifyBusy = false,
                             ntfy = (read as? ApiResult.Ok)?.value ?: current.ntfy,
-                            actionMessage = "ntfy guardado",
+                            actionMessage = tr("ntfy guardado"),
                         )
                     }
                 }
@@ -2263,7 +2264,7 @@ class ShellViewModel(
                 is ApiResult.Ok -> _settings.update {
                     it.copy(
                         notifyBusy = false,
-                        actionMessage = if (result.value.ok) "Mensaje de prueba enviado a ntfy" else "El router no confirmó el envío",
+                        actionMessage = if (result.value.ok) tr("Mensaje de prueba enviado a ntfy") else tr("El router no confirmó el envío"),
                     )
                 }
                 else -> _settings.update { it.copy(notifyBusy = false, actionError = failWith(result)) }
@@ -2357,20 +2358,20 @@ class ShellViewModel(
         if (blocked && !ClientBlockRules.canBlock(client)) {
             failLocally(
                 if (client.self) {
-                    "No se puede bloquear el propio dispositivo con el que administras el router"
+                    tr("No se puede bloquear el propio dispositivo con el que administras el router")
                 } else {
-                    "El router no permite bloquear este cliente"
+                    tr("El router no permite bloquear este cliente")
                 },
             )
             return
         }
         if (!blocked && !ClientBlockRules.canUnblock(client)) {
-            failLocally("Este cliente no consta como bloqueado")
+            failLocally(tr("Este cliente no consta como bloqueado"))
             return
         }
         val normalizedMac = MacAddress.normalize(client.mac)
         if (normalizedMac == null) {
-            failLocally("La MAC del cliente no es válida, no se envía la petición")
+            failLocally(tr("La MAC del cliente no es válida, no se envía la petición"))
             return
         }
         val cable = ClientBlockRules.isCable(client)
@@ -2378,7 +2379,7 @@ class ShellViewModel(
         if (requestedBand.isNotEmpty() &&
             requestedBand !in ClientBlockRules.availableBands(_clients.value.bands)
         ) {
-            failLocally("La banda ${ClientBlockRules.bandLabel(requestedBand)} no está disponible en este router")
+            failLocally(tr("La banda {0} no está disponible en este router", ClientBlockRules.bandLabel(requestedBand)))
             return
         }
         viewModelScope.launch {
@@ -2404,11 +2405,11 @@ class ShellViewModel(
         if (_clients.value.busyMac != null) return
         val normalizedMac = MacAddress.normalize(client.mac)
         if (normalizedMac == null) {
-            failLocally("La MAC del cliente no es válida, no se envía la petición")
+            failLocally(tr("La MAC del cliente no es válida, no se envía la petición"))
             return
         }
         if (reserved && ip.isBlank()) {
-            failLocally("El cliente no tiene una IP actual que fijar")
+            failLocally(tr("El cliente no tiene una IP actual que fijar"))
             return
         }
         viewModelScope.launch {
@@ -2517,16 +2518,16 @@ class ShellViewModel(
 
     private fun describe(result: ApiResult<*>): String = when (result) {
         is ApiResult.Ok -> ""
-        ApiResult.Unauthorized -> "La sesión ha caducado"
+        ApiResult.Unauthorized -> tr("La sesión ha caducado")
         is ApiResult.RateLimited -> result.retryAfterSeconds
-            ?.let { "El router limita las peticiones. Reintenta en $it s" }
-            ?: "El router limita las peticiones"
+            ?.let { tr("El router limita las peticiones. Reintenta en {0} s", it) }
+            ?: tr("El router limita las peticiones")
         is ApiResult.HttpError -> result.message?.takeIf { it.isNotBlank() }
-            ?: "El router respondió con error HTTP ${result.code}"
-        ApiResult.Unreachable -> "No se puede alcanzar el router"
-        is ApiResult.CertificateChanged -> "El certificado de ${result.host} ha cambiado"
+            ?: tr("El router respondió con error HTTP {0}", result.code)
+        ApiResult.Unreachable -> tr("No se puede alcanzar el router")
+        is ApiResult.CertificateChanged -> tr("El certificado de {0} ha cambiado", result.host)
         is ApiResult.CertificateUnsupported -> result.message
-        is ApiResult.Unknown -> result.message ?: "Error desconocido"
+        is ApiResult.Unknown -> result.message ?: tr("Error desconocido")
     }
 
     private data class ActionOutcome(val message: String, val isError: Boolean)
@@ -2589,7 +2590,7 @@ class ShellViewModel(
                             testing = false,
                             lastResult = result.value,
                             history = listOf(result.value) + it.history,
-                            actionMessage = "Medición terminada: ${result.value.grade}",
+                            actionMessage = tr("Medición terminada: {0}", result.value.grade),
                         )
                     }
                 }
@@ -2621,8 +2622,8 @@ class ShellViewModel(
                         it.copy(
                             applying = false,
                             probe = response.state ?: it.probe,
-                            actionMessage = if (rolledBack) null else "SQM aplicado",
-                            actionError = response.error ?: if (rolledBack) "El router deshizo el cambio" else null,
+                            actionMessage = if (rolledBack) null else tr("SQM aplicado"),
+                            actionError = response.error ?: if (rolledBack) tr("El router deshizo el cambio") else null,
                         )
                     }
                     if (rolledBack) loadSqm()

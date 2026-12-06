@@ -50,6 +50,7 @@ import dev.gnacho.netgrip.ui.common.SegmentedControl
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.netGrip
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Diagnostico: el registro del sistema y los LEDs del router, las dos lecturas
@@ -77,12 +78,12 @@ fun DiagnosticsScreen(viewModel: ShellViewModel) {
                 }
                 item {
                     NetGripCard(
-                        eyebrow = "Registro",
-                        title = "Lo último del sistema",
+                        eyebrow = tr("Registro"),
+                        title = tr("Lo último del sistema"),
                         subtitle = if (state.logTotal > 0) {
-                            "${state.logs.size} de ${state.logTotal} líneas"
+                            tr("{0} de {1} líneas", state.logs.size, state.logTotal)
                         } else {
-                            "Sin líneas"
+                            tr("Sin líneas")
                         },
                         icon = NetGripIcons.Diagnostics,
                     ) {
@@ -92,15 +93,15 @@ fun DiagnosticsScreen(viewModel: ShellViewModel) {
                                 onValueChange = { filter = it },
                                 modifier = Modifier.weight(1f),
                                 singleLine = true,
-                                label = { Text("Filtrar por texto") },
+                                label = { Text(tr("Filtrar por texto")) },
                             )
                             IconButton(onClick = { viewModel.loadDiagnostics(filter) }) {
-                                Icon(NetGripIcons.Refresh, contentDescription = "Buscar")
+                                Icon(NetGripIcons.Refresh, contentDescription = tr("Buscar"))
                             }
                         }
                         if (state.logs.isEmpty()) {
                             Text(
-                                "No hay líneas que coincidan.",
+                                tr("No hay líneas que coincidan."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 12.dp),
@@ -111,18 +112,18 @@ fun DiagnosticsScreen(viewModel: ShellViewModel) {
                 items(state.logs) { entry -> LogRow(entry) }
                 item {
                     NetGripCard(
-                        eyebrow = "Luces",
-                        title = "LEDs del equipo",
+                        eyebrow = tr("Luces"),
+                        title = tr("LEDs del equipo"),
                         subtitle = if (state.ledsApplicable) {
-                            "${state.leds.size} configurados"
+                            tr("{0} configurados", state.leds.size)
                         } else {
-                            "Este equipo no expone LEDs"
+                            tr("Este equipo no expone LEDs")
                         },
                         icon = NetGripIcons.Wifi,
                     ) {
                         if (state.leds.isEmpty()) {
                             Text(
-                                if (state.ledsApplicable) "Sin LEDs configurados." else "No aplica en este equipo.",
+                                if (state.ledsApplicable) tr("Sin LEDs configurados.") else tr("No aplica en este equipo."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -189,13 +190,13 @@ private fun LedRow(led: LedDto) {
                 modifier = Modifier.weight(1f),
             )
             led.on?.let { on ->
-                Pill(text = if (on) "Encendido" else "Apagado", tone = if (on) Tone.SUCCESS else Tone.NEUTRAL)
+                Pill(text = if (on) tr("Encendido") else tr("Apagado"), tone = if (on) Tone.SUCCESS else Tone.NEUTRAL)
             }
         }
         Text(
             text = listOfNotNull(
-                led.trigger?.takeIf { it.isNotBlank() }?.let { "trigger $it" },
-                led.dev?.takeIf { it.isNotBlank() }?.let { "dev $it" },
+                led.trigger?.takeIf { it.isNotBlank() }?.let { tr("trigger {0}", it) },
+                led.dev?.takeIf { it.isNotBlank() }?.let { tr("dev {0}", it) },
                 led.sysfs.takeIf { it.isNotBlank() },
             ).joinToString(" · "),
             style = MonoStyle,
@@ -218,10 +219,10 @@ private fun ToolsCards(viewModel: ShellViewModel, state: DiagnosticsState) {
     var port by remember { mutableStateOf("443") }
 
     NetGripCard(
-        eyebrow = "Comprobación",
-        title = "Estado del router",
-        subtitle = state.selfTest?.let { if (it.allOk) "Todo responde" else "Hay algo que revisar" }
-            ?: "Sin comprobar",
+        eyebrow = tr("Comprobación"),
+        title = tr("Estado del router"),
+        subtitle = state.selfTest?.let { if (it.allOk) tr("Todo responde") else tr("Hay algo que revisar") }
+            ?: tr("Sin comprobar"),
         icon = NetGripIcons.CircleCheck,
         iconTone = when {
             state.selfTest == null -> Tone.NEUTRAL
@@ -238,9 +239,9 @@ private fun ToolsCards(viewModel: ShellViewModel, state: DiagnosticsState) {
                 ) {
                     Pill(
                         when {
-                            check.ok -> "Correcto"
-                            check.info -> "Sin confirmar"
-                            else -> "Falla"
+                            check.ok -> tr("Correcto")
+                            check.info -> tr("Sin confirmar")
+                            else -> tr("Falla")
                         },
                         when {
                             check.ok -> Tone.SUCCESS
@@ -263,12 +264,12 @@ private fun ToolsCards(viewModel: ShellViewModel, state: DiagnosticsState) {
             }
             val tools = selfTest.tools
             Text(
-                "Herramientas: " + listOfNotNull(
+                tr("Herramientas: ") + listOfNotNull(
                     "ping".takeIf { tools.ping },
                     "traceroute".takeIf { tools.traceroute },
                     "nslookup".takeIf { tools.nslookup },
                     "dig".takeIf { tools.dig },
-                ).ifEmpty { listOf("ninguna") }.joinToString(", "),
+                ).ifEmpty { listOf(tr("ninguna")) }.joinToString(", "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -285,7 +286,7 @@ private fun ToolsCards(viewModel: ShellViewModel, state: DiagnosticsState) {
             } else {
                 Icon(NetGripIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Comprobar ahora")
+                Text(tr("Comprobar ahora"))
             }
         }
     }
@@ -293,18 +294,18 @@ private fun ToolsCards(viewModel: ShellViewModel, state: DiagnosticsState) {
     Spacer(Modifier.size(12.dp))
 
     NetGripCard(
-        eyebrow = "Prueba puntual",
-        title = "Ping, ruta, DNS o puerto",
-        subtitle = "Lo ejecuta el router y devuelve su medición",
+        eyebrow = tr("Prueba puntual"),
+        title = tr("Ping, ruta, DNS o puerto"),
+        subtitle = tr("Lo ejecuta el router y devuelve su medición"),
         icon = NetGripIcons.Activity,
         iconTone = Tone.ACCENT,
     ) {
         SegmentedControl(
             options = listOf(
-                "ping" to "Ping",
-                "traceroute" to "Ruta",
-                "dns" to "DNS",
-                "tcp" to "Puerto",
+                "ping" to tr("Ping"),
+                "traceroute" to tr("Ruta"),
+                "dns" to tr("DNS"),
+                "tcp" to tr("Puerto"),
             ),
             selected = test,
             onSelect = { test = it },
@@ -315,7 +316,7 @@ private fun ToolsCards(viewModel: ShellViewModel, state: DiagnosticsState) {
             "ping", "traceroute" -> OutlinedTextField(
                 value = host,
                 onValueChange = { host = it },
-                label = { Text("Host o IP") },
+                label = { Text(tr("Host o IP")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -323,14 +324,14 @@ private fun ToolsCards(viewModel: ShellViewModel, state: DiagnosticsState) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text("Nombre a resolver") },
+                    label = { Text(tr("Nombre a resolver")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = resolver,
                     onValueChange = { resolver = it },
-                    label = { Text("Resolver (opcional)") },
+                    label = { Text(tr("Resolver (opcional)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -339,14 +340,14 @@ private fun ToolsCards(viewModel: ShellViewModel, state: DiagnosticsState) {
                 OutlinedTextField(
                     value = host,
                     onValueChange = { host = it },
-                    label = { Text("Host o IP") },
+                    label = { Text(tr("Host o IP")) },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
                 OutlinedTextField(
                     value = port,
                     onValueChange = { port = it.filter { ch -> ch.isDigit() }.take(5) },
-                    label = { Text("Puerto") },
+                    label = { Text(tr("Puerto")) },
                     singleLine = true,
                     modifier = Modifier.weight(0.6f),
                 )
@@ -377,9 +378,9 @@ private fun ToolsCards(viewModel: ShellViewModel, state: DiagnosticsState) {
             if (state.toolRunning != null) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
-                Text("Ejecutando")
+                Text(tr("Ejecutando"))
             } else {
-                Text("Ejecutar")
+                Text(tr("Ejecutar"))
             }
         }
         state.toolError?.let { error ->
@@ -402,7 +403,7 @@ private fun ToolsCards(viewModel: ShellViewModel, state: DiagnosticsState) {
                 }
             }
             Spacer(Modifier.size(8.dp))
-            TextButton(onClick = viewModel::clearToolResult) { Text("Limpiar") }
+            TextButton(onClick = viewModel::clearToolResult) { Text(tr("Limpiar")) }
         }
     }
 }
