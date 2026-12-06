@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.gnacho.netgrip.i18n.tr
 
 private val Accent = Color(0xFFFF9E40)
 private val NetworkBlue = Color(0xFF5FA8C7)
@@ -82,8 +83,8 @@ fun DiscoveryRadar(searching: Boolean, foundCount: Int, modifier: Modifier = Mod
         25f
     }
     val description = when {
-        searching -> "Buscando routers NetGrip en la red local"
-        else -> "Radar con $foundCount routers encontrados"
+        searching -> tr("Buscando routers NetGrip en la red local")
+        else -> tr("Radar con {0} routers encontrados", foundCount)
     }
     Canvas(modifier.size(152.dp).semantics { contentDescription = description }) {
         val lineWidth = 1.dp.toPx()

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.netGrip
+import dev.gnacho.netgrip.i18n.tr
 
 /** Tonos semanticos del panel. */
 enum class Tone { ACCENT, TEAL, SUCCESS, WARN, DANGER, VIOLET, NEUTRAL }
@@ -372,7 +373,7 @@ fun SearchField(
             if (value.isNotEmpty()) {
                 Icon(
                     NetGripIcons.Close,
-                    contentDescription = "Borrar búsqueda",
+                    contentDescription = tr("Borrar búsqueda"),
                     modifier = Modifier
                         .size(18.dp)
                         .clip(CircleShape)
@@ -515,7 +516,7 @@ fun <T> SegmentedControl(
 }
 
 @Composable
-fun LoadingBox(message: String = "Cargando datos del router") {
+fun LoadingBox(message: String = tr("Cargando datos del router")) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -546,7 +547,7 @@ fun ErrorBox(message: String, onRetry: () -> Unit) {
         OutlinedButton(onClick = onRetry) {
             Icon(NetGripIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Reintentar")
+            Text(tr("Reintentar"))
         }
     }
 }

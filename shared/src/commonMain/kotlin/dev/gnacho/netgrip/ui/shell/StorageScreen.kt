@@ -50,6 +50,7 @@ import dev.gnacho.netgrip.ui.common.PercentBar
 import dev.gnacho.netgrip.ui.common.Pill
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.theme.MonoStyle
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Almacenamiento: los discos que ve el router, no los de la app.
@@ -64,7 +65,7 @@ fun StorageScreen(viewModel: ShellViewModel) {
     LaunchedEffect(Unit) { viewModel.ensureStorage() }
 
     when {
-        state.loading && !state.loaded -> LoadingBox("Leyendo los discos del router")
+        state.loading && !state.loaded -> LoadingBox(tr("Leyendo los discos del router"))
         state.error != null && state.probe == null -> ErrorBox(state.error!!) { viewModel.loadStorage() }
         else -> {
             val probe = state.probe
@@ -78,13 +79,13 @@ fun StorageScreen(viewModel: ShellViewModel) {
                 if (devices.isEmpty()) {
                     item {
                         NetGripCard(
-                            eyebrow = "Discos",
-                            title = "Ninguno detectado",
+                            eyebrow = tr("Discos"),
+                            title = tr("Ninguno detectado"),
                             icon = NetGripIcons.Layers,
                         ) {
                             EmptyStateView(
-                                title = "Sin discos",
-                                body = "El router no ve ningún disco ahora mismo. Si conectas uno, aparece aquí.",
+                                title = tr("Sin discos"),
+                                body = tr("El router no ve ningún disco ahora mismo. Si conectas uno, aparece aquí."),
                                 icon = NetGripIcons.Layers,
                             )
                         }
@@ -95,8 +96,9 @@ fun StorageScreen(viewModel: ShellViewModel) {
                 }
                 item {
                     Text(
-                        "Los servicios de compartición (Samba, minidlna) y sus carpetas siguen en el " +
-                            "panel: esta pantalla solo monta y desmonta discos.",
+                        tr(
+                            "Los servicios de compartición (Samba, minidlna) y sus carpetas siguen en el panel: esta pantalla solo monta y desmonta discos.",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -111,16 +113,16 @@ fun StorageScreen(viewModel: ShellViewModel) {
 @Composable
 private fun StorageSummaryCard(probe: StorageProbeDto?, devices: Int) {
     val subtitle = when {
-        probe == null -> "Sin leer"
-        !probe.supported -> "Este equipo no tiene puertos USB"
-        !probe.usbPresent -> "Sin nada enchufado"
-        !probe.usbStorageLoaded -> "Hay USB, pero el kernel no cargó el almacenamiento"
-        devices == 1 -> "1 disco"
-        else -> "$devices discos"
+        probe == null -> tr("Sin leer")
+        !probe.supported -> tr("Este equipo no tiene puertos USB")
+        !probe.usbPresent -> tr("Sin nada enchufado")
+        !probe.usbStorageLoaded -> tr("Hay USB, pero el kernel no cargó el almacenamiento")
+        devices == 1 -> tr("1 disco")
+        else -> tr("{0} discos", devices)
     }
     NetGripCard(
-        eyebrow = "Almacenamiento",
-        title = "Discos del router",
+        eyebrow = tr("Almacenamiento"),
+        title = tr("Discos del router"),
         subtitle = subtitle,
         icon = NetGripIcons.Layers,
         iconTone = when {
@@ -131,29 +133,29 @@ private fun StorageSummaryCard(probe: StorageProbeDto?, devices: Int) {
     ) {
         when {
             probe == null -> Text(
-                "Sin datos todavía.",
+                tr("Sin datos todavía."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             !probe.supported -> Text(
-                "Este router no expone puertos USB, así que no hay nada que montar.",
+                tr("Este router no expone puertos USB, así que no hay nada que montar."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             !probe.usbStorageLoaded -> Text(
-                "El equipo tiene USB pero el kernel no cargó el controlador de almacenamiento: " +
-                    "un disco no aparecería como /dev/sd*. Se arregla en el router, no desde la app.",
+                tr("El equipo tiene USB pero el kernel no cargó el controlador de almacenamiento: ") +
+                    tr("un disco no aparecería como /dev/sd*. Se arregla en el router, no desde la app."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             !probe.usbPresent -> Text(
-                "No hay nada enchufado. Conecta el disco en el router y actualiza.",
+                tr("No hay nada enchufado. Conecta el disco en el router y actualiza."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             else -> Text(
-                "Los tamaños y el uso los mide el router. Montar deja una entrada en fstab; " +
-                    "desmontar la quita, pero solo para montajes hechos desde el panel.",
+                tr("Los tamaños y el uso los mide el router. Montar deja una entrada en fstab; ") +
+                    tr("desmontar la quita, pero solo para montajes hechos desde el panel."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -169,12 +171,12 @@ private fun StorageDeviceCard(device: StorageDeviceDto, state: StorageState, vie
     val busy = state.busy == device.path || (device.mountPoint != null && state.busy == device.mountPoint)
 
     NetGripCard(
-        eyebrow = device.name.ifBlank { "Disco" },
-        title = device.path.ifBlank { "Sin ruta" },
+        eyebrow = device.name.ifBlank { tr("Disco") },
+        title = device.path.ifBlank { tr("Sin ruta") },
         subtitle = listOfNotNull(
             device.fsType.takeIf { it.isNotBlank() },
             Formats.bytes(device.sizeBytes).takeIf { device.sizeBytes > 0 },
-        ).joinToString(" · ").ifBlank { "Sin datos del disco" },
+        ).joinToString(" · ").ifBlank { tr("Sin datos del disco") },
         icon = NetGripIcons.Layers,
         iconTone = when {
             StorageRules.canUnmount(device) -> Tone.SUCCESS
@@ -189,27 +191,31 @@ private fun StorageDeviceCard(device: StorageDeviceDto, state: StorageState, vie
         ) {
             when {
                 StorageRules.canUnmount(device) ->
-                    Pill("Montado en ${device.mountPoint}", Tone.SUCCESS)
+                    Pill(tr("Montado en {0}", device.mountPoint), Tone.SUCCESS)
                 StorageRules.mountedOutsidePanel(device) ->
-                    Pill("Montado en ${device.mountPoint} · a mano", Tone.WARN)
-                else -> Pill("Sin montar", Tone.NEUTRAL)
+                    Pill(tr("Montado en {0} · a mano", device.mountPoint), Tone.WARN)
+                else -> Pill(tr("Sin montar"), Tone.NEUTRAL)
             }
-            if (device.managed) Pill("Del panel", Tone.NEUTRAL)
+            if (device.managed) Pill(tr("Del panel"), Tone.NEUTRAL)
         }
         if (device.sizeBytes > 0 && StorageRules.hasUsage(device)) {
             Spacer(Modifier.height(8.dp))
             PercentBar(fraction = StorageRules.usedPercent(device) / 100f)
             Spacer(Modifier.height(4.dp))
             Text(
-                "${Formats.bytes(device.usedBytes)} de ${Formats.bytes(device.sizeBytes)} · " +
-                    "quedan ${Formats.bytes(device.freeBytes)}",
+                tr(
+                    "{0} de {1} · quedan {2}",
+                    Formats.bytes(device.usedBytes),
+                    Formats.bytes(device.sizeBytes),
+                    Formats.bytes(device.freeBytes),
+                ),
                 style = MonoStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else if (device.sizeBytes > 0) {
             Spacer(Modifier.height(6.dp))
             Text(
-                "El router no informa del uso de este disco.",
+                tr("El router no informa del uso de este disco."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -227,11 +233,11 @@ private fun StorageDeviceCard(device: StorageDeviceDto, state: StorageState, vie
                 } else {
                     Icon(NetGripIcons.Unplug, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Desmontar")
+                    Text(tr("Desmontar"))
                 }
             }
             StorageRules.mountedOutsidePanel(device) -> Text(
-                "Montado fuera del panel: se ve aquí, pero no se desmonta desde la app.",
+                tr("Montado fuera del panel: se ve aquí, pero no se desmonta desde la app."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -244,7 +250,7 @@ private fun StorageDeviceCard(device: StorageDeviceDto, state: StorageState, vie
                 if (busy) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Montar")
+                    Text(tr("Montar"))
                 }
             }
         }
@@ -264,11 +270,13 @@ private fun StorageDeviceCard(device: StorageDeviceDto, state: StorageState, vie
     if (showUnmount) {
         AlertDialog(
             onDismissRequest = { showUnmount = false },
-            title = { Text("Desmontar el disco") },
+            title = { Text(tr("Desmontar el disco")) },
             text = {
                 Text(
-                    "Se desmonta ${device.mountPoint} y se quita su entrada de fstab. Si algo está " +
-                        "escribiendo en el disco, el router puede rechazarlo.",
+                    tr(
+                        tr("Se desmonta {0} y se quita su entrada de fstab. Si algo está escribiendo en el disco, el router puede rechazarlo."),
+                        device.mountPoint,
+                    ),
                 )
             },
             confirmButton = {
@@ -277,10 +285,10 @@ private fun StorageDeviceCard(device: StorageDeviceDto, state: StorageState, vie
                         showUnmount = false
                         viewModel.unmountStorage(device.mountPoint.orEmpty())
                     },
-                ) { Text("Desmontar") }
+                ) { Text(tr("Desmontar")) }
             },
             dismissButton = {
-                TextButton(onClick = { showUnmount = false }) { Text("Cancelar") }
+                TextButton(onClick = { showUnmount = false }) { Text(tr("Cancelar")) }
             },
         )
     }
@@ -298,19 +306,21 @@ private fun MountDialog(
     val error = StorageRules.validateTarget(target)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Montar ${device.name.ifBlank { device.path }}") },
+        title = { Text(tr("Montar {0}", device.name.ifBlank { device.path })) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Se monta ${device.path} y se guarda la entrada para que vuelva tras reiniciar. " +
-                        "Si el montaje falla, el router quita la entrada.",
+                    tr(
+                        tr("Se monta {0} y se guarda la entrada para que vuelva tras reiniciar. Si el montaje falla, el router quita la entrada."),
+                        device.path,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
                     value = target,
                     onValueChange = { target = it },
-                    label = { Text("Punto de montaje") },
+                    label = { Text(tr("Punto de montaje")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -320,9 +330,9 @@ private fun MountDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Solo lectura", style = MaterialTheme.typography.bodyMedium)
+                        Text(tr("Solo lectura"), style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "El disco se monta sin poder escribir en él.",
+                            tr("El disco se monta sin poder escribir en él."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -339,11 +349,11 @@ private fun MountDialog(
                 onClick = { onMount(StorageRules.normalizeTarget(target), readOnly) },
                 enabled = !busy && error == null,
             ) {
-                Text("Montar")
+                Text(tr("Montar"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancelar")) }
         },
     )
 }

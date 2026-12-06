@@ -1,6 +1,7 @@
 package dev.gnacho.netgrip.domain.storage
 
 import dev.gnacho.netgrip.data.dto.StorageDeviceDto
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Reglas de los discos del router. El servidor valida lo mismo
@@ -26,9 +27,9 @@ object StorageRules {
     fun validateTarget(raw: String): String? {
         val target = normalizeTarget(raw)
         return when {
-            target.isBlank() -> "Escribe un punto de montaje"
-            !target.startsWith("/mnt/") -> "Tiene que colgar de /mnt, por ejemplo /mnt/disco"
-            !TARGET.matches(target) -> "Solo letras, números, punto, guion y guion bajo"
+            target.isBlank() -> tr("Escribe un punto de montaje")
+            !target.startsWith("/mnt/") -> tr("Tiene que colgar de /mnt, por ejemplo /mnt/disco")
+            !TARGET.matches(target) -> tr("Solo letras, números, punto, guion y guion bajo")
             else -> null
         }
     }

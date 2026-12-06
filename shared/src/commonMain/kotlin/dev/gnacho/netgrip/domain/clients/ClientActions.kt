@@ -2,6 +2,7 @@ package dev.gnacho.netgrip.domain.clients
 
 import dev.gnacho.netgrip.data.dto.ClientDto
 import dev.gnacho.netgrip.data.dto.ClientMetaEntryDto
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Reglas puras de las acciones de escritura sobre un cliente. Todo lo que
@@ -40,28 +41,28 @@ object DeviceTypes {
     )
 
     fun label(key: String?): String = when (key) {
-        "pc" -> "Ordenador"
-        "laptop" -> "Portátil"
-        "phone" -> "Móvil"
-        "tablet" -> "Tableta"
-        "camera" -> "Cámara"
-        "wearable" -> "Pulsera o reloj"
-        "printer" -> "Impresora"
-        "audio" -> "Audio"
-        "speaker" -> "Altavoz"
-        "tv" -> "Televisión"
-        "gaming" -> "Consola"
-        "iot" -> "Dispositivo IoT"
-        "gateway" -> "Gateway"
-        "nas" -> "NAS"
-        "server" -> "Servidor"
-        "appliance" -> "Electrodoméstico"
-        "ac" -> "Aire acondicionado"
-        "vacuum" -> "Aspiradora"
-        "pool" -> "Piscina"
-        "mower" -> "Cortacésped"
-        OTHER -> "Otro"
-        else -> if (key.isNullOrBlank()) "Sin tipo" else key
+        "pc" -> tr("Ordenador")
+        "laptop" -> tr("Portátil")
+        "phone" -> tr("Móvil")
+        "tablet" -> tr("Tableta")
+        "camera" -> tr("Cámara")
+        "wearable" -> tr("Pulsera o reloj")
+        "printer" -> tr("Impresora")
+        "audio" -> tr("Audio")
+        "speaker" -> tr("Altavoz")
+        "tv" -> tr("Televisión")
+        "gaming" -> tr("Consola")
+        "iot" -> tr("Dispositivo IoT")
+        "gateway" -> tr("Gateway")
+        "nas" -> tr("NAS")
+        "server" -> tr("Servidor")
+        "appliance" -> tr("Electrodoméstico")
+        "ac" -> tr("Aire acondicionado")
+        "vacuum" -> tr("Aspiradora")
+        "pool" -> tr("Piscina")
+        "mower" -> tr("Cortacésped")
+        OTHER -> tr("Otro")
+        else -> if (key.isNullOrBlank()) tr("Sin tipo") else key
     }
 }
 
@@ -159,10 +160,10 @@ object ClientBlockRules {
         if (isCable(client)) listOf("") else listOf("") + availableBands(bands)
 
     fun bandLabel(band: String): String = when (band) {
-        "" -> "Todas las bandas"
-        "2g" -> "2,4 GHz"
-        "5g" -> "5 GHz"
-        "6g" -> "6 GHz"
+        "" -> tr("Todas las bandas")
+        "2g" -> tr("2,4 GHz")
+        "5g" -> tr("5 GHz")
+        "6g" -> tr("6 GHz")
         else -> band
     }
 
@@ -187,9 +188,9 @@ object ClientBlockRules {
     fun stateLabel(client: ClientDto): String {
         val bands = blockedBands(client)
         return when {
-            bands.isNotEmpty() -> "Bloqueado en " + bands.joinToString(" + ") { bandLabel(it) }
-            client.blocked -> "Bloqueado"
-            else -> "Sin bloquear"
+            bands.isNotEmpty() -> tr("Bloqueado en ") + bands.joinToString(" + ") { bandLabel(it) }
+            client.blocked -> tr("Bloqueado")
+            else -> tr("Sin bloquear")
         }
     }
 }
@@ -274,33 +275,33 @@ object ClientWriteCheck {
 /** Textos de resultado de las acciones, en castellano y sin promesas falsas. */
 object ClientActionMessages {
 
-    fun metaSaved(): String = "Nombre y tipo guardados"
+    fun metaSaved(): String = tr("Nombre y tipo guardados")
 
-    fun metaCleared(): String = "Nombre y tipo restablecidos"
+    fun metaCleared(): String = tr("Nombre y tipo restablecidos")
 
     fun blocked(band: String): String =
-        if (band.isEmpty()) "Cliente bloqueado en todas las bandas" else "Cliente bloqueado en ${ClientBlockRules.bandLabel(band)}"
+        if (band.isEmpty()) tr("Cliente bloqueado en todas las bandas") else tr("Cliente bloqueado en {0}", ClientBlockRules.bandLabel(band))
 
     fun unblocked(band: String): String =
-        if (band.isEmpty()) "Cliente desbloqueado en todas las bandas" else "Cliente desbloqueado en ${ClientBlockRules.bandLabel(band)}"
+        if (band.isEmpty()) tr("Cliente desbloqueado en todas las bandas") else tr("Cliente desbloqueado en {0}", ClientBlockRules.bandLabel(band))
 
-    fun reserved(ip: String): String = "IP $ip fijada para este cliente"
+    fun reserved(ip: String): String = tr("IP {0} fijada para este cliente", ip)
 
-    fun reservationRemoved(): String = "Reserva DHCP eliminada"
+    fun reservationRemoved(): String = tr("Reserva DHCP eliminada")
 
-    fun wolSent(): String = "Paquete de despertar enviado"
+    fun wolSent(): String = tr("Paquete de despertar enviado")
 
-    fun rolledBack(): String = "El router revirtió el cambio y dejó el estado anterior"
+    fun rolledBack(): String = tr("El router revirtió el cambio y dejó el estado anterior")
 
     fun stateUnchanged(): String =
-        "El router aceptó la petición, pero el estado del cliente no ha cambiado. Revisa el panel web."
+        tr("El router aceptó la petición, pero el estado del cliente no ha cambiado. Revisa el panel web.")
 
     fun reservationUnchanged(): String =
-        "El router aceptó la petición, pero la reserva no aparece aplicada. Puede existir una reserva manual previa."
+        tr("El router aceptó la petición, pero la reserva no aparece aplicada. Puede existir una reserva manual previa.")
 
     fun clientAbsent(): String =
-        "El router aplicó el cambio. El cliente no aparece ahora mismo en la lista de conectados."
+        tr("El router aplicó el cambio. El cliente no aparece ahora mismo en la lista de conectados.")
 
     fun readFailed(reason: String): String =
-        "El cambio se envió, pero no se pudo releer la lista: $reason"
+        tr("El cambio se envió, pero no se pudo releer la lista: {0}", reason)
 }

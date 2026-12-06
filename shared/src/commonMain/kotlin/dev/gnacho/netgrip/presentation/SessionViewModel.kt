@@ -27,6 +27,7 @@ import dev.gnacho.netgrip.session.SessionManager
 import dev.gnacho.netgrip.session.SiteStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import dev.gnacho.netgrip.i18n.tr
 
 fun interface NetGripApiFactory {
     fun create(baseUrl: String, certificatePin: CertificatePin?): NetGripApi
@@ -133,7 +134,7 @@ class SessionViewModel(
             val client = try {
                 apiFactory.create(url, pinFor(url))
             } catch (error: SelfSignedCertificatesUnsupportedException) {
-                uiState = UiState.Error(error.message ?: "Certificado no soportado")
+                uiState = UiState.Error(error.message ?: tr("Certificado no soportado"))
                 return
             }
             when (val result = sessionManager.restoreWithResult(client, device.id)) {
@@ -192,7 +193,7 @@ class SessionViewModel(
                 }
                 is EndpointProbeResult.Unsupported -> uiState = UiState.Error(result.message)
                 EndpointProbeResult.Unreachable -> uiState = UiState.RouterUnreachable
-                EndpointProbeResult.InvalidUrl -> uiState = UiState.Error("URL del router no válida")
+                EndpointProbeResult.InvalidUrl -> uiState = UiState.Error(tr("URL del router no válida"))
             }
         }
     }
@@ -289,7 +290,7 @@ class SessionViewModel(
                     uiState = UiState.Error(certificateChangedMessage(probe.host))
                 is EndpointProbeResult.Unsupported -> uiState = UiState.Error(probe.message)
                 EndpointProbeResult.Unreachable -> uiState = UiState.RouterUnreachable
-                EndpointProbeResult.InvalidUrl -> uiState = UiState.Error("El enlace no trae una URL válida")
+                EndpointProbeResult.InvalidUrl -> uiState = UiState.Error(tr("El enlace no trae una URL válida"))
             }
         }
     }
@@ -299,7 +300,7 @@ class SessionViewModel(
         val client = try {
             apiFactory.create(target.url, certificatePin)
         } catch (error: SelfSignedCertificatesUnsupportedException) {
-            uiState = UiState.Error(error.message ?: "Certificado no soportado")
+            uiState = UiState.Error(error.message ?: tr("Certificado no soportado"))
             return
         }
         client.useToken(target.token)
@@ -326,13 +327,13 @@ class SessionViewModel(
                 networkOfDevice(device.id)?.let { importFleetInto(client, it) }
                 UiState.Ready
             }
-            ApiResult.Unauthorized -> UiState.Error("El router no acepta ese token: puede haber sido revocado")
+            ApiResult.Unauthorized -> UiState.Error(tr("El router no acepta ese token: puede haber sido revocado"))
             is ApiResult.RateLimited -> UiState.RateLimited(result.retryAfterSeconds)
             ApiResult.Unreachable -> UiState.RouterUnreachable
-            is ApiResult.HttpError -> UiState.Error(result.message ?: "Error HTTP ${result.code}")
+            is ApiResult.HttpError -> UiState.Error(result.message ?: tr("Error HTTP {0}", result.code))
             is ApiResult.CertificateChanged -> UiState.Error(certificateChangedMessage(result.host))
             is ApiResult.CertificateUnsupported -> UiState.Error(result.message)
-            is ApiResult.Unknown -> UiState.Error(result.message ?: "Error desconocido")
+            is ApiResult.Unknown -> UiState.Error(result.message ?: tr("Error desconocido"))
         }
     }
 
@@ -346,7 +347,7 @@ class SessionViewModel(
                 } catch (error: CancellationException) {
                     throw error
                 } catch (_: Exception) {
-                    uiState = UiState.Error("No se pudo guardar la huella del certificado.")
+                    uiState = UiState.Error(tr("No se pudo guardar la huella del certificado."))
                     return@launch
                 }
                 performPair(pair.target, pin)
@@ -362,7 +363,7 @@ class SessionViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                uiState = UiState.Error("No se pudo guardar la huella del certificado. No se han enviado credenciales.")
+                uiState = UiState.Error(tr("No se pudo guardar la huella del certificado. No se han enviado credenciales."))
                 return@launch
             }
             performLogin(request, pin)
@@ -383,7 +384,7 @@ class SessionViewModel(
         val client = try {
             apiFactory.create(request.baseUrl, certificatePin)
         } catch (error: SelfSignedCertificatesUnsupportedException) {
-            uiState = UiState.Error(error.message ?: "Certificado no soportado")
+            uiState = UiState.Error(error.message ?: tr("Certificado no soportado"))
             return
         }
         uiState = when (val result = client.login(request.username, request.password)) {
@@ -405,13 +406,13 @@ class SessionViewModel(
                 networkOfDevice(device.id)?.let { importFleetInto(client, it) }
                 UiState.Ready
             }
-            ApiResult.Unauthorized -> UiState.Error("Usuario o contraseña incorrectos")
+            ApiResult.Unauthorized -> UiState.Error(tr("Usuario o contraseña incorrectos"))
             is ApiResult.RateLimited -> UiState.RateLimited(result.retryAfterSeconds)
             ApiResult.Unreachable -> UiState.RouterUnreachable
-            is ApiResult.HttpError -> UiState.Error(result.message ?: "Error HTTP ${result.code}")
+            is ApiResult.HttpError -> UiState.Error(result.message ?: tr("Error HTTP {0}", result.code))
             is ApiResult.CertificateChanged -> UiState.Error(certificateChangedMessage(result.host))
             is ApiResult.CertificateUnsupported -> UiState.Error(result.message)
-            is ApiResult.Unknown -> UiState.Error(result.message ?: "Error desconocido")
+            is ApiResult.Unknown -> UiState.Error(result.message ?: tr("Error desconocido"))
         }
     }
 
@@ -430,25 +431,25 @@ class SessionViewModel(
     ): ConnectResult {
         ensureSites()
         val cleanUrl = SiteRules.normalizeUrl(url)
-        if (cleanUrl.isBlank()) return ConnectResult.Failure("Escribe la dirección del router")
+        if (cleanUrl.isBlank()) return ConnectResult.Failure(tr("Escribe la dirección del router"))
         if (trustHost != null && trustFingerprint != null) {
             runCatching { fingerprints.save(trustHost, trustFingerprint) }
-                .onFailure { return ConnectResult.Failure("No se pudo guardar la huella del certificado") }
+                .onFailure { return ConnectResult.Failure(tr("No se pudo guardar la huella del certificado")) }
         }
         val resolved = when (val probe = endpointProbe.probe(cleanUrl)) {
             is EndpointProbeResult.Resolved -> probe
             is EndpointProbeResult.CertificateConfirmationRequired ->
                 return ConnectResult.Certificate(probe.host, probe.fingerprint)
             is EndpointProbeResult.CertificateChanged ->
-                return ConnectResult.Failure("El certificado de ${probe.host} ha cambiado")
+                return ConnectResult.Failure(tr("El certificado de {0} ha cambiado", probe.host))
             is EndpointProbeResult.Unsupported -> return ConnectResult.Failure(probe.message)
-            EndpointProbeResult.Unreachable -> return ConnectResult.Failure("No se puede alcanzar el router")
-            EndpointProbeResult.InvalidUrl -> return ConnectResult.Failure("URL del router no válida")
+            EndpointProbeResult.Unreachable -> return ConnectResult.Failure(tr("No se puede alcanzar el router"))
+            EndpointProbeResult.InvalidUrl -> return ConnectResult.Failure(tr("URL del router no válida"))
         }
         val client = try {
             apiFactory.create(resolved.baseUrl, resolved.certificatePin)
         } catch (error: SelfSignedCertificatesUnsupportedException) {
-            return ConnectResult.Failure(error.message ?: "Certificado no soportado")
+            return ConnectResult.Failure(error.message ?: tr("Certificado no soportado"))
         }
         return when (val result = client.login(username.ifBlank { "root" }, password)) {
             is ApiResult.Ok -> {
@@ -469,16 +470,16 @@ class SessionViewModel(
                 networkOfDevice(device.id)?.let { importFleetInto(client, it) }
                 ConnectResult.Ok
             }
-            ApiResult.Unauthorized -> ConnectResult.Failure("Usuario o contraseña incorrectos")
+            ApiResult.Unauthorized -> ConnectResult.Failure(tr("Usuario o contraseña incorrectos"))
             is ApiResult.RateLimited -> ConnectResult.Failure(
-                result.retryAfterSeconds?.let { "El router limita los intentos. Prueba en $it s" }
-                    ?: "El router limita los intentos",
+                result.retryAfterSeconds?.let { tr("El router limita los intentos. Prueba en {0} s", it) }
+                    ?: tr("El router limita los intentos"),
             )
-            ApiResult.Unreachable -> ConnectResult.Failure("No se puede alcanzar el router")
-            is ApiResult.HttpError -> ConnectResult.Failure(result.message ?: "Error HTTP ${result.code}")
-            is ApiResult.CertificateChanged -> ConnectResult.Failure("El certificado de ${result.host} ha cambiado")
+            ApiResult.Unreachable -> ConnectResult.Failure(tr("No se puede alcanzar el router"))
+            is ApiResult.HttpError -> ConnectResult.Failure(result.message ?: tr("Error HTTP {0}", result.code))
+            is ApiResult.CertificateChanged -> ConnectResult.Failure(tr("El certificado de {0} ha cambiado", result.host))
             is ApiResult.CertificateUnsupported -> ConnectResult.Failure(result.message)
-            is ApiResult.Unknown -> ConnectResult.Failure(result.message ?: "Error desconocido")
+            is ApiResult.Unknown -> ConnectResult.Failure(result.message ?: tr("Error desconocido"))
         }
     }
 
@@ -502,19 +503,19 @@ class SessionViewModel(
         trustFingerprint: String? = null,
     ): ConnectResult {
         ensureSites()
-        val device = sites.device(deviceId) ?: return ConnectResult.Failure("Ese dispositivo ya no está en la lista")
+        val device = sites.device(deviceId) ?: return ConnectResult.Failure(tr("Ese dispositivo ya no está en la lista"))
         if (trustHost != null && trustFingerprint != null) {
             runCatching { fingerprints.save(trustHost, trustFingerprint) }
-                .onFailure { return ConnectResult.Failure("No se pudo guardar la huella del certificado") }
+                .onFailure { return ConnectResult.Failure(tr("No se pudo guardar la huella del certificado")) }
         }
-        var failure = "No se puede alcanzar el router"
+        var failure = tr("No se puede alcanzar el router")
         for (url in SiteRules.candidateUrls(device)) {
             val resolved = when (val probe = endpointProbe.probe(url)) {
                 is EndpointProbeResult.Resolved -> probe
                 is EndpointProbeResult.CertificateConfirmationRequired ->
                     return ConnectResult.Certificate(probe.host, probe.fingerprint)
                 is EndpointProbeResult.CertificateChanged ->
-                    return ConnectResult.Failure("El certificado de ${probe.host} ha cambiado")
+                    return ConnectResult.Failure(tr("El certificado de {0} ha cambiado", probe.host))
                 is EndpointProbeResult.Unsupported -> return ConnectResult.Failure(probe.message)
                 EndpointProbeResult.Unreachable -> continue
                 EndpointProbeResult.InvalidUrl -> continue
@@ -522,7 +523,7 @@ class SessionViewModel(
             val client = try {
                 apiFactory.create(resolved.baseUrl, resolved.certificatePin)
             } catch (error: SelfSignedCertificatesUnsupportedException) {
-                return ConnectResult.Failure(error.message ?: "Certificado no soportado")
+                return ConnectResult.Failure(error.message ?: tr("Certificado no soportado"))
             }
             when (val result = sessionManager.restoreWithResult(client, device.id)) {
                 is ApiResult.Ok -> {
@@ -542,14 +543,14 @@ class SessionViewModel(
                     markTokenRole(device.id, client.role)
                     return ConnectResult.Ok
                 }
-                null -> failure = "Ese router no tiene una sesión guardada"
+                null -> failure = tr("Ese router no tiene una sesión guardada")
                 ApiResult.Unreachable -> continue
-                ApiResult.Unauthorized -> failure = "La sesión guardada ya no vale"
-                is ApiResult.RateLimited -> failure = "El router limita los intentos"
-                is ApiResult.HttpError -> failure = result.message ?: "Error HTTP ${result.code}"
-                is ApiResult.CertificateChanged -> failure = "El certificado de ${result.host} ha cambiado"
+                ApiResult.Unauthorized -> failure = tr("La sesión guardada ya no vale")
+                is ApiResult.RateLimited -> failure = tr("El router limita los intentos")
+                is ApiResult.HttpError -> failure = result.message ?: tr("Error HTTP {0}", result.code)
+                is ApiResult.CertificateChanged -> failure = tr("El certificado de {0} ha cambiado", result.host)
                 is ApiResult.CertificateUnsupported -> failure = result.message
-                is ApiResult.Unknown -> failure = result.message ?: "Error desconocido"
+                is ApiResult.Unknown -> failure = result.message ?: tr("Error desconocido")
             }
         }
         return ConnectResult.Failure(failure)
@@ -579,7 +580,7 @@ class SessionViewModel(
     fun addNetwork(name: String) {
         val clean = name.trim()
         if (clean.isBlank()) {
-            siteMessage = "Escribe un nombre para la red"
+            siteMessage = tr("Escribe un nombre para la red")
             return
         }
         val network = SavedNetwork(
@@ -599,7 +600,7 @@ class SessionViewModel(
     fun updateNetwork(networkId: String, name: String, note: String) {
         val clean = name.trim()
         if (clean.isBlank()) {
-            siteMessage = "Escribe un nombre para la red"
+            siteMessage = tr("Escribe un nombre para la red")
             return
         }
         val network = sites.network(networkId) ?: return
@@ -662,24 +663,24 @@ class SessionViewModel(
      */
     fun importFleet() {
         val client = api ?: run {
-            siteMessage = "Conéctate a un router para importar su flota"
+            siteMessage = tr("Conéctate a un router para importar su flota")
             return
         }
         viewModelScope.launch {
             val network = currentNetwork
             if (network == null) {
-                siteMessage = "Crea una red antes de importar"
+                siteMessage = tr("Crea una red antes de importar")
                 return@launch
             }
             val added = importFleetInto(client, network.id, announce = false)
             if (added < 0) {
-                siteMessage = "No se pudo leer la flota del router"
+                siteMessage = tr("No se pudo leer la flota del router")
                 return@launch
             }
             siteMessage = if (added == 0) {
-                "No hay routers nuevos en la flota"
+                tr("No hay routers nuevos en la flota")
             } else {
-                "Añadidos $added routers de la flota"
+                tr("Añadidos {0} routers de la flota", added)
             }
         }
     }
@@ -813,9 +814,9 @@ class SessionViewModel(
         }
         if (added > 0 && announce) {
             siteMessage = if (links.isEmpty() && missing.isNotEmpty()) {
-                "Añadidos $added routers. Para que no pidan contraseña, empareja el gateway como propietario."
+                tr("Añadidos {0} routers. Para que no pidan contraseña, empareja el gateway como propietario.", added)
             } else {
-                "Añadidos $added routers de la flota"
+                tr("Añadidos {0} routers de la flota", added)
             }
         }
         return added
@@ -874,7 +875,7 @@ class SessionViewModel(
         trustFingerprint: String? = null,
     ): ConnectResult {
         ensureSites()
-        val old = sites.device(deviceId) ?: return ConnectResult.Failure("Ese dispositivo ya no está en la lista")
+        val old = sites.device(deviceId) ?: return ConnectResult.Failure(tr("Ese dispositivo ya no está en la lista"))
         val networkId = sites.networks.firstOrNull { net -> net.devices.any { it.id == deviceId } }?.id
         val result = connectDevice(url, username, password, trustHost, trustFingerprint, networkId = networkId)
         if (result is ConnectResult.Ok) {
@@ -899,7 +900,7 @@ class SessionViewModel(
             val id = SiteRules.deviceId(cleanUrl)
             var state = sites
             if (state.device(id) != null) {
-                siteMessage = "Ese router ya está en tus redes"
+                siteMessage = tr("Ese router ya está en tus redes")
                 return@launch
             }
             val device = SavedDevice(id = id, url = cleanUrl, name = name.trim())
@@ -994,7 +995,7 @@ class SessionViewModel(
             uiState = UiState.Idle
             pendingLoginUrl = device?.url
             forceLogin = true
-            loginNotice = "Contraseña cambiada. Todas las sesiones se cerraron: entra con la nueva."
+            loginNotice = tr("Contraseña cambiada. Todas las sesiones se cerraron: entra con la nueva.")
         }
     }
 
@@ -1088,10 +1089,10 @@ class SessionViewModel(
     private data class PendingPair(val target: PairTarget)
 
     private companion object {
-        const val INVALID_PAIR_LINK =
-            "Ese enlace no es de emparejamiento. Pega el que imprime el router con netgrip pair."
+        val INVALID_PAIR_LINK: String
+            get() = tr("Ese enlace no es de emparejamiento. Pega el que imprime el router con netgrip pair.")
     }
 }
 
 private fun certificateChangedMessage(host: String): String =
-    "El certificado de $host ha cambiado. No se han enviado credenciales ni se ha iniciado sesión."
+    tr("El certificado de {0} ha cambiado. No se han enviado credenciales ni se ha iniciado sesión.", host)

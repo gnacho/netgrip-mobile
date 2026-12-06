@@ -137,6 +137,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonPrimitive
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Cliente de la API REST de NetGrip para la app movil.
@@ -220,7 +221,7 @@ class NetGripApi(
 
     private fun <T> readOnlyRefusal(): ApiResult<T>? =
         if (readOnly) {
-            ApiResult.HttpError(403, "Esta sesión es de solo lectura: el router rechaza los cambios")
+            ApiResult.HttpError(403, tr("Esta sesión es de solo lectura: el router rechaza los cambios"))
         } else {
             null
         }
@@ -235,7 +236,7 @@ class NetGripApi(
             HttpStatusCode.NoContent -> {
                 val cookie = extractSessionCookie(response)
                 if (cookie == null) {
-                    ApiResult.Unknown("login correcto pero sin cookie de sesion")
+                    ApiResult.Unknown(tr("login correcto pero sin cookie de sesion"))
                 } else {
                     sessionCookie = cookie
                     ApiResult.Ok(Unit)
@@ -906,7 +907,7 @@ class NetGripApi(
                     actualFingerprint = certificateError.actualFingerprint,
                 )
                 is SelfSignedCertificatesUnsupportedException ->
-                    ApiResult.CertificateUnsupported(certificateError.message ?: "Certificado no soportado")
+                    ApiResult.CertificateUnsupported(certificateError.message ?: tr("Certificado no soportado"))
                 is UnknownCertificateException ->
                     ApiResult.Unknown(certificateError.message)
                 null -> if (t is IOException) ApiResult.Unreachable else ApiResult.Unknown(t.message)

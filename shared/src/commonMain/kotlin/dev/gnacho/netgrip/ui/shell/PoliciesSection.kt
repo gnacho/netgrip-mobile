@@ -52,6 +52,7 @@ import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
 import dev.gnacho.netgrip.ui.common.SegmentedControl
 import dev.gnacho.netgrip.ui.common.Tone
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Politicas por dispositivo: tope de datos, limite de velocidad y horario de
@@ -75,18 +76,18 @@ fun PoliciesCard(
     }
     val visible = if (showAll) rows else withPolicy
     NetGripCard(
-        eyebrow = "Políticas",
-        title = "Cuotas, velocidad y horarios",
+        eyebrow = tr("Políticas"),
+        title = tr("Cuotas, velocidad y horarios"),
         subtitle = when {
-            state.loading && !state.loaded -> "Leyendo"
-            rows.isEmpty() -> "Sin dispositivos"
-            else -> "${rows.size} dispositivos · ${withPolicy.size} con límites"
+            state.loading && !state.loaded -> tr("Leyendo")
+            rows.isEmpty() -> tr("Sin dispositivos")
+            else -> tr("{0} dispositivos · {1} con límites", rows.size, withPolicy.size)
         },
         icon = NetGripIcons.Shield,
     ) {
         if (rows.isEmpty()) {
             Text(
-                "El router no ha listado ningún dispositivo todavía.",
+                tr("El router no ha listado ningún dispositivo todavía."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -94,7 +95,7 @@ fun PoliciesCard(
         }
         if (visible.isEmpty()) {
             Text(
-                "Ningún dispositivo tiene cuota, límite de velocidad ni horario.",
+                tr("Ningún dispositivo tiene cuota, límite de velocidad ni horario."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -121,7 +122,7 @@ fun PoliciesCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = { onOpen(client) }) { Text("Límites") }
+                    TextButton(onClick = { onOpen(client) }) { Text(tr("Límites")) }
                 }
                 val pills = policyPills(client, state)
                 if (pills.isNotEmpty()) {
@@ -139,9 +140,9 @@ fun PoliciesCard(
         TextButton(onClick = { showAll = !showAll }) {
             Text(
                 if (showAll) {
-                    "Ver solo los que tienen límites"
+                    tr("Ver solo los que tienen límites")
                 } else {
-                    "Ver los ${rows.size} dispositivos"
+                    tr("Ver los {0} dispositivos", rows.size)
                 },
             )
         }
@@ -159,10 +160,10 @@ internal fun policyPills(client: ClientDto, state: PoliciesState): List<Pair<Str
             usage?.throttled == true -> Tone.WARN
             else -> Tone.NEUTRAL
         }
-        pills += "Cuota ${Formats.bytes(quota.limit)} ${PolicyRules.periodLabel(quota.period).lowercase()}" to tone
+        pills += tr("Cuota {0} {1}", Formats.bytes(quota.limit), PolicyRules.periodLabel(quota.period).lowercase()) to tone
     }
     state.qos?.limits?.get(mac)?.let { limit ->
-        pills += "Velocidad ${limit.download}/${limit.upload} Mb/s" to Tone.NEUTRAL
+        pills += tr("Velocidad {0}/{1} Mb/s", limit.download, limit.upload) to Tone.NEUTRAL
     }
     state.parental?.rules?.get(mac)?.let { rule ->
         if (rule.enabled || rule.paused) {
@@ -196,7 +197,7 @@ fun PolicySheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                "Límites del dispositivo",
+                tr("Límites del dispositivo"),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -211,9 +212,9 @@ fun PolicySheet(
             )
             SegmentedControl(
                 options = listOf(
-                    "quota" to "Cuota",
-                    "qos" to "Velocidad",
-                    "parental" to "Horario",
+                    "quota" to tr("Cuota"),
+                    "qos" to tr("Velocidad"),
+                    "parental" to tr("Horario"),
                 ),
                 selected = tab,
                 onSelect = { tab = it },
@@ -260,15 +261,15 @@ private fun QuotaForm(device: ClientDto, mac: String, state: PoliciesState, view
     val hasIp = !device.ip.isNullOrBlank()
 
     if (!applicable) {
-        Banner("El router no aplica cuotas: solo el equipo que hace de gateway puede contarlas.", Tone.WARN)
+        Banner(tr("El router no aplica cuotas: solo el equipo que hace de gateway puede contarlas."), Tone.WARN)
     }
     if (!hasIp) {
-        Banner("El dispositivo no tiene IP ahora mismo. La cuota se aplica por IP contada, así que hay que esperar a que el router la vea.", Tone.WARN)
+        Banner(tr("El dispositivo no tiene IP ahora mismo. La cuota se aplica por IP contada, así que hay que esperar a que el router la vea."), Tone.WARN)
     }
     usage?.let { UsageRow(it) }
 
     SegmentedControl(
-        options = listOf("daily" to "Al día", "monthly" to "Al mes"),
+        options = listOf("daily" to tr("Al día"), "monthly" to tr("Al mes")),
         selected = period,
         onSelect = { period = it },
         modifier = Modifier.fillMaxWidth(),
@@ -277,13 +278,13 @@ private fun QuotaForm(device: ClientDto, mac: String, state: PoliciesState, view
         OutlinedTextField(
             value = amount,
             onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == ',' || ch == '.' }.take(8) },
-            label = { Text("Tope") },
+            label = { Text(tr("Tope")) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.weight(1f),
         )
         SegmentedControl(
-            options = listOf(DataUnit.MIB to "MiB", DataUnit.GIB to "GiB"),
+            options = listOf(DataUnit.MIB to tr("MiB"), DataUnit.GIB to tr("GiB")),
             selected = unit,
             onSelect = { chosen ->
                 val bytes = PolicyRules.limitBytes(amount, unit)
@@ -294,7 +295,7 @@ private fun QuotaForm(device: ClientDto, mac: String, state: PoliciesState, view
         )
     }
     SegmentedControl(
-        options = listOf("notify" to "Avisar", "throttle" to "Limitar"),
+        options = listOf("notify" to tr("Avisar"), "throttle" to tr("Limitar")),
         selected = action,
         onSelect = { action = it },
         modifier = Modifier.fillMaxWidth(),
@@ -303,7 +304,7 @@ private fun QuotaForm(device: ClientDto, mac: String, state: PoliciesState, view
         OutlinedTextField(
             value = kbps,
             onValueChange = { kbps = it.filter { ch -> ch.isDigit() }.take(7) },
-            label = { Text("Velocidad al limitar (kb/s)") },
+            label = { Text(tr("Velocidad al limitar (kb/s)")) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
@@ -322,21 +323,25 @@ private fun QuotaForm(device: ClientDto, mac: String, state: PoliciesState, view
             if (busy) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
             } else {
-                Text(if (existing == null) "Guardar cuota" else "Cambiar cuota")
+                Text(if (existing == null) tr("Guardar cuota") else tr("Cambiar cuota"))
             }
         }
         if (existing != null) {
             TextButton(onClick = { confirmRemove = true }, enabled = !busy) {
-                Text("Quitar")
+                Text(tr("Quitar"))
             }
         }
     }
     if (confirm) {
         val bytes = limitBytes ?: 0
         PolicyConfirm(
-            title = "Guardar la cuota",
-            body = "${Formats.bytes(bytes)} ${PolicyRules.periodLabel(period).lowercase()}, " +
-                "acción ${PolicyRules.actionLabel(action).lowercase()}. Se aplica en el router.",
+            title = tr("Guardar la cuota"),
+            body = tr(
+                "{0} {1}, acción {2}. Se aplica en el router.",
+                Formats.bytes(bytes),
+                PolicyRules.periodLabel(period).lowercase(),
+                PolicyRules.actionLabel(action).lowercase(),
+            ),
             onConfirm = {
                 confirm = false
                 viewModel.saveQuota(
@@ -356,8 +361,8 @@ private fun QuotaForm(device: ClientDto, mac: String, state: PoliciesState, view
     }
     if (confirmRemove) {
         PolicyConfirm(
-            title = "Quitar la cuota",
-            body = "El dispositivo dejará de tener tope de datos. Se aplica en el router.",
+            title = tr("Quitar la cuota"),
+            body = tr("El dispositivo dejará de tener tope de datos. Se aplica en el router."),
             onConfirm = {
                 confirmRemove = false
                 viewModel.removeQuota(mac)
@@ -376,16 +381,16 @@ private fun UsageRow(usage: QuotaUsageDto) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "${Formats.bytes(usage.used)} de ${Formats.bytes(usage.limit)}",
+                tr("{0} de {1}", Formats.bytes(usage.used), Formats.bytes(usage.limit)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            if (usage.exceeded) Pill("Agotada", Tone.DANGER)
-            if (usage.throttled) Pill("Limitada", Tone.WARN)
+            if (usage.exceeded) Pill(tr("Agotada"), Tone.DANGER)
+            if (usage.throttled) Pill(tr("Limitada"), Tone.WARN)
         }
         Text(
-            "Quedan ${Formats.bytes(usage.remaining)}",
+            tr("Quedan {0}", Formats.bytes(usage.remaining)),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -411,13 +416,13 @@ private fun QosForm(device: ClientDto, mac: String, state: PoliciesState, viewMo
     var confirmRemove by remember { mutableStateOf(false) }
 
     if (!applicable) {
-        Banner("El router no aplica límites de velocidad: solo el equipo que hace de gateway puede.", Tone.WARN)
+        Banner(tr("El router no aplica límites de velocidad: solo el equipo que hace de gateway puede."), Tone.WARN)
     }
     if (!hasIp) {
-        Banner("El dispositivo no tiene IP ahora mismo, y el límite se aplica por IP.", Tone.WARN)
+        Banner(tr("El dispositivo no tiene IP ahora mismo, y el límite se aplica por IP."), Tone.WARN)
     }
     Text(
-        "Mb/s de bajada y de subida. Deja los dos a cero para quitarlo.",
+        tr("Mb/s de bajada y de subida. Deja los dos a cero para quitarlo."),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -425,7 +430,7 @@ private fun QosForm(device: ClientDto, mac: String, state: PoliciesState, viewMo
         OutlinedTextField(
             value = download,
             onValueChange = { download = it.filter { ch -> ch.isDigit() }.take(5) },
-            label = { Text("Bajada Mb/s") },
+            label = { Text(tr("Bajada Mb/s")) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.weight(1f),
@@ -433,7 +438,7 @@ private fun QosForm(device: ClientDto, mac: String, state: PoliciesState, viewMo
         OutlinedTextField(
             value = upload,
             onValueChange = { upload = it.filter { ch -> ch.isDigit() }.take(5) },
-            label = { Text("Subida Mb/s") },
+            label = { Text(tr("Subida Mb/s")) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.weight(1f),
@@ -452,19 +457,19 @@ private fun QosForm(device: ClientDto, mac: String, state: PoliciesState, viewMo
             if (busy) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
             } else {
-                Text(if (existing == null) "Guardar límite" else "Cambiar límite")
+                Text(if (existing == null) tr("Guardar límite") else tr("Cambiar límite"))
             }
         }
         if (existing != null) {
             TextButton(onClick = { confirmRemove = true }, enabled = !busy) {
-                Text("Quitar")
+                Text(tr("Quitar"))
             }
         }
     }
     if (confirm) {
         PolicyConfirm(
-            title = "Guardar el límite",
-            body = "Bajada ${down} Mb/s, subida ${up} Mb/s. Se aplica en el router.",
+            title = tr("Guardar el límite"),
+            body = tr("Bajada {0} Mb/s, subida {1} Mb/s. Se aplica en el router.", down, up),
             onConfirm = {
                 confirm = false
                 viewModel.saveQos(device, down, up)
@@ -474,8 +479,8 @@ private fun QosForm(device: ClientDto, mac: String, state: PoliciesState, viewMo
     }
     if (confirmRemove) {
         PolicyConfirm(
-            title = "Quitar el límite",
-            body = "El dispositivo dejará de tener tope de velocidad. Se aplica en el router.",
+            title = tr("Quitar el límite"),
+            body = tr("El dispositivo dejará de tener tope de velocidad. Se aplica en el router."),
             onConfirm = {
                 confirmRemove = false
                 viewModel.removeQos(mac)
@@ -499,8 +504,8 @@ private fun ParentalForm(mac: String, state: PoliciesState, viewModel: ShellView
     var confirmRemove by remember { mutableStateOf(false) }
 
     Text(
-        "Fuera de la franja el dispositivo queda bloqueado. Pausar lo bloquea ahora mismo, " +
-            "aunque el horario esté apagado.",
+        tr("Fuera de la franja el dispositivo queda bloqueado. Pausar lo bloquea ahora mismo, ") +
+            tr("aunque el horario esté apagado."),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -509,7 +514,7 @@ private fun ParentalForm(mac: String, state: PoliciesState, viewModel: ShellView
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Horario activo", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(tr("Horario activo"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Switch(checked = enabled, onCheckedChange = { enabled = it })
     }
     Row(
@@ -518,7 +523,7 @@ private fun ParentalForm(mac: String, state: PoliciesState, viewModel: ShellView
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "Pausar ahora (bloquea)",
+            tr("Pausar ahora (bloquea)"),
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -539,14 +544,14 @@ private fun ParentalForm(mac: String, state: PoliciesState, viewModel: ShellView
         OutlinedTextField(
             value = start,
             onValueChange = { start = it.take(5) },
-            label = { Text("Desde") },
+            label = { Text(tr("Desde")) },
             singleLine = true,
             modifier = Modifier.weight(1f),
         )
         OutlinedTextField(
             value = end,
             onValueChange = { end = it.take(5) },
-            label = { Text("Hasta") },
+            label = { Text(tr("Hasta")) },
             singleLine = true,
             modifier = Modifier.weight(1f),
         )
@@ -564,22 +569,22 @@ private fun ParentalForm(mac: String, state: PoliciesState, viewModel: ShellView
             if (busy) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
             } else {
-                Text(if (existing == null) "Guardar horario" else "Cambiar horario")
+                Text(if (existing == null) tr("Guardar horario") else tr("Cambiar horario"))
             }
         }
         if (existing != null) {
             TextButton(onClick = { confirmRemove = true }, enabled = !busy) {
-                Text("Quitar")
+                Text(tr("Quitar"))
             }
         }
     }
     if (confirm) {
         PolicyConfirm(
-            title = "Guardar el horario",
+            title = tr("Guardar el horario"),
             body = when {
-                paused -> "El dispositivo quedará bloqueado ahora mismo hasta que se quite la pausa."
-                enabled -> "Bloqueado fuera de $start a $end los días ${PolicyRules.daysLabel(days.sorted())}."
-                else -> "El horario queda guardado pero apagado: no bloquea."
+                paused -> tr("El dispositivo quedará bloqueado ahora mismo hasta que se quite la pausa.")
+                enabled -> tr("Bloqueado fuera de {0} a {1} los días {2}.", start, end, PolicyRules.daysLabel(days.sorted()))
+                else -> tr("El horario queda guardado pero apagado: no bloquea.")
             },
             onConfirm = {
                 confirm = false
@@ -599,8 +604,8 @@ private fun ParentalForm(mac: String, state: PoliciesState, viewModel: ShellView
     }
     if (confirmRemove) {
         PolicyConfirm(
-            title = "Quitar el horario",
-            body = "El dispositivo dejará de tener bloqueo por horario y se le quitará el actual.",
+            title = tr("Quitar el horario"),
+            body = tr("El dispositivo dejará de tener bloqueo por horario y se le quitará el actual."),
             onConfirm = {
                 confirmRemove = false
                 viewModel.removeParental(mac)
@@ -622,10 +627,10 @@ private fun PolicyConfirm(
         title = { Text(title) },
         text = { Text(body) },
         confirmButton = {
-            Button(onClick = onConfirm) { Text("Aplicar") }
+            Button(onClick = onConfirm) { Text(tr("Aplicar")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancelar")) }
         },
     )
 }

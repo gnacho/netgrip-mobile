@@ -51,6 +51,7 @@ import dev.gnacho.netgrip.ui.common.NetGripCard
 import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
 import dev.gnacho.netgrip.ui.common.Tone
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * SQM y lag bajo carga. Todo lo que se muestra lo midio el router: la app no
@@ -126,7 +127,7 @@ fun SqmScreen(viewModel: ShellViewModel) {
                 if (state.history.size > 1) {
                     item {
                         Text(
-                            "Mediciones anteriores",
+                            tr("Mediciones anteriores"),
                             style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.padding(top = 4.dp),
                         )
@@ -138,9 +139,10 @@ fun SqmScreen(viewModel: ShellViewModel) {
                 if (state.probe?.installed != true && state.probe != null) {
                     item {
                         EmptyStateView(
-                            title = "SQM no está instalado",
-                            body = "Instala sqm-scripts en el router (paquetes) y vuelve a entrar aquí para " +
-                                "repartir el ancho de banda y quitar el lag bajo carga.",
+                            title = tr("SQM no está instalado"),
+                            body = tr(
+                                "Instala sqm-scripts en el router (paquetes) y vuelve a entrar aquí para repartir el ancho de banda y quitar el lag bajo carga.",
+                            ),
                             icon = NetGripIcons.ChartColumn,
                         )
                     }
@@ -157,15 +159,17 @@ fun SqmScreen(viewModel: ShellViewModel) {
         AlertDialog(
             onDismissRequest = { confirmApply = null },
             icon = { IconTile(NetGripIcons.ChartColumn, Tone.ACCENT) },
-            title = { Text(if (request.enabled) "Activar SQM" else "Desactivar SQM") },
+            title = { Text(if (request.enabled) tr("Activar SQM") else tr("Desactivar SQM")) },
             text = {
                 Text(
                     if (request.enabled) {
-                        "El router aplicará SQM con ${request.download.ifBlank { "sin tasa" }} kbit/s de bajada y " +
-                            "${request.upload.ifBlank { "sin tasa" }} kbit/s de subida. Si el cambio te deja sin " +
-                            "conexión, el panel lo deshace solo en dos minutos."
+                        tr(
+                            tr("El router aplicará SQM con {0} kbit/s de bajada y {1} kbit/s de subida. Si el cambio te deja sin conexión, el panel lo deshace solo en dos minutos."),
+                            request.download.ifBlank { tr("sin tasa") },
+                            request.upload.ifBlank { tr("sin tasa") },
+                        )
                     } else {
-                        "El router dejará de repartir el ancho de banda. El lag bajo carga puede volver."
+                        tr("El router dejará de repartir el ancho de banda. El lag bajo carga puede volver.")
                     },
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -178,9 +182,9 @@ fun SqmScreen(viewModel: ShellViewModel) {
                         viewModel.applySqm(r.enabled, r.download, r.upload, r.profile)
                     },
                     shape = RoundedCornerShape(12.dp),
-                ) { Text(if (request.enabled) "Aplicar" else "Desactivar") }
+                ) { Text(if (request.enabled) tr("Aplicar") else tr("Desactivar")) }
             },
-            dismissButton = { TextButton(onClick = { confirmApply = null }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { confirmApply = null }) { Text(tr("Cancelar")) } },
         )
     }
 }
@@ -205,27 +209,27 @@ private fun SqmStatusCard(
     hasWan: Boolean,
 ) {
     NetGripCard(
-        eyebrow = "Tráfico",
-        title = "Reparto del ancho de banda",
+        eyebrow = tr("Tráfico"),
+        title = tr("Reparto del ancho de banda"),
         subtitle = when {
-            !installed -> "sqm-scripts no está instalado"
-            active && running -> "Activo en $iface"
-            active -> "Configurado, pero no está corriendo"
-            else -> "Desactivado"
+            !installed -> tr("sqm-scripts no está instalado")
+            active && running -> tr("Activo en {0}", iface)
+            active -> tr("Configurado, pero no está corriendo")
+            else -> tr("Desactivado")
         },
         icon = NetGripIcons.ChartColumn,
         iconTone = if (active && running) Tone.SUCCESS else Tone.NEUTRAL,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(if (installed) "Instalado" else "Sin instalar", if (installed) Tone.SUCCESS else Tone.NEUTRAL, dot = false)
-            Pill(if (active) "Activo" else "Inactivo", if (active) Tone.SUCCESS else Tone.WARN, dot = false)
-            if (!hasWan) Pill("Sin WAN", Tone.WARN, dot = false)
+            Pill(if (installed) tr("Instalado") else tr("Sin instalar"), if (installed) Tone.SUCCESS else Tone.NEUTRAL, dot = false)
+            Pill(if (active) tr("Activo") else tr("Inactivo"), if (active) Tone.SUCCESS else Tone.WARN, dot = false)
+            if (!hasWan) Pill(tr("Sin WAN"), Tone.WARN, dot = false)
         }
         Spacer(Modifier.size(10.dp))
-        if (download.isNotBlank()) InfoRow("Bajada", "$download kbit/s")
-        if (upload.isNotBlank()) InfoRow("Subida", "$upload kbit/s")
-        if (qdisc.isNotBlank()) InfoRow("Cola", qdisc)
-        if (script.isNotBlank()) InfoRow("Script", script)
+        if (download.isNotBlank()) InfoRow(tr("Bajada"), "$download kbit/s")
+        if (upload.isNotBlank()) InfoRow(tr("Subida"), "$upload kbit/s")
+        if (qdisc.isNotBlank()) InfoRow(tr("Cola"), qdisc)
+        if (script.isNotBlank()) InfoRow(tr("Script"), script)
     }
 }
 
@@ -242,12 +246,12 @@ private fun SqmFormCard(
     onProfile: (String) -> Unit,
     onApply: () -> Unit,
 ) {
-    NetGripCard(eyebrow = "Ajustes", title = "Tasas de SQM", icon = NetGripIcons.Settings) {
+    NetGripCard(eyebrow = tr("Ajustes"), title = tr("Tasas de SQM"), icon = NetGripIcons.Settings) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Activar SQM", style = MaterialTheme.typography.bodyMedium)
+                Text(tr("Activar SQM"), style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "Recorta la línea a la velocidad real para que la cola no se llene.",
+                    tr("Recorta la línea a la velocidad real para que la cola no se llene."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -258,7 +262,7 @@ private fun SqmFormCard(
         OutlinedTextField(
             value = download,
             onValueChange = onDownload,
-            label = { Text("Bajada (kbit/s)") },
+            label = { Text(tr("Bajada (kbit/s)")) },
             singleLine = true,
             enabled = !busy,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -268,7 +272,7 @@ private fun SqmFormCard(
         OutlinedTextField(
             value = upload,
             onValueChange = onUpload,
-            label = { Text("Subida (kbit/s)") },
+            label = { Text(tr("Subida (kbit/s)")) },
             singleLine = true,
             enabled = !busy,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -278,7 +282,7 @@ private fun SqmFormCard(
         OutlinedTextField(
             value = profile,
             onValueChange = onProfile,
-            label = { Text("Perfil (opcional)") },
+            label = { Text(tr("Perfil (opcional)")) },
             singleLine = true,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
@@ -293,7 +297,7 @@ private fun SqmFormCard(
             if (busy) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
             } else {
-                Text("Aplicar")
+                Text(tr("Aplicar"))
             }
         }
     }
@@ -306,9 +310,9 @@ private fun BufferbloatCard(
     onRun: () -> Unit,
 ) {
     NetGripCard(
-        eyebrow = "Lag bajo carga",
-        title = "Bufferbloat",
-        subtitle = "El router llena la línea y mide cuánto sube la latencia.",
+        eyebrow = tr("Lag bajo carga"),
+        title = tr("Bufferbloat"),
+        subtitle = tr("El router llena la línea y mide cuánto sube la latencia."),
         icon = NetGripIcons.Clock,
         iconTone = Tone.VIOLET,
     ) {
@@ -316,9 +320,9 @@ private fun BufferbloatCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 GradeBadge(result.grade)
                 Column {
-                    InfoRow("En reposo", "${Formats.decimal(result.baselineMs, 1)} ms")
-                    InfoRow("Con carga", "${Formats.decimal(result.loadedMs, 1)} ms")
-                    InfoRow("Añadido", "${Formats.decimal(result.deltaMs, 1)} ms")
+                    InfoRow(tr("En reposo"), "${Formats.decimal(result.baselineMs, 1)} ms")
+                    InfoRow(tr("Con carga"), "${Formats.decimal(result.loadedMs, 1)} ms")
+                    InfoRow(tr("Añadido"), "${Formats.decimal(result.deltaMs, 1)} ms")
                 }
             }
             if (result.timestamp.isNotBlank()) {
@@ -340,17 +344,17 @@ private fun BufferbloatCard(
             if (testing) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
-                Text("Midiendo (unos 30 s)")
+                Text(tr("Midiendo (unos 30 s)"))
             } else {
                 Icon(NetGripIcons.Clock, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (result == null) "Medir ahora" else "Volver a medir")
+                Text(if (result == null) tr("Medir ahora") else tr("Volver a medir"))
             }
         }
         if (result != null && result.grade.startsWith("C")) {
             Spacer(Modifier.size(10.dp))
             Banner(
-                "Con nota ${result.grade} la cola se llena: activa SQM a la velocidad real de tu línea.",
+                tr("Con nota {0} la cola se llena: activa SQM a la velocidad real de tu línea.", result.grade),
                 Tone.WARN,
             )
         }
@@ -372,12 +376,12 @@ private fun GradeBadge(grade: String) {
 private fun BufferbloatRow(entry: BufferbloatResultDto) {
     NetGripCard(
         modifier = Modifier.fillMaxWidth(),
-        title = entry.timestamp.ifBlank { "Medición" },
-        subtitle = "${Formats.decimal(entry.baselineMs, 1)} ms en reposo, ${Formats.decimal(entry.loadedMs, 1)} ms con carga",
+        title = entry.timestamp.ifBlank { tr("Medición") },
+        subtitle = tr("{0} ms en reposo, {1} ms con carga", Formats.decimal(entry.baselineMs, 1), Formats.decimal(entry.loadedMs, 1)),
         icon = NetGripIcons.Clock,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Nota ${entry.grade.ifBlank { "-" }}", Tone.NEUTRAL, dot = false)
+            Pill(tr("Nota {0}", entry.grade.ifBlank { "-" }), Tone.NEUTRAL, dot = false)
             Pill("+${Formats.decimal(entry.deltaMs, 1)} ms", Tone.NEUTRAL, dot = false)
         }
     }

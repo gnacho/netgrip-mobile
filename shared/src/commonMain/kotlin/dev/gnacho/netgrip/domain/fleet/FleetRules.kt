@@ -1,6 +1,7 @@
 package dev.gnacho.netgrip.domain.fleet
 
 import dev.gnacho.netgrip.data.dto.FleetNodeDto
+import dev.gnacho.netgrip.i18n.tr
 
 /** Recuento de la flota para la cabecera de la tarjeta. */
 data class FleetSummary(
@@ -56,14 +57,14 @@ object FleetRules {
      * el lote empieza comprobando la flota.
      */
     fun skipReason(node: FleetNodeDto): String? = when {
-        node.id.isBlank() -> "sin identificador en el panel"
+        node.id.isBlank() -> tr("sin identificador en el panel")
         !node.reachable -> {
             val detail = node.error?.takeIf { it.isNotBlank() }
-            if (detail != null) "no responde: $detail" else "no responde"
+            if (detail != null) tr("no responde: {0}", detail) else tr("no responde")
         }
         !node.updateAvailable -> {
             val version = node.currentVersion.takeIf { it.isNotBlank() }
-            if (version != null) "ya está en la $version" else "sin actualización pendiente"
+            if (version != null) tr("ya está en la {0}", version) else tr("sin actualización pendiente")
         }
         else -> null
     }

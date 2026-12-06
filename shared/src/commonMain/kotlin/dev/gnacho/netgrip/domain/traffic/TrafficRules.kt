@@ -5,6 +5,7 @@ import dev.gnacho.netgrip.data.dto.DpiBucketDto
 import dev.gnacho.netgrip.data.dto.DpiProtocolDto
 import dev.gnacho.netgrip.data.dto.NlbwUsageDto
 import dev.gnacho.netgrip.domain.format.formatClock
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Una fila de la tabla de trafico ya resuelta para pintar.
@@ -79,7 +80,7 @@ object TrafficRules {
             .sortedByDescending { it.total }
 
     fun appLabel(raw: String): String =
-        if (raw.isBlank() || raw.equals(UNKNOWN_APP, ignoreCase = true)) "Sin identificar" else raw
+        if (raw.isBlank() || raw.equals(UNKNOWN_APP, ignoreCase = true)) tr("Sin identificar") else raw
 
     /**
      * Protocolos del DPI, nunca null: el servidor puede devolver `protocols:
@@ -110,26 +111,26 @@ object TrafficRules {
 
     /** Nombre en castellano de una categoria de netifyd, o la cruda si no se conoce. */
     fun category(raw: String): String = when (raw.trim().lowercase()) {
-        "" -> "Sin categoria"
-        "streaming" -> "Streaming"
-        "social" -> "Redes sociales"
-        "gaming" -> "Juegos"
-        "voip" -> "Voz"
-        "chat" -> "Mensajeria"
-        "mail" -> "Correo"
-        "file" -> "Ficheros"
-        "web" -> "Web"
-        "media" -> "Multimedia"
-        "software" -> "Software"
-        "shopping" -> "Compras"
-        "business" -> "Empresa"
-        "vpn" -> "VPN"
-        "remote" -> "Acceso remoto"
-        "dns" -> "DNS"
-        "database" -> "Base de datos"
+        "" -> tr("Sin categoria")
+        "streaming" -> tr("Streaming")
+        "social" -> tr("Redes sociales")
+        "gaming" -> tr("Juegos")
+        "voip" -> tr("Voz")
+        "chat" -> tr("Mensajeria")
+        "mail" -> tr("Correo")
+        "file" -> tr("Ficheros")
+        "web" -> tr("Web")
+        "media" -> tr("Multimedia")
+        "software" -> tr("Software")
+        "shopping" -> tr("Compras")
+        "business" -> tr("Empresa")
+        "vpn" -> tr("VPN")
+        "remote" -> tr("Acceso remoto")
+        "dns" -> tr("DNS")
+        "database" -> tr("Base de datos")
         "iot" -> "IoT"
-        "p2p" -> "P2P"
-        "update" -> "Actualizaciones"
+        "p2p" -> tr("P2P")
+        "update" -> tr("Actualizaciones")
         else -> raw.trim()
     }
 

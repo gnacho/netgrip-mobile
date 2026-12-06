@@ -1,4 +1,5 @@
 package dev.gnacho.netgrip.domain.wifi
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Reglas del horario semanal de una interfaz: dias 0..6 con 0 = domingo,
@@ -6,8 +7,11 @@ package dev.gnacho.netgrip.domain.wifi
  */
 object ScheduleEditRules {
 
-    val dayNames = listOf("D", "L", "M", "X", "J", "V", "S")
-    val dayLongNames = listOf("domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado")
+    val dayNames: List<String>
+        get() = listOf(tr("D"), tr("L"), tr("M"), tr("X"), tr("J"), tr("V"), tr("S"))
+
+    val dayLongNames: List<String>
+        get() = listOf(tr("domingo"), tr("lunes"), tr("martes"), tr("miércoles"), tr("jueves"), tr("viernes"), tr("sábado"))
 
     /** Estados posibles de una interfaz, en el orden en que se explican. */
     fun stateLabel(
@@ -17,16 +21,16 @@ object ScheduleEditRules {
         offBySchedule: Boolean,
         disabled: Boolean,
     ): String = when {
-        !hasSchedule -> "Sin horario"
-        paused -> "Apagada a mano"
-        !enabled -> "Horario desactivado"
-        offBySchedule -> "Apagada por el horario ahora"
-        disabled -> "Apagada"
-        else -> "Dentro de la ventana"
+        !hasSchedule -> tr("Sin horario")
+        paused -> tr("Apagada a mano")
+        !enabled -> tr("Horario desactivado")
+        offBySchedule -> tr("Apagada por el horario ahora")
+        disabled -> tr("Apagada")
+        else -> tr("Dentro de la ventana")
     }
 
     fun timeError(start: String, end: String): String? = when {
-        !isTime(start) || !isTime(end) -> "Escribe las horas como 07:30"
+        !isTime(start) || !isTime(end) -> tr("Escribe las horas como 07:30")
         else -> null
     }
 
@@ -41,7 +45,7 @@ object ScheduleEditRules {
 
     /** Un horario activo necesita al menos un dia. */
     fun daysError(days: Set<Int>): String? =
-        if (days.isEmpty()) "Elige al menos un día" else null
+        if (days.isEmpty()) tr("Elige al menos un día") else null
 
     fun configError(enabled: Boolean, days: Set<Int>, start: String, end: String): String? {
         if (!enabled) return null
@@ -51,8 +55,8 @@ object ScheduleEditRules {
 
     /** "L M X J V" o "todos los días". */
     fun daysSummary(days: Set<Int>): String = when {
-        days.isEmpty() -> "sin días"
-        days.size == 7 -> "todos los días"
+        days.isEmpty() -> tr("sin días")
+        days.size == 7 -> tr("todos los días")
         else -> days.sorted().joinToString(" ") { dayNames[it] }
     }
 
@@ -60,7 +64,7 @@ object ScheduleEditRules {
     fun windowLabel(start: String, end: String): String {
         if (!isTime(start) || !isTime(end)) return ""
         val crosses = toMinutes(end) <= toMinutes(start)
-        return if (crosses) "$start a $end (cruza medianoche)" else "$start a $end"
+        return if (crosses) tr("{0} a {1} (cruza medianoche)", start, end) else tr("{0} a {1}", start, end)
     }
 
     private fun toMinutes(value: String): Int {

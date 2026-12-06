@@ -73,6 +73,7 @@ import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.common.deviceIcon
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.netGrip
+import dev.gnacho.netgrip.i18n.tr
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,25 +118,25 @@ fun ClientsScreen(viewModel: ShellViewModel) {
                         SearchField(
                             value = query,
                             onValueChange = { query = it },
-                            placeholder = "Buscar por nombre, IP o MAC",
+                            placeholder = tr("Buscar por nombre, IP o MAC"),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
-                            "${filtered.size} de ${state.clients.size} clientes",
+                            tr("{0} de {1} clientes", filtered.size, state.clients.size),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.netGrip.faint,
                         )
                     }
                     when {
                         state.clients.isEmpty() -> EmptyStateView(
-                            title = "No hay clientes conectados",
-                            body = "Cuando un dispositivo se conecte a la red aparecerá aquí.",
+                            title = tr("No hay clientes conectados"),
+                            body = tr("Cuando un dispositivo se conecte a la red aparecerá aquí."),
                             icon = NetGripIcons.Clients,
                             modifier = Modifier.fillMaxSize(),
                         )
                         filtered.isEmpty() -> EmptyStateView(
-                            title = "Ningún cliente coincide",
-                            body = "Prueba con otro nombre, IP o MAC.",
+                            title = tr("Ningún cliente coincide"),
+                            body = tr("Prueba con otro nombre, IP o MAC."),
                             icon = NetGripIcons.Search,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -209,8 +210,8 @@ private fun ClientRow(client: ClientDto, busy: Boolean, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 when {
-                    busy -> Pill("Aplicando cambio", Tone.WARN, dot = false)
-                    client.blocked -> Pill("Bloqueado", Tone.DANGER, dot = false)
+                    busy -> Pill(tr("Aplicando cambio"), Tone.WARN, dot = false)
+                    client.blocked -> Pill(tr("Bloqueado"), Tone.DANGER, dot = false)
                     else -> ClientLabels.flags(client).firstOrNull()?.let { flag ->
                         Pill(flag, Tone.NEUTRAL, dot = false)
                     }
@@ -258,35 +259,36 @@ private fun ClientDetail(client: ClientDto, state: ClientsState, viewModel: Shel
         val flags = ClientLabels.flags(client)
         if (flags.isNotEmpty() || busy) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (busy) Pill("Aplicando cambio", Tone.WARN)
+                if (busy) Pill(tr("Aplicando cambio"), Tone.WARN)
+                val dangerFlags = listOf(tr("Bloqueado"), tr("Bloqueo parental"), tr("Cuota agotada"))
                 flags.forEach { flag ->
                     Pill(
                         flag,
-                        if (flag.contains("Bloque") || flag.contains("agotada")) Tone.DANGER else Tone.NEUTRAL,
+                        if (flag in dangerFlags) Tone.DANGER else Tone.NEUTRAL,
                         dot = false,
                     )
                 }
             }
         }
         CardDivider()
-        InfoRow("Tipo", ClientLabels.type(client.type))
-        InfoRow("Tipo de dispositivo", DeviceTypes.label(deviceTypeOf(client, state)))
-        InfoRow("Dirección IP", client.ip?.takeIf { it.isNotBlank() } ?: "Sin dirección", mono = true)
-        InfoRow("MAC", client.mac, mono = true)
-        client.iface?.takeIf { it.isNotBlank() }?.let { InfoRow("Interfaz", it, mono = true) }
-        Formats.signal(client.signal)?.let { InfoRow("Señal", it) }
+        InfoRow(tr("Tipo"), ClientLabels.type(client.type))
+        InfoRow(tr("Tipo de dispositivo"), DeviceTypes.label(deviceTypeOf(client, state)))
+        InfoRow(tr("Dirección IP"), client.ip?.takeIf { it.isNotBlank() } ?: tr("Sin dirección"), mono = true)
+        InfoRow(tr("MAC"), client.mac, mono = true)
+        client.iface?.takeIf { it.isNotBlank() }?.let { InfoRow(tr("Interfaz"), it, mono = true) }
+        Formats.signal(client.signal)?.let { InfoRow(tr("Señal"), it) }
         TrafficDetail(client)
-        InfoRow("Bloqueo", ClientBlockRules.stateLabel(client))
-        InfoRow("Reserva DHCP", if (client.reserved) "IP fija reservada" else "Sin reserva")
-        ClientLabels.leaseSource(client)?.let { InfoRow("Concesión", it) }
-        ClientLabels.ipSource(client)?.let { InfoRow("Origen de la IP", it) }
+        InfoRow(tr("Bloqueo"), ClientBlockRules.stateLabel(client))
+        InfoRow(tr("Reserva DHCP"), if (client.reserved) tr("IP fija reservada") else tr("Sin reserva"))
+        ClientLabels.leaseSource(client)?.let { InfoRow(tr("Concesión"), it) }
+        ClientLabels.ipSource(client)?.let { InfoRow(tr("Origen de la IP"), it) }
         if ((client.leaseExpiry ?: 0) > 0) {
-            InfoRow("Caducidad de la concesión", "Sí, con fecha límite")
+            InfoRow(tr("Caducidad de la concesión"), tr("Sí, con fecha límite"))
         }
         if (client.quotaLimit > 0) {
             InfoRow(
-                "Cuota",
-                "${Formats.bytes(client.quotaUsed)} de ${Formats.bytes(client.quotaLimit)}",
+                tr("Cuota"),
+                tr("{0} de {1}", Formats.bytes(client.quotaUsed), Formats.bytes(client.quotaLimit)),
             )
             MeterBar(
                 fraction = (client.quotaUsed.toFloat() / client.quotaLimit.toFloat()).coerceIn(0f, 1f),
@@ -294,11 +296,11 @@ private fun ClientDetail(client: ClientDto, state: ClientsState, viewModel: Shel
             )
         }
         if (client.blockedOn.isNotEmpty()) {
-            InfoRow("Bloqueado en", blocks.joinToString(", ") { ClientBlockRules.bandLabel(it) })
+            InfoRow(tr("Bloqueado en"), blocks.joinToString(", ") { ClientBlockRules.bandLabel(it) })
         }
-        client.parentalNext?.takeIf { it.isNotBlank() }?.let { InfoRow("Próximo bloqueo parental", it) }
+        client.parentalNext?.takeIf { it.isNotBlank() }?.let { InfoRow(tr("Próximo bloqueo parental"), it) }
 
-        GroupLabel("Acciones")
+        GroupLabel(tr("Acciones"))
         if (busy) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -306,7 +308,7 @@ private fun ClientDetail(client: ClientDto, state: ClientsState, viewModel: Shel
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Text(
-                    "Aplicando cambio en el router",
+                    tr("Aplicando cambio en el router"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -321,7 +323,7 @@ private fun ClientDetail(client: ClientDto, state: ClientsState, viewModel: Shel
         ) {
             Icon(NetGripIcons.Pencil, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Editar nombre y tipo")
+            Text(tr("Editar nombre y tipo"))
         }
 
         if (!client.self) {
@@ -335,7 +337,7 @@ private fun ClientDetail(client: ClientDto, state: ClientsState, viewModel: Shel
                     ) {
                         Icon(NetGripIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Desbloquear en ${ClientBlockRules.bandLabel(band).lowercase()}")
+                        Text(tr("Desbloquear en {0}", ClientBlockRules.bandLabel(band).lowercase()))
                     }
                 }
             }
@@ -352,7 +354,7 @@ private fun ClientDetail(client: ClientDto, state: ClientsState, viewModel: Shel
                 ) {
                     Icon(NetGripIcons.Ban, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Bloquear cliente")
+                    Text(tr("Bloquear cliente"))
                 }
             }
             when (reservation) {
@@ -364,7 +366,7 @@ private fun ClientDetail(client: ClientDto, state: ClientsState, viewModel: Shel
                 ) {
                     Icon(NetGripIcons.Pin, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Fijar la IP actual (${reservation.ip})")
+                    Text(tr("Fijar la IP actual ({0})", reservation.ip))
                 }
                 ReservationAction.Remove -> OutlinedButton(
                     onClick = { showReserve = true },
@@ -374,7 +376,7 @@ private fun ClientDetail(client: ClientDto, state: ClientsState, viewModel: Shel
                 ) {
                     Icon(NetGripIcons.Pin, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Quitar la reserva de IP")
+                    Text(tr("Quitar la reserva de IP"))
                 }
                 ReservationAction.Unavailable -> Unit
             }
@@ -386,18 +388,18 @@ private fun ClientDetail(client: ClientDto, state: ClientsState, viewModel: Shel
             ) {
                 Icon(NetGripIcons.Zap, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Despertar (Wake on LAN)")
+                Text(tr("Despertar (Wake on LAN)"))
             }
         } else {
             Text(
-                "Este dispositivo administra el router: no se ofrece bloquearlo ni despertarlo.",
+                tr("Este dispositivo administra el router: no se ofrece bloquearlo ni despertarlo."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (!client.self && !client.blockable) {
             Text(
-                "El router no permite bloquear este cliente. En un AP, los clientes por cable solo se bloquean desde el gateway.",
+                tr("El router no permite bloquear este cliente. En un AP, los clientes por cable solo se bloquean desde el gateway."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -405,9 +407,9 @@ private fun ClientDetail(client: ClientDto, state: ClientsState, viewModel: Shel
         if (!client.self && reservation == ReservationAction.Unavailable && !client.reserved) {
             Text(
                 if (client.ip.isNullOrBlank()) {
-                    "Sin IP actual no se puede fijar una reserva."
+                    tr("Sin IP actual no se puede fijar una reserva.")
                 } else {
-                    "El router no marca este cliente como reservable."
+                    tr("El router no marca este cliente como reservable.")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -461,12 +463,12 @@ private fun TrafficDetail(client: ClientDto) {
     val total = (rx + tx).coerceAtLeast(1)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Tráfico de esta conexión", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Total ${Formats.bytes(rx + tx)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+            Text(tr("Tráfico de esta conexión"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("Total {0}", Formats.bytes(rx + tx)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(NetGripIcons.ArrowDown, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.netGrip.chartRx)
-            Text("Subida", Modifier.width(52.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("Subida"), Modifier.width(52.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Box(Modifier.weight(1f)) {
                 MeterBar(rx.toFloat() / total, MaterialTheme.netGrip.chartRx)
             }
@@ -474,7 +476,7 @@ private fun TrafficDetail(client: ClientDto) {
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(NetGripIcons.ArrowUp, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.netGrip.chartTx)
-            Text("Bajada", Modifier.width(52.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("Bajada"), Modifier.width(52.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Box(Modifier.weight(1f)) {
                 MeterBar(tx.toFloat() / total, MaterialTheme.netGrip.chartTx)
             }
@@ -514,11 +516,11 @@ private fun EditClientDialog(
     val busy = state.busyMac == client.mac.lowercase()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nombre y tipo") },
+        title = { Text(tr("Nombre y tipo")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "El nombre sustituye al que anuncia el cliente. Déjalo vacío para volver al original.",
+                    tr("El nombre sustituye al que anuncia el cliente. Déjalo vacío para volver al original."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -527,10 +529,10 @@ private fun EditClientDialog(
                     onValueChange = { name = it.take(ClientMetaRules.MAX_NAME) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("Nombre") },
-                    supportingText = { Text("${name.length}/${ClientMetaRules.MAX_NAME} caracteres") },
+                    label = { Text(tr("Nombre")) },
+                    supportingText = { Text(tr("{0}/{1} caracteres", name.length, ClientMetaRules.MAX_NAME)) },
                 )
-                Text("Tipo de dispositivo", style = MaterialTheme.typography.titleSmall)
+                Text(tr("Tipo de dispositivo"), style = MaterialTheme.typography.titleSmall)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -569,10 +571,10 @@ private fun EditClientDialog(
             Button(
                 onClick = { onSave(name, deviceType) },
                 enabled = !busy,
-            ) { Text("Guardar") }
+            ) { Text(tr("Guardar")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancelar")) }
         },
     )
 }
@@ -590,18 +592,18 @@ private fun BlockClientDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { IconTile(NetGripIcons.Ban, Tone.DANGER) },
-        title = { Text("Bloquear ${client.name.ifBlank { client.mac }}") },
+        title = { Text(tr("Bloquear {0}", client.name.ifBlank { client.mac })) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     if (cable) {
-                        "El router añadirá una regla de firewall que rechaza el tráfico de este cliente. El cambio recarga el firewall y se puede deshacer."
+                        tr("El router añadirá una regla de firewall que rechaza el tráfico de este cliente. El cambio recarga el firewall y se puede deshacer.")
                     } else {
-                        "El router meterá la MAC en la lista de bloqueo del WiFi. El cliente se desconectará: si lo bloqueas en todas las bandas, dejará de aparecer en esta lista y solo podrás desbloquearlo desde el panel web."
+                        tr("El router meterá la MAC en la lista de bloqueo del WiFi. El cliente se desconectará: si lo bloqueas en todas las bandas, dejará de aparecer en esta lista y solo podrás desbloquearlo desde el panel web.")
                     },
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Text("Alcance", style = MaterialTheme.typography.titleSmall)
+                Text(tr("Alcance"), style = MaterialTheme.typography.titleSmall)
                 options.forEach { option ->
                     Row(
                         modifier = Modifier
@@ -630,10 +632,10 @@ private fun BlockClientDialog(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError,
                 ),
-            ) { Text("Bloquear") }
+            ) { Text(tr("Bloquear")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancelar")) }
         },
     )
 }
@@ -649,22 +651,26 @@ private fun ReserveClientDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { IconTile(NetGripIcons.Pin, Tone.ACCENT) },
-        title = { Text(if (fix) "Fijar la IP actual" else "Quitar la reserva de IP") },
+        title = { Text(if (fix) tr("Fijar la IP actual") else tr("Quitar la reserva de IP")) },
         text = {
             Text(
                 if (fix) {
-                    "El router reservará ${(action as ReservationAction.SetCurrentIp).ip} para ${client.name.ifBlank { client.mac }} en el DHCP. El cliente mantiene la conexión y podrás quitar la reserva después."
+                    tr(
+                        tr("El router reservará {0} para {1} en el DHCP. El cliente mantiene la conexión y podrás quitar la reserva después."),
+                        (action as ReservationAction.SetCurrentIp).ip,
+                        client.name.ifBlank { client.mac },
+                    )
                 } else {
-                    "El cliente volverá a recibir una IP por DHCP y puede cambiar de dirección al renovar la concesión. La conectividad no se corta."
+                    tr("El cliente volverá a recibir una IP por DHCP y puede cambiar de dirección al renovar la concesión. La conectividad no se corta.")
                 },
                 style = MaterialTheme.typography.bodySmall,
             )
         },
         confirmButton = {
-            Button(onClick = onConfirm) { Text(if (fix) "Fijar IP" else "Quitar reserva") }
+            Button(onClick = onConfirm) { Text(if (fix) tr("Fijar IP") else tr("Quitar reserva")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancelar")) }
         },
     )
 }

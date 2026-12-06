@@ -1,6 +1,7 @@
 package dev.gnacho.netgrip.domain.sites
 
 import kotlinx.serialization.Serializable
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Un router guardado en la app. La cookie de sesion no vive aqui: se guarda
@@ -94,7 +95,8 @@ data class SavedSites(
 /** Identificadores estables y reglas de alta de redes y dispositivos. */
 object SiteRules {
 
-    const val DEFAULT_NETWORK_NAME = "Mi red"
+    val DEFAULT_NETWORK_NAME: String
+        get() = tr("Mi red")
 
     /** Id estable de un dispositivo a partir de su URL, para no duplicarlo. */
     fun deviceId(url: String): String = "dev-" + slug(normalizeUrl(url)).ifBlank { "router" }

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import dev.gnacho.netgrip.i18n.tr
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,10 +43,10 @@ fun ManualEntrySheet(onDismiss: () -> Unit, onContinue: (String) -> Unit) {
                 .imePadding()
                 .padding(horizontal = 24.dp, vertical = 12.dp),
         ) {
-            Text("Añadir router a mano", style = MaterialTheme.typography.titleLarge)
+            Text(tr("Añadir router a mano"), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Escribe la dirección HTTP o HTTPS del router con NetGrip instalado.",
+                tr("Escribe la dirección HTTP o HTTPS del router con NetGrip instalado."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -56,11 +57,11 @@ fun ManualEntrySheet(onDismiss: () -> Unit, onContinue: (String) -> Unit) {
                     url = it
                     showError = false
                 },
-                label = { Text("Dirección") },
+                label = { Text(tr("Dirección")) },
                 placeholder = { Text("http://192.168.1.1:8080") },
                 isError = showError,
                 supportingText = {
-                    if (showError) Text("Escribe una URL válida, con host y puerto válido si lo incluye.")
+                    if (showError) Text(tr("Escribe una URL válida, con host y puerto válido si lo incluye."))
                 },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Uri,
@@ -79,7 +80,7 @@ fun ManualEntrySheet(onDismiss: () -> Unit, onContinue: (String) -> Unit) {
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                 ) {
-                    Text("Cancelar")
+                    Text(tr("Cancelar"))
                 }
                 Button(
                     onClick = {
@@ -88,7 +89,7 @@ fun ManualEntrySheet(onDismiss: () -> Unit, onContinue: (String) -> Unit) {
                     },
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                 ) {
-                    Text("Continuar")
+                    Text(tr("Continuar"))
                 }
             }
             Spacer(Modifier.height(8.dp))

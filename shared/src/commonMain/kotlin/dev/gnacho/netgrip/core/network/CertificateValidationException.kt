@@ -1,4 +1,5 @@
 package dev.gnacho.netgrip.core.network
+import dev.gnacho.netgrip.i18n.tr
 
 sealed class CertificateValidationException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
@@ -29,7 +30,7 @@ fun Throwable.certificateValidationException(): CertificateValidationException? 
     return null
 }
 
-const val SELF_SIGNED_UNSUPPORTED_MESSAGE =
-    "Los certificados autofirmados no están soportados en iOS. Usa HTTP o un certificado válido."
+val SELF_SIGNED_UNSUPPORTED_MESSAGE: String
+    get() = tr("Los certificados autofirmados no están soportados en iOS. Usa HTTP o un certificado válido.")
 
 private const val MAX_CAUSE_DEPTH = 16

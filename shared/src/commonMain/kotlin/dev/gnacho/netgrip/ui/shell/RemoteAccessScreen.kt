@@ -52,6 +52,7 @@ import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.common.ToggleRow
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Acceso al router desde fuera de casa. Tailscale es el camino recomendado
@@ -124,23 +125,23 @@ fun RemoteAccessScreen(viewModel: ShellViewModel) {
 @Composable
 private fun RecommendationCard() {
     NetGripCard(
-        eyebrow = "Recomendado",
-        title = "Tailscale para entrar desde fuera",
-        subtitle = "Sin abrir puertos ni exponer el panel",
+        eyebrow = tr("Recomendado"),
+        title = tr("Tailscale para entrar desde fuera"),
+        subtitle = tr("Sin abrir puertos ni exponer el panel"),
         icon = NetGripIcons.Shield,
         iconTone = Tone.SUCCESS,
     ) {
         Text(
-            "Tailscale crea una red privada entre tus dispositivos y el router, " +
-                "aunque la operadora te cambie la IP. Es la vía más simple y la única " +
-                "que no publica el panel en Internet.",
+            tr("Tailscale crea una red privada entre tus dispositivos y el router, ") +
+                tr("aunque la operadora te cambie la IP. Es la vía más simple y la única ") +
+                tr("que no publica el panel en Internet."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.size(8.dp))
         Text(
-            "WireGuard es la alternativa si ya lo usas y tienes IP fija o puerto abierto. " +
-                "Abrir el panel o el SSH a Internet es el último recurso.",
+            tr("WireGuard es la alternativa si ya lo usas y tienes IP fija o puerto abierto. ") +
+                tr("Abrir el panel o el SSH a Internet es el último recurso."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -155,21 +156,21 @@ private fun TailscaleCard(
 ) {
     val uriHandler = LocalUriHandler.current
     NetGripCard(
-        eyebrow = "Red privada",
-        title = "Tailscale",
+        eyebrow = tr("Red privada"),
+        title = tr("Tailscale"),
         subtitle = when {
-            tailscale == null -> "Sin datos de Tailscale"
-            !tailscale.installed -> "No instalado en el router"
-            tailscale.running -> "Conectado"
-            tailscale.state == "NeedsLogin" -> "Falta iniciar sesión"
-            else -> "Detenido"
+            tailscale == null -> tr("Sin datos de Tailscale")
+            !tailscale.installed -> tr("No instalado en el router")
+            tailscale.running -> tr("Conectado")
+            tailscale.state == "NeedsLogin" -> tr("Falta iniciar sesión")
+            else -> tr("Detenido")
         },
         icon = NetGripIcons.Shield,
         iconTone = if (tailscale?.running == true) Tone.SUCCESS else Tone.NEUTRAL,
     ) {
         if (tailscale == null) {
             Text(
-                "El router no respondió al estado de Tailscale.",
+                tr("El router no respondió al estado de Tailscale."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -177,8 +178,8 @@ private fun TailscaleCard(
         }
         if (!tailscale.installed) {
             Text(
-                "Instala el paquete Tailscale en el router desde la consola. " +
-                    "Después podrás encenderlo aquí.",
+                tr("Instala el paquete Tailscale en el router desde la consola. ") +
+                    tr("Después podrás encenderlo aquí."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -186,7 +187,7 @@ private fun TailscaleCard(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Pill(
-                if (tailscale.running) "En marcha" else "Parado",
+                if (tailscale.running) tr("En marcha") else tr("Parado"),
                 if (tailscale.running) Tone.SUCCESS else Tone.NEUTRAL,
             )
             tailscale.ips.forEach { ip -> Pill(ip, Tone.TEAL, dot = false) }
@@ -194,7 +195,7 @@ private fun TailscaleCard(
         if (tailscale.authUrl.isNotBlank()) {
             Spacer(Modifier.size(8.dp))
             Banner(
-                "Falta autorizar este equipo en tu cuenta de Tailscale.",
+                tr("Falta autorizar este equipo en tu cuenta de Tailscale."),
                 Tone.WARN,
             )
             Spacer(Modifier.size(8.dp))
@@ -202,7 +203,7 @@ private fun TailscaleCard(
                 onClick = { uriHandler.openUri(tailscale.authUrl) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-            ) { Text("Abrir la página de autorización") }
+            ) { Text(tr("Abrir la página de autorización")) }
         }
         Spacer(Modifier.size(10.dp))
         if (tailscale.running) {
@@ -211,7 +212,7 @@ private fun TailscaleCard(
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-            ) { Text("Detener Tailscale") }
+            ) { Text(tr("Detener Tailscale")) }
         } else {
             OutlinedButton(
                 onClick = { onToggle(true) },
@@ -222,7 +223,7 @@ private fun TailscaleCard(
                 if (busy) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Conectar Tailscale")
+                    Text(tr("Conectar Tailscale"))
                 }
             }
         }
@@ -232,20 +233,20 @@ private fun TailscaleCard(
 @Composable
 private fun WireGuardCard(wireguard: WireGuardDto?) {
     NetGripCard(
-        eyebrow = "VPN propia",
-        title = "WireGuard",
+        eyebrow = tr("VPN propia"),
+        title = tr("WireGuard"),
         subtitle = when {
-            wireguard == null -> "Sin datos de WireGuard"
-            !wireguard.installed -> "No instalado"
-            !wireguard.active -> "Servidor desactivado"
-            else -> "Servidor activo en el puerto ${wireguard.port.ifBlank { "?" }}"
+            wireguard == null -> tr("Sin datos de WireGuard")
+            !wireguard.installed -> tr("No instalado")
+            !wireguard.active -> tr("Servidor desactivado")
+            else -> tr("Servidor activo en el puerto {0}", wireguard.port.ifBlank { "?" })
         },
         icon = NetGripIcons.Shield,
         iconTone = if (wireguard?.active == true) Tone.TEAL else Tone.NEUTRAL,
     ) {
         if (wireguard == null) {
             Text(
-                "Este router no respondió al estado de WireGuard.",
+                tr("Este router no respondió al estado de WireGuard."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -253,20 +254,20 @@ private fun WireGuardCard(wireguard: WireGuardDto?) {
         }
         if (!wireguard.installed) {
             Text(
-                "WireGuard no está instalado. Se configura desde la consola del router.",
+                tr("WireGuard no está instalado. Se configura desde la consola del router."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             return@NetGripCard
         }
-        InfoRow("Peers", wireguard.peers.size.toString())
-        wireguard.endpoint.takeIf { it.isNotBlank() }?.let { InfoRow("Endpoint", it, mono = true) }
-        wireguard.address.takeIf { it.isNotBlank() }?.let { InfoRow("Dirección", it, mono = true) }
+        InfoRow(tr("Peers"), wireguard.peers.size.toString())
+        wireguard.endpoint.takeIf { it.isNotBlank() }?.let { InfoRow(tr("Endpoint"), it, mono = true) }
+        wireguard.address.takeIf { it.isNotBlank() }?.let { InfoRow(tr("Dirección"), it, mono = true) }
         if (wireguard.endpoint.isBlank()) {
             Spacer(Modifier.size(8.dp))
             Banner(
-                "Sin endpoint configurado, los clientes usan la IP de la operadora y la VPN " +
-                    "deja de funcionar cuando cambia. Configura un DDNS y el endpoint desde el panel web.",
+                tr("Sin endpoint configurado, los clientes usan la IP de la operadora y la VPN ") +
+                    tr("deja de funcionar cuando cambia. Configura un DDNS y el endpoint desde el panel web."),
                 Tone.WARN,
             )
         }
@@ -278,7 +279,7 @@ private fun WireGuardCard(wireguard: WireGuardDto?) {
             }
             if (wireguard.peers.size > 3) {
                 Text(
-                    "y ${wireguard.peers.size - 3} más",
+                    tr("y {0} más", wireguard.peers.size - 3),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -290,20 +291,20 @@ private fun WireGuardCard(wireguard: WireGuardDto?) {
 @Composable
 private fun OpenVpnCard(openvpn: dev.gnacho.netgrip.data.dto.OpenVpnDto?) {
     NetGripCard(
-        eyebrow = "VPN propia",
-        title = "OpenVPN",
+        eyebrow = tr("VPN propia"),
+        title = tr("OpenVPN"),
         subtitle = when {
-            openvpn == null -> "Sin datos de OpenVPN"
-            !openvpn.installed -> "No instalado"
-            !openvpn.active -> "Servidor desactivado"
-            else -> "Servidor activo en el puerto ${openvpn.port.ifBlank { "?" }}"
+            openvpn == null -> tr("Sin datos de OpenVPN")
+            !openvpn.installed -> tr("No instalado")
+            !openvpn.active -> tr("Servidor desactivado")
+            else -> tr("Servidor activo en el puerto {0}", openvpn.port.ifBlank { "?" })
         },
         icon = NetGripIcons.Shield,
         iconTone = if (openvpn?.active == true) Tone.TEAL else Tone.NEUTRAL,
     ) {
         if (openvpn == null) {
             Text(
-                "Este router no respondió al estado de OpenVPN.",
+                tr("Este router no respondió al estado de OpenVPN."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -311,19 +312,19 @@ private fun OpenVpnCard(openvpn: dev.gnacho.netgrip.data.dto.OpenVpnDto?) {
         }
         if (!openvpn.installed) {
             Text(
-                "OpenVPN no está instalado. Se configura desde la consola del router.",
+                tr("OpenVPN no está instalado. Se configura desde la consola del router."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             return@NetGripCard
         }
-        openvpn.publicHost.takeIf { it.isNotBlank() }?.let { InfoRow("Host público", it, mono = true) }
-        openvpn.subnet.takeIf { it.isNotBlank() }?.let { InfoRow("Subred", it, mono = true) }
+        openvpn.publicHost.takeIf { it.isNotBlank() }?.let { InfoRow(tr("Host público"), it, mono = true) }
+        openvpn.subnet.takeIf { it.isNotBlank() }?.let { InfoRow(tr("Subred"), it, mono = true) }
         if (openvpn.publicHost.isBlank()) {
             Spacer(Modifier.size(8.dp))
             Banner(
-                "Sin host público, los clientes apuntan a la IP de la operadora y dejan de " +
-                    "conectar cuando cambia.",
+                tr("Sin host público, los clientes apuntan a la IP de la operadora y dejan de ") +
+                    tr("conectar cuando cambia."),
                 Tone.WARN,
             )
         }
@@ -334,21 +335,21 @@ private fun OpenVpnCard(openvpn: dev.gnacho.netgrip.data.dto.OpenVpnDto?) {
 private fun DdnsCard(state: RemoteState, busy: Boolean, onForce: () -> Unit) {
     val ddns = state.ddns
     NetGripCard(
-        eyebrow = "Nombre fijo",
-        title = "DDNS",
+        eyebrow = tr("Nombre fijo"),
+        title = tr("DDNS"),
         subtitle = when {
-            ddns == null -> "Sin datos de DDNS"
-            !ddns.installed -> "No instalado"
-            ddns.entries.isEmpty() -> "Sin nombres configurados"
-            ddns.entries.size == 1 -> "1 nombre"
-            else -> "${ddns.entries.size} nombres"
+            ddns == null -> tr("Sin datos de DDNS")
+            !ddns.installed -> tr("No instalado")
+            ddns.entries.isEmpty() -> tr("Sin nombres configurados")
+            ddns.entries.size == 1 -> tr("1 nombre")
+            else -> tr("{0} nombres", ddns.entries.size)
         },
         icon = NetGripIcons.Globe,
         iconTone = Tone.VIOLET,
     ) {
         if (ddns == null) {
             Text(
-                "Este router no respondió al estado de DDNS.",
+                tr("Este router no respondió al estado de DDNS."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -356,8 +357,8 @@ private fun DdnsCard(state: RemoteState, busy: Boolean, onForce: () -> Unit) {
         }
         if (!ddns.installed) {
             Text(
-                "ddns-scripts no está instalado. Sin nombre fijo, WireGuard y OpenVPN " +
-                    "dependen de una IP que cambia.",
+                tr("ddns-scripts no está instalado. Sin nombre fijo, WireGuard y OpenVPN ") +
+                    tr("dependen de una IP que cambia."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -369,7 +370,7 @@ private fun DdnsCard(state: RemoteState, busy: Boolean, onForce: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(entry.domain.ifBlank { entry.section }, style = MaterialTheme.typography.titleSmall)
                     Text(
-                        entry.serviceName.ifBlank { "sin servicio" } +
+                        entry.serviceName.ifBlank { tr("sin servicio") } +
                             entry.lastUpdate.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -377,18 +378,20 @@ private fun DdnsCard(state: RemoteState, busy: Boolean, onForce: () -> Unit) {
                 }
                 Pill(
                     when {
-                        !entry.enabled -> "Apagado"
-                        entry.running -> "En marcha"
-                        else -> "Parado"
+                        !entry.enabled -> tr("Apagado")
+                        entry.running -> tr("En marcha")
+                        else -> tr("Parado")
                     },
                     if (entry.running) Tone.SUCCESS else Tone.NEUTRAL,
                 )
             }
-            InfoRow("IP registrada", entry.registeredIp.ifBlank { "Sin dato" }, mono = true)
+            InfoRow(tr("IP registrada"), entry.registeredIp.ifBlank { tr("Sin dato") }, mono = true)
             if (ddns.wanIp.isNotBlank() && entry.registeredIp.isNotBlank() && entry.registeredIp != ddns.wanIp) {
                 Banner(
-                    "La IP registrada no coincide con la WAN actual (${ddns.wanIp}). " +
-                        "Fuerza la actualización o revisa las credenciales del proveedor.",
+                    tr(
+                        tr("La IP registrada no coincide con la WAN actual ({0}). Fuerza la actualización o revisa las credenciales del proveedor."),
+                        ddns.wanIp,
+                    ),
                     Tone.WARN,
                 )
             }
@@ -406,7 +409,7 @@ private fun DdnsCard(state: RemoteState, busy: Boolean, onForce: () -> Unit) {
                 } else {
                     Icon(NetGripIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Forzar actualización")
+                    Text(tr("Forzar actualización"))
                 }
             }
         }
@@ -422,15 +425,15 @@ private fun ExposureCard(
     var confirm by remember { mutableStateOf<ExposureKind?>(null) }
 
     NetGripCard(
-        eyebrow = "Último recurso",
-        title = "Exposición a Internet",
-        subtitle = "Permite conexiones desde cualquier red",
+        eyebrow = tr("Último recurso"),
+        title = tr("Exposición a Internet"),
+        subtitle = tr("Permite conexiones desde cualquier red"),
         icon = NetGripIcons.Warning,
         iconTone = Tone.DANGER,
     ) {
         if (exposure == null) {
             Text(
-                "Sin datos de exposición. Esta tarjeta solo aplica en el router principal.",
+                tr("Sin datos de exposición. Esta tarjeta solo aplica en el router principal."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -438,37 +441,37 @@ private fun ExposureCard(
         }
         if (!exposure.applicable) {
             Text(
-                "Este equipo no es la puerta de enlace, así que no tiene reglas de entrada desde la WAN.",
+                tr("Este equipo no es la puerta de enlace, así que no tiene reglas de entrada desde la WAN."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             return@NetGripCard
         }
         Text(
-            "Cada permiso abre un servicio del router a Internet. Tailscale no necesita ninguno.",
+            tr("Cada permiso abre un servicio del router a Internet. Tailscale no necesita ninguno."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.size(8.dp))
         ToggleRow(
-            title = "Responder a ping",
-            subtitle = "Permite descubrir el router desde fuera.",
+            title = tr("Responder a ping"),
+            subtitle = tr("Permite descubrir el router desde fuera."),
             checked = exposure.pingWan,
             enabled = !busy,
             onChange = { enabled -> confirm = ExposureKind.Ping(enabled) },
         )
         Spacer(Modifier.size(8.dp))
         ToggleRow(
-            title = "Panel por HTTPS desde Internet",
-            subtitle = "Publica el panel en la WAN. Solo con una contraseña fuerte.",
+            title = tr("Panel por HTTPS desde Internet"),
+            subtitle = tr("Publica el panel en la WAN. Solo con una contraseña fuerte."),
             checked = exposure.remoteHttps,
             enabled = !busy,
             onChange = { enabled -> confirm = ExposureKind.Https(enabled) },
         )
         Spacer(Modifier.size(8.dp))
         ToggleRow(
-            title = "SSH desde Internet",
-            subtitle = "Abre el puerto de administración. Es el más peligroso.",
+            title = tr("SSH desde Internet"),
+            subtitle = tr("Abre el puerto de administración. Es el más peligroso."),
             checked = exposure.remoteSsh,
             enabled = !busy,
             onChange = { enabled -> confirm = ExposureKind.Ssh(enabled) },
@@ -496,28 +499,28 @@ private sealed class ExposureKind(val on: Boolean, val request: RemoteAccessRequ
 }
 
 private fun ExposureKind.title(): String = when (this) {
-    is ExposureKind.Ping -> if (on) "Permitir ping desde Internet" else "Dejar de responder a ping"
-    is ExposureKind.Https -> if (on) "Publicar el panel en Internet" else "Cerrar el panel a Internet"
-    is ExposureKind.Ssh -> if (on) "Abrir SSH a Internet" else "Cerrar SSH a Internet"
+    is ExposureKind.Ping -> if (on) tr("Permitir ping desde Internet") else tr("Dejar de responder a ping")
+    is ExposureKind.Https -> if (on) tr("Publicar el panel en Internet") else tr("Cerrar el panel a Internet")
+    is ExposureKind.Ssh -> if (on) tr("Abrir SSH a Internet") else tr("Cerrar SSH a Internet")
 }
 
 private fun ExposureKind.body(): String = when (this) {
     is ExposureKind.Ping -> if (on) {
-        "El router responderá a ping desde cualquier red. Ayuda a diagnosticar, pero revela que existe."
+        tr("El router responderá a ping desde cualquier red. Ayuda a diagnosticar, pero revela que existe.")
     } else {
-        "El router dejará de responder a ping desde la WAN."
+        tr("El router dejará de responder a ping desde la WAN.")
     }
     is ExposureKind.Https -> if (on) {
-        "El panel quedará accesible desde Internet por HTTPS. Cualquiera que conozca la IP o el nombre " +
-            "podrá intentar entrar: usa una contraseña fuerte y valora Tailscale en su lugar."
+        tr("El panel quedará accesible desde Internet por HTTPS. Cualquiera que conozca la IP o el nombre ") +
+            tr("podrá intentar entrar: usa una contraseña fuerte y valora Tailscale en su lugar.")
     } else {
-        "El panel dejará de aceptar conexiones desde Internet. Las locales siguen igual."
+        tr("El panel dejará de aceptar conexiones desde Internet. Las locales siguen igual.")
     }
     is ExposureKind.Ssh -> if (on) {
-        "El SSH del router quedará abierto a Internet. Es el servicio más atacado: si no lo necesitas " +
-            "de verdad, usa Tailscale."
+        tr("El SSH del router quedará abierto a Internet. Es el servicio más atacado: si no lo necesitas ") +
+            tr("de verdad, usa Tailscale.")
     } else {
-        "El SSH dejará de aceptar conexiones desde Internet."
+        tr("El SSH dejará de aceptar conexiones desde Internet.")
     }
 }
 
@@ -544,8 +547,8 @@ private fun ExposureDialog(kind: ExposureKind, onDismiss: () -> Unit, onConfirm:
                 } else {
                     ButtonDefaults.buttonColors()
                 },
-            ) { Text(if (opening) "Abrir" else "Cerrar") }
+            ) { Text(if (opening) tr("Abrir") else tr("Cerrar")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancelar")) } },
     )
 }

@@ -2,6 +2,7 @@ package dev.gnacho.netgrip.data.dto
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import dev.gnacho.netgrip.i18n.tr
 
 /** GET /api/diagnostics/selftest. */
 @Serializable
@@ -116,8 +117,8 @@ sealed interface DiagnosticsOutcome {
     /** Texto plano para pintar y copiar. */
     fun lines(): List<String> = when (this) {
         is Ping -> buildList {
-            add("ping ${value.host}: ${value.received}/${value.sent} respuestas, ${value.lossPct}% perdidas")
-            if (value.missingTool.isNotBlank()) add("herramienta ausente: ${value.missingTool}")
+            add(tr("ping {0}: {1}/{2} respuestas, {3}% perdidas", value.host, value.received, value.sent, value.lossPct))
+            if (value.missingTool.isNotBlank()) add(tr("herramienta ausente: {0}", value.missingTool))
             value.samples.forEach { sample ->
                 add(
                     if (sample.error) {
@@ -128,12 +129,12 @@ sealed interface DiagnosticsOutcome {
                 )
             }
             if (value.received > 0) {
-                add("min ${value.minMs} · media ${value.avgMs} · max ${value.maxMs} ms")
+                add(tr("min {0} · media {1} · max {2} ms", value.minMs, value.avgMs, value.maxMs))
             }
         }
         is Trace -> buildList {
             add("traceroute ${value.host}")
-            if (value.missingTool.isNotBlank()) add("herramienta ausente: ${value.missingTool}")
+            if (value.missingTool.isNotBlank()) add(tr("herramienta ausente: {0}", value.missingTool))
             value.hops.forEach { hop ->
                 add(
                     "${hop.hop} ${hop.host.ifBlank { hop.raw }} " +
@@ -143,14 +144,14 @@ sealed interface DiagnosticsOutcome {
         }
         is Dns -> buildList {
             add("dns ${value.query}" + value.resolver.takeIf { it.isNotBlank() }?.let { " via $it" }.orEmpty())
-            if (value.missingTool.isNotBlank()) add("herramienta ausente: ${value.missingTool}")
+            if (value.missingTool.isNotBlank()) add(tr("herramienta ausente: {0}", value.missingTool))
             value.answers.forEach { answer ->
                 add("${answer.name} ${answer.type} ${answer.value}")
             }
             if (value.answers.isEmpty() && value.raw.isNotBlank()) add(value.raw)
         }
         is Tcp -> listOf(
-            "tcp ${value.host}:${value.port}: " + (if (value.open) "abierto" else "cerrado o inalcanzable") +
+            "tcp ${value.host}:${value.port}: " + (if (value.open) tr("abierto") else tr("cerrado o inalcanzable")) +
                 value.error.takeIf { it.isNotBlank() }?.let { " (${it})" }.orEmpty(),
         )
     }

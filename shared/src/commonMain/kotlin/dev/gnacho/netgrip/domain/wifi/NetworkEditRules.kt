@@ -1,4 +1,5 @@
 package dev.gnacho.netgrip.domain.wifi
+import dev.gnacho.netgrip.i18n.tr
 
 /**
  * Reglas de las redes de invitados e IoT: mismas reglas de nombre y clave que
@@ -10,9 +11,9 @@ object NetworkEditRules {
     val bands = listOf("both", "2g", "5g")
 
     fun bandLabel(band: String): String = when (band.lowercase()) {
-        "both" -> "2,4 y 5 GHz"
-        "2g" -> "2,4 GHz"
-        "5g" -> "5 GHz"
+        "both" -> tr("2,4 y 5 GHz")
+        "2g" -> tr("2,4 GHz")
+        "5g" -> tr("5 GHz")
         else -> band
     }
 
@@ -30,9 +31,9 @@ object NetworkEditRules {
         if (!enabled) return null
         WifiEditRules.ssidError(ssid)?.let { return it }
         return when {
-            key.isEmpty() -> if (keyRequired) "La clave no puede quedar vacía" else null
-            key.length < 8 -> "La clave necesita al menos 8 caracteres"
-            key.length > 63 -> "La clave no puede pasar de 63 caracteres"
+            key.isEmpty() -> if (keyRequired) tr("La clave no puede quedar vacía") else null
+            key.length < 8 -> tr("La clave necesita al menos 8 caracteres")
+            key.length > 63 -> tr("La clave no puede pasar de 63 caracteres")
             else -> null
         }
     }
@@ -48,23 +49,23 @@ object NetworkEditRules {
         val value = subnet.trim()
         if (value.isEmpty()) return null
         val parts = value.split(".")
-        if (parts.size != 4) return "Escribe una IPv4, por ejemplo 192.168.9.1"
-        val octets = parts.map { it.toIntOrNull() ?: return "Escribe una IPv4, por ejemplo 192.168.9.1" }
+        if (parts.size != 4) return tr("Escribe una IPv4, por ejemplo 192.168.9.1")
+        val octets = parts.map { it.toIntOrNull() ?: return tr("Escribe una IPv4, por ejemplo 192.168.9.1") }
         if (octets.any { it < 0 || it > 255 }) {
-            return "Cada número de la IPv4 va de 0 a 255"
+            return tr("Cada número de la IPv4 va de 0 a 255")
         }
         val last = octets.last()
         if (last == 0 || last == 255) {
-            return "Esa dirección es de red o de broadcast, usa otra"
+            return tr("Esa dirección es de red o de broadcast, usa otra")
         }
         return null
     }
 
     /** Resumen de la red tal como se muestra en la tarjeta. */
     fun summary(enabled: Boolean, ssid: String, clients: Int): String = when {
-        !enabled -> "Desactivada"
-        ssid.isBlank() -> "Sin nombre configurado"
-        clients == 1 -> "$ssid · 1 cliente"
-        else -> "$ssid · $clients clientes"
+        !enabled -> tr("Desactivada")
+        ssid.isBlank() -> tr("Sin nombre configurado")
+        clients == 1 -> tr("{0} · 1 cliente", ssid)
+        else -> tr("{0} · {1} clientes", ssid, clients)
     }
 }

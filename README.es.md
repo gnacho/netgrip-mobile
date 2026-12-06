@@ -38,7 +38,7 @@ Una pestaña de Flota lista los routers que el panel gestiona juntos, comprueba 
 
 Una pestaña de Almacenamiento lista los discos que ve el router y los monta o desmonta: el diálogo de montaje pide el punto de montaje y un interruptor de solo lectura, y solo se desmontan los montajes creados desde el panel, así que uno hecho a mano se muestra sin botón. Detalle en [docs/storage.md](docs/storage.md).
 
-Pasan 380 tests de host de Android y la compilación del APK de depuración. Las pruebas en emulador están hechas contra una API simulada, y las pestañas de tráfico, flota y almacenamiento se han comprobado contra un AX9000 real a través de un puente local que respondía al login con una sesión del panel: todo lo que muestran venía del router.
+Pasan 410 tests de host de Android y la compilación del APK de depuración. Las pruebas en emulador están hechas contra una API simulada, y las pestañas de tráfico, flota y almacenamiento se han comprobado contra un AX9000 real a través de un puente local que respondía al login con una sesión del panel: todo lo que muestran venía del router.
 
 El shell está descrito en [docs/readonly-shell.md](docs/readonly-shell.md), las escrituras en [docs/client-writes.md](docs/client-writes.md), las de WiFi en [docs/wifi-writes.md](docs/wifi-writes.md), las lecturas de tráfico en [docs/traffic.md](docs/traffic.md), las de sistema en [docs/system-actions.md](docs/system-actions.md), el acceso remoto en [docs/remote-access.md](docs/remote-access.md) y las redes y dispositivos en [docs/multi-network.md](docs/multi-network.md).
 
@@ -53,7 +53,7 @@ La app sigue el modelo de datos: la pantalla de inicio es el listado de redes, a
 
 ## Interfaz
 
-La app reproduce el sistema visual del panel web de NetGrip en vez de inventar otro: la misma paleta clara y oscura, espaciados, radios, bordes de tarjeta, pills y escala tipográfica, tomados de `app/src/index.css` del panel. La navegación es un menú lateral agrupado: fijo en pantallas anchas, rail en tablet y desplegable en el móvil. Los tres modos de tema se guardan en el dispositivo.
+La app reproduce el sistema visual del panel web de NetGrip en vez de inventar otro: la misma paleta clara y oscura, espaciados, radios, bordes de tarjeta, pills y escala tipográfica, tomados de `app/src/index.css` del panel. La navegación es un menú lateral agrupado: fijo en pantallas anchas, rail en tablet y desplegable en el móvil. Los tres modos de tema se guardan en el dispositivo. La interfaz está en castellano y en inglés: el idioma se elige en Ajustes o en la pantalla de bienvenida, se guarda en el dispositivo y se aplica sin reiniciar la app.
 
 Los iconos son los mismos vectores Lucide que usa el panel web, generados como `ImageVector` de Compose a partir de los SVG originales. No se empaqueta ningún pack de iconos, así que el resultado coincide sin sumar decenas de megas.
 

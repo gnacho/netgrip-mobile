@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.domain.sites.TransportRules
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.UiState
+import dev.gnacho.netgrip.i18n.tr
 
 @Composable
 fun AccessScreen(target: LoginTarget, viewModel: SessionViewModel, onBack: () -> Unit) {
@@ -61,7 +62,7 @@ fun AccessScreen(target: LoginTarget, viewModel: SessionViewModel, onBack: () ->
             enabled = !loading,
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
-            Text("Volver a resultados")
+            Text(tr("Volver a resultados"))
         }
         Column(
             modifier = Modifier
@@ -70,7 +71,7 @@ fun AccessScreen(target: LoginTarget, viewModel: SessionViewModel, onBack: () ->
         ) {
             Spacer(Modifier.height(14.dp))
             Text(
-                "Identifícate en tu router.",
+                tr("Identifícate en tu router."),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -108,7 +109,7 @@ fun AccessScreen(target: LoginTarget, viewModel: SessionViewModel, onBack: () ->
             if (TransportRules.isCleartextToRemote(if (url.contains("://")) url else "http://${url.trim()}")) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Dirección pública por HTTP: si el router no ofrece HTTPS, la contraseña viajaría sin cifrar. " +
+                    tr("Dirección pública por HTTP: si el router no ofrece HTTPS, la contraseña viajaría sin cifrar. ") +
                         "Usa https:// o entra por Tailscale.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
@@ -118,7 +119,7 @@ fun AccessScreen(target: LoginTarget, viewModel: SessionViewModel, onBack: () ->
             OutlinedTextField(
                 value = username,
                 onValueChange = { username = it },
-                label = { Text("Usuario") },
+                label = { Text(tr("Usuario")) },
                 enabled = !loading,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Ascii,
@@ -132,7 +133,7 @@ fun AccessScreen(target: LoginTarget, viewModel: SessionViewModel, onBack: () ->
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
-                label = { Text("Contraseña") },
+                label = { Text(tr("Contraseña")) },
                 enabled = !loading,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
@@ -145,14 +146,14 @@ fun AccessScreen(target: LoginTarget, viewModel: SessionViewModel, onBack: () ->
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "La contraseña no se guarda. NetGrip conserva únicamente la cookie de sesión, cifrada en el dispositivo.",
+                tr("La contraseña no se guarda. NetGrip conserva únicamente la cookie de sesión, cifrada en el dispositivo."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (target.routerName != null) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Antes de entrar, NetGrip comprueba HTTPS sin enviar tus credenciales.",
+                    tr("Antes de entrar, NetGrip comprueba HTTPS sin enviar tus credenciales."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -182,7 +183,7 @@ fun AccessScreen(target: LoginTarget, viewModel: SessionViewModel, onBack: () ->
                 )
                 Spacer(Modifier.size(8.dp))
             }
-            Text(if (loading) "Entrando" else "Entrar")
+            Text(if (loading) tr("Entrando") else tr("Entrar"))
         }
         Spacer(Modifier.height(12.dp))
     }
@@ -193,7 +194,7 @@ private fun RouterUrlField(url: String, onValueChange: (String) -> Unit, enabled
     OutlinedTextField(
         value = url,
         onValueChange = onValueChange,
-        label = { Text("URL del router") },
+        label = { Text(tr("URL del router")) },
         enabled = enabled,
         keyboardOptions = KeyboardOptions(
             keyboardType = KeyboardType.Uri,
@@ -208,8 +209,8 @@ private fun RouterUrlField(url: String, onValueChange: (String) -> Unit, enabled
 @Composable
 private fun LoginErrorState(state: UiState) {
     when (state) {
-        UiState.RouterUnreachable -> ErrorText("Router inalcanzable. Revisa la URL y la red.")
-        is UiState.RateLimited -> ErrorText("Demasiados intentos. Reintenta en ${state.retryAfterSeconds ?: "?"} s.")
+        UiState.RouterUnreachable -> ErrorText(tr("Router inalcanzable. Revisa la URL y la red."))
+        is UiState.RateLimited -> ErrorText(tr("Demasiados intentos. Reintenta en {0} s.", state.retryAfterSeconds ?: "?"))
         is UiState.Error -> ErrorText(state.message)
         else -> Unit
     }
