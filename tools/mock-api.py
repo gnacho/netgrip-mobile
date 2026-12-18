@@ -63,6 +63,21 @@ ESTADO = {
     "email": {"enabled": False, "host": "smtp.example.com", "port": 587,
               "security": "starttls", "user": "", "from": "router@example.com",
               "to": "yo@example.com", "password": ""},
+    "time": {"applicable": True, "zone": "Europe/Madrid", "posix_tz": "CET-1CEST,M3.5.0,M10.5.0/3",
+             "ntp_server": "0.openwrt.pool.ntp.org", "ntp_enabled": True, "ntp_synced": True,
+             "local_time": "2026-12-18T23:30:00+01:00", "utc": "2026-12-18T22:30:00Z",
+             "zones": [{"id": "Europe/Madrid", "label": "Europe/Madrid"},
+                       {"id": "Europe/Lisbon", "label": "Europe/Lisbon"},
+                       {"id": "Europe/London", "label": "Europe/London"},
+                       {"id": "America/New_York", "label": "America/New_York"}]},
+    "mdns": {"installed": True, "enabled": True, "running": True, "domain": "local"},
+    "ipv6": {"state": "enabled", "lan_ipv6": "fd42:1::1/60", "wan_ipv6": "2001:db8::2",
+             "odhcpd_enabled": True, "odhcpd_running": True, "ra_mode": "server",
+             "dhcpv6_mode": "server", "dnsmasq_running": True, "has_wan": True},
+    "leds": [{"section": "led_power", "name": "power", "sysfs": "blue:power",
+              "trigger": "default-on", "default_on": True, "brightness": 255, "on": True},
+             {"section": "led_wan", "name": "wan", "sysfs": "green:wan", "trigger": "netdev",
+              "dev": "wan", "default_on": False, "brightness": 255, "on": True}],
     "fleet": [{"id": "rt2", "name": "rt2", "address": "192.168.1.2", "reachable": True},
               {"id": "rt3", "name": "rt3", "address": "192.168.1.3", "reachable": False}],
     "sqm": {"installed": True, "web_ui_app": True, "has_wan": True, "active": True,
@@ -149,7 +164,6 @@ BASE = {
     "/api/ethports": {"ports": []},
     "/api/history": {"entries": []},
     "/api/access": {"https": False, "port": 8080},
-    "/api/mdns": {"enabled": False},
     "/api/selfupdate": {"available": True, "current": "0.79.99-mock",
                         "latest": "0.80.1", "notes": "Correcciones del panel"},
     "/api/logs": {"entries": [
@@ -390,6 +404,24 @@ class Handler(BaseHTTPRequestHandler):
                 ESTADO["confirm"] = None
                 self._send(200, {"pending": False})
             return
+        if path == "/api/time":
+            self._send(200, ESTADO["time"])
+            return
+        if path == "/api/mdns":
+            self._send(200, ESTADO["mdns"])
+            return
+        if path == "/api/ipv6":
+            self._send(200, ESTADO["ipv6"])
+            return
+        if path == "/api/leds":
+            self._send(200, {"applicable": True, "leds": ESTADO["leds"]})
+            return
+        if path == "/api/leds/edit":
+            self._send(200, {"applicable": True, "leds": ESTADO["leds"],
+                             "triggers": {"blue:power": ["none", "default-on", "heartbeat"],
+                                          "green:wan": ["none", "netdev"]},
+                             "devices": ["lan1", "wan"]})
+            return
         if path in ("/api/telegram", "/api/ntfy", "/api/diagnostics/selftest"):
             self._send(200, BASE[path])
             return
@@ -477,6 +509,38 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/email/test":
             self._send(200, {"ok": True})
+            return
+        if path == "/api/time":
+            reloj = ESTADO["time"]
+            if not body:
+                self._send(400, {"error": "nothing to change"})
+                return
+            if "zone" in body:
+                reloj["zone"] = body["zone"]
+            if "ntp_server" in body:
+                reloj["ntp_server"] = body["ntp_server"]
+            self._send(200, {"status": "applied", "rolled_back": False, "state": reloj})
+            return
+        if path == "/api/mdns":
+            mdns = ESTADO["mdns"]
+            mdns["enabled"] = bool(body.get("enabled", mdns["enabled"]))
+            mdns["running"] = mdns["enabled"]
+            self._send(200, {"status": "applied", "rolled_back": False, "state": mdns})
+            return
+        if path == "/api/ipv6":
+            red6 = ESTADO["ipv6"]
+            red6["state"] = "enabled" if body.get("enabled") else "disabled"
+            red6["odhcpd_running"] = red6["state"] == "enabled"
+            self._send(200, {"status": "applied", "rolled_back": False, "state": red6})
+            return
+        if path == "/api/leds/edit":
+            apagar = bool(body.get("off"))
+            for led in ESTADO["leds"]:
+                led["brightness"] = 0 if apagar else 255
+                led["on"] = not apagar
+            self._send(200, {"status": "applied", "rolled_back": False,
+                             "state": {"applicable": True, "leds": ESTADO["leds"],
+                                       "triggers": {}, "devices": []}})
             return
         if path == "/api/sqm/test":
             entry = {"baseline_ms": 12.0, "loaded_ms": 52.0, "delta_ms": 40.0, "grade": "C",

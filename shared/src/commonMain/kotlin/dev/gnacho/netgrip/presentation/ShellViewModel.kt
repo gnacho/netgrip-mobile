@@ -14,6 +14,7 @@ import dev.gnacho.netgrip.data.dto.EmailDto
 import dev.gnacho.netgrip.data.dto.EmailSetRequest
 import dev.gnacho.netgrip.data.dto.EthPortDto
 import dev.gnacho.netgrip.data.dto.BufferbloatResultDto
+import dev.gnacho.netgrip.data.dto.Ipv6Dto
 import dev.gnacho.netgrip.data.dto.SQMConfigRequest
 import dev.gnacho.netgrip.data.dto.SQMProbeDto
 import dev.gnacho.netgrip.data.dto.ConfigDiffDto
@@ -56,6 +57,7 @@ import dev.gnacho.netgrip.data.dto.SystemDto
 import dev.gnacho.netgrip.data.dto.TelegramDto
 import dev.gnacho.netgrip.data.dto.TelegramSetRequest
 import dev.gnacho.netgrip.data.dto.TailscaleDto
+import dev.gnacho.netgrip.data.dto.TimeDto
 import dev.gnacho.netgrip.data.dto.WireGuardDto
 import dev.gnacho.netgrip.data.dto.SelfUpdateScheduleDto
 import dev.gnacho.netgrip.data.dto.SelfUpdateScheduleRequest
@@ -77,6 +79,9 @@ import dev.gnacho.netgrip.domain.clients.MacAddress
 import dev.gnacho.netgrip.domain.clients.ReservationAction
 import dev.gnacho.netgrip.domain.fleet.FleetRules
 import dev.gnacho.netgrip.domain.format.nowEpochSeconds
+import dev.gnacho.netgrip.domain.settings.PreferenceRules
+import dev.gnacho.netgrip.domain.settings.TimeFormError
+import dev.gnacho.netgrip.domain.settings.TimeFormResult
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -322,6 +327,10 @@ data class DiagnosticsState(
     val filter: String = "",
     val ledsApplicable: Boolean = false,
     val leds: List<LedDto> = emptyList(),
+    /** Apagado o restaurado de todas las luces en curso. */
+    val ledsBusy: Boolean = false,
+    val ledsMessage: String? = null,
+    val ledsError: String? = null,
     /** Comprobacion del router y pruebas puntuales. */
     val selfTest: SelfTestDto? = null,
     val selfTestBusy: Boolean = false,
@@ -339,6 +348,11 @@ data class SettingsState(
     val mode: ModeDto? = null,
     val access: AccessDto? = null,
     val mdns: MdnsDto? = null,
+    /** Hora y NTP del router, lo unico del reloj que la app escribe. */
+    val time: TimeDto? = null,
+    val ipv6: Ipv6Dto? = null,
+    /** Una escritura de preferencias en curso (hora, mDNS o IPv6). */
+    val preferenceBusy: Boolean = false,
     val selfUpdate: SelfUpdateDto? = null,
     /** Estado del firmware del router y progreso de la actualizacion. */
     val firmware: UpdateCheckDto? = null,
@@ -974,6 +988,51 @@ class ShellViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * POST /api/leds/edit con `off`: apaga todas las luces del router o las
+     * restaura. El panel devuelve el inventario releido, asi que la app no
+     * supone el estado nuevo.
+     */
+    fun setLedsOff(off: Boolean) {
+        if (_diagnostics.value.ledsBusy) return
+        viewModelScope.launch {
+            _diagnostics.update { it.copy(ledsBusy = true, ledsMessage = null, ledsError = null) }
+            when (val result = api.setLedsOff(off)) {
+                is ApiResult.Ok -> {
+                    val response = result.value
+                    val reverted = response.rolledBack ||
+                        response.status == "rolled_back" ||
+                        response.status == "failed"
+                    _diagnostics.update { current ->
+                        val leds = response.state?.leds ?: current.leds
+                        current.copy(
+                            ledsBusy = false,
+                            leds = leds,
+                            ledsApplicable = response.state?.applicable ?: current.ledsApplicable,
+                            ledsMessage = if (reverted) {
+                                null
+                            } else if (off) {
+                                tr("Luces apagadas")
+                            } else {
+                                tr("Luces restauradas")
+                            },
+                            ledsError = if (reverted) {
+                                response.error?.takeIf { it.isNotBlank() } ?: tr("El router deshizo el cambio")
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+                else -> _diagnostics.update { it.copy(ledsBusy = false, ledsError = failWith(result)) }
+            }
+        }
+    }
+
+    fun clearLedsFeedback() {
+        _diagnostics.update { it.copy(ledsMessage = null, ledsError = null) }
     }
 
     fun clearToolResult() {
@@ -1929,6 +1988,8 @@ class ShellViewModel(
                 val mode = async { api.mode() }
                 val access = async { api.access() }
                 val mdns = async { api.mdns() }
+                val time = async { api.time() }
+                val ipv6 = async { api.ipv6() }
                 val update = async { api.selfUpdate() }
                 val firmware = async { api.updateCheck() }
                 val schedule = async { api.selfUpdateSchedule() }
@@ -1939,6 +2000,10 @@ class ShellViewModel(
                 merge(mode.await()) { next = next.copy(mode = it) }
                 merge(access.await()) { next = next.copy(access = it) }
                 merge(mdns.await()) { next = next.copy(mdns = it) }
+                // Hora e IPv6 no existen en todos los equipos: si el router no
+                // los sirve, la pestana sigue entera y la tarjeta lo dice.
+                (time.await() as? ApiResult.Ok)?.let { next = next.copy(time = it.value) }
+                (ipv6.await() as? ApiResult.Ok)?.let { next = next.copy(ipv6 = it.value) }
                 merge(update.await()) { next = next.copy(selfUpdate = it) }
                 // Un router sin owut responde 502 en este check: no es un
                 // fallo de la pestana, la tarjeta lo explica.
@@ -2205,6 +2270,105 @@ class ShellViewModel(
 
     /** POST /api/ntfy. */
     /** POST /api/email: guarda sin devolver la contrasena. */
+    /**
+     * POST /api/time. La validacion vive en [PreferenceRules]: un formulario
+     * sin cambios o con un NTP que no es un host no sale a la red.
+     */
+    fun saveTime(zone: String, ntpServer: String) {
+        if (_settings.value.preferenceBusy) return
+        when (val form = PreferenceRules.timeForm(_settings.value.time, zone, ntpServer)) {
+            is TimeFormResult.Invalid -> _settings.update {
+                it.copy(
+                    actionMessage = null,
+                    actionError = when (form.reason) {
+                        TimeFormError.NOTHING_TO_CHANGE -> tr("No hay nada que cambiar")
+                        TimeFormError.INVALID_NTP_SERVER -> tr("El servidor NTP no parece un nombre de equipo válido")
+                        TimeFormError.UNKNOWN_ZONE -> tr("Esa zona horaria no está en la lista del router")
+                    },
+                )
+            }
+            is TimeFormResult.Ready -> viewModelScope.launch {
+                _settings.update { it.copy(preferenceBusy = true, actionMessage = null, actionError = null) }
+                when (val result = api.setTime(form.request)) {
+                    is ApiResult.Ok -> finishPreferenceWrite(
+                        status = result.value.status,
+                        rolledBack = result.value.rolledBack,
+                        error = result.value.error,
+                        okMessage = tr("Hora del router guardada"),
+                    ) { state -> result.value.state?.let { state.copy(time = it) } ?: state }
+                    else -> setPreferenceFeedback(error = failWith(result))
+                }
+            }
+        }
+    }
+
+    /** POST /api/mdns: umdns encendido o apagado. */
+    fun setMdnsEnabled(enabled: Boolean) {
+        if (_settings.value.preferenceBusy) return
+        viewModelScope.launch {
+            _settings.update { it.copy(preferenceBusy = true, actionMessage = null, actionError = null) }
+            when (val result = api.setMdns(enabled)) {
+                is ApiResult.Ok -> finishPreferenceWrite(
+                    status = result.value.status,
+                    rolledBack = result.value.rolledBack,
+                    error = result.value.error,
+                    okMessage = if (enabled) tr("mDNS activado") else tr("mDNS desactivado"),
+                ) { state -> result.value.state?.let { state.copy(mdns = it) } ?: state }
+                else -> setPreferenceFeedback(error = failWith(result))
+            }
+        }
+    }
+
+    /**
+     * POST /api/ipv6. El router revierte solo si la red se cae, asi que aqui
+     * se cuenta el veredicto en vez de dar el cambio por bueno.
+     */
+    fun setIpv6Enabled(enabled: Boolean) {
+        if (_settings.value.preferenceBusy) return
+        viewModelScope.launch {
+            _settings.update { it.copy(preferenceBusy = true, actionMessage = null, actionError = null) }
+            when (val result = api.setIpv6(enabled)) {
+                is ApiResult.Ok -> finishPreferenceWrite(
+                    status = result.value.status,
+                    rolledBack = result.value.rolledBack,
+                    error = result.value.error,
+                    okMessage = if (enabled) tr("IPv6 activado") else tr("IPv6 desactivado"),
+                ) { state -> result.value.state?.let { state.copy(ipv6 = it) } ?: state }
+                else -> setPreferenceFeedback(error = failWith(result))
+            }
+        }
+    }
+
+    /**
+     * Cierra una escritura de preferencias: guarda el estado que devolvio el
+     * router y cuenta si lo aplico o lo deshizo.
+     */
+    private fun finishPreferenceWrite(
+        status: String,
+        rolledBack: Boolean,
+        error: String?,
+        okMessage: String,
+        applyState: (SettingsState) -> SettingsState,
+    ) {
+        val reverted = rolledBack || status == "rolled_back" || status == "failed"
+        _settings.update { current ->
+            val next = applyState(current)
+            next.copy(
+                preferenceBusy = false,
+                actionMessage = if (reverted) null else okMessage,
+                actionError = if (reverted) {
+                    error?.takeIf { it.isNotBlank() } ?: tr("El router deshizo el cambio")
+                } else {
+                    null
+                },
+            )
+        }
+    }
+
+    private fun setPreferenceFeedback(message: String? = null, error: String? = null) {
+        _settings.update { it.copy(preferenceBusy = false, actionMessage = message, actionError = error) }
+    }
+
     fun saveEmail(request: EmailSetRequest) {
         if (_settings.value.notifyBusy) return
         viewModelScope.launch {

@@ -14,6 +14,7 @@ import dev.gnacho.netgrip.data.dto.ClientMetaRequest
 import dev.gnacho.netgrip.data.dto.ClientReserveRequest
 import dev.gnacho.netgrip.data.dto.ClientWriteResponseDto
 import dev.gnacho.netgrip.data.dto.ClientsDto
+import dev.gnacho.netgrip.data.dto.EnabledRequest
 import dev.gnacho.netgrip.data.dto.EthPortsDto
 import dev.gnacho.netgrip.data.dto.FleetActionRowsDto
 import dev.gnacho.netgrip.data.dto.FleetDto
@@ -35,6 +36,9 @@ import dev.gnacho.netgrip.data.dto.GuestProbeDto
 import dev.gnacho.netgrip.data.dto.HistoryDto
 import dev.gnacho.netgrip.data.dto.IoTConfigRequest
 import dev.gnacho.netgrip.data.dto.IoTProbeDto
+import dev.gnacho.netgrip.data.dto.Ipv6Dto
+import dev.gnacho.netgrip.data.dto.LedEditDto
+import dev.gnacho.netgrip.data.dto.LedsOffRequest
 import dev.gnacho.netgrip.data.dto.NetworkWriteResponse
 import dev.gnacho.netgrip.data.dto.LedDto
 import dev.gnacho.netgrip.data.dto.LedsDto
@@ -81,6 +85,8 @@ import dev.gnacho.netgrip.data.dto.RemoteAccessRequest
 import dev.gnacho.netgrip.data.dto.RemoteWriteResponse
 import dev.gnacho.netgrip.data.dto.TailscaleDto
 import dev.gnacho.netgrip.data.dto.TailscaleSetRequest
+import dev.gnacho.netgrip.data.dto.TimeDto
+import dev.gnacho.netgrip.data.dto.TimeSetRequest
 import dev.gnacho.netgrip.data.dto.WireGuardDto
 import dev.gnacho.netgrip.data.dto.ModeDto
 import dev.gnacho.netgrip.data.dto.SelfUpdateDto
@@ -305,6 +311,46 @@ class NetGripApi(
     /** GET /api/leds: inventario de los LEDs configurados, solo lectura. */
     suspend fun leds(): ApiResult<LedsDto> =
         getData("/api/leds") { json.decodeFromJsonElement(it) }
+
+    /** GET /api/leds/edit: el mismo inventario, con lo que el editor permite. */
+    suspend fun ledsEdit(): ApiResult<LedEditDto> =
+        getData("/api/leds/edit") { json.decodeFromJsonElement(it) }
+
+    /**
+     * POST /api/leds/edit con solo `off`: apaga todas las luces o las
+     * restaura. La app no manda patches por LED, eso se queda en el panel.
+     */
+    suspend fun setLedsOff(off: Boolean): ApiResult<NetworkWriteResponse<LedEditDto>> =
+        postJson("/api/leds/edit", LedsOffRequest(off)) { json.decodeFromJsonElement(it) }
+
+    /** GET /api/time: zona, NTP y la hora que ve el router. */
+    suspend fun time(): ApiResult<TimeDto> =
+        getData("/api/time") { json.decodeFromJsonElement(it) }
+
+    /**
+     * POST /api/time. El panel aplica zona y servidor NTP como escrituras UCI
+     * allowlistadas y recarga el reloj, asi que no arma ventana de confirmacion.
+     */
+    suspend fun setTime(request: TimeSetRequest): ApiResult<NetworkWriteResponse<TimeDto>> =
+        postJson("/api/time", request) { json.decodeFromJsonElement(it) }
+
+    /** POST /api/mdns: enciende o apaga umdns. */
+    suspend fun setMdns(enabled: Boolean): ApiResult<NetworkWriteResponse<MdnsDto>> =
+        postJson("/api/mdns", EnabledRequest(enabled)) { json.decodeFromJsonElement(it) }
+
+    /** GET /api/ipv6: estado de IPv6 en este router. */
+    suspend fun ipv6(): ApiResult<Ipv6Dto> =
+        getData("/api/ipv6") { json.decodeFromJsonElement(it) }
+
+    /**
+     * POST /api/ipv6. El router hace snapshot y healthcheck y revierte solo si
+     * la red se cae, por eso se pide con timeout largo y la app se limita a
+     * contar el veredicto que devuelve.
+     */
+    suspend fun setIpv6(enabled: Boolean): ApiResult<NetworkWriteResponse<Ipv6Dto>> =
+        postJson("/api/ipv6", EnabledRequest(enabled), longRunning = true) {
+            json.decodeFromJsonElement(it)
+        }
 
     /** GET /api/fleet: routers del fleet del panel, para importarlos como dispositivos. */
     suspend fun fleet(): ApiResult<FleetDto> =

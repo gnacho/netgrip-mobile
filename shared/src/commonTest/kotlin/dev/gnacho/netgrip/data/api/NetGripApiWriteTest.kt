@@ -3,6 +3,10 @@ package dev.gnacho.netgrip.data.api
 import dev.gnacho.netgrip.core.network.ApiResult
 import dev.gnacho.netgrip.data.dto.ClientMetaDto
 import dev.gnacho.netgrip.data.dto.ConfirmStatusDto
+import dev.gnacho.netgrip.data.dto.TimeSetRequest
+import dev.gnacho.netgrip.data.dto.TimeDto
+import dev.gnacho.netgrip.data.dto.NetworkWriteResponse
+import dev.gnacho.netgrip.data.dto.LedEditDto
 import dev.gnacho.netgrip.data.dto.RadioEditRequest
 import dev.gnacho.netgrip.data.dto.WifiEditRequest
 import dev.gnacho.netgrip.data.dto.ClientWriteResponseDto
@@ -286,5 +290,57 @@ class NetGripApiWriteTest {
         assertEquals(HttpMethod.Post, recorded[1].method)
         assertEquals("""{"id":"abc"}""", recorded[1].body)
         assertEquals("""{"id":"abc"}""", recorded[2].body)
+    }
+
+    @Test
+    fun laHoraViajaComoZonaYServidorNtpOpcionales() = runTest {
+        val recorded = mutableListOf<Recorded>()
+        val api = apiWith(
+            responseBody = """{"status":"applied","state":{"applicable":true,"zone":"Europe/Madrid"}}""",
+            recorded = recorded,
+        )
+
+        val result = api.setTime(TimeSetRequest(zone = "Europe/Madrid"))
+
+        assertIs<ApiResult.Ok<NetworkWriteResponse<TimeDto>>>(result)
+        assertEquals("applied", result.value.status)
+        assertEquals("Europe/Madrid", result.value.state?.zone)
+        val request = recorded.single()
+        assertEquals(HttpMethod.Post, request.method)
+        assertEquals("/api/time", request.path)
+        // El campo nulo no se serializa: el router rechaza un cuerpo vacio y
+        // acepta cada campo por separado.
+        assertEquals("""{"zone":"Europe/Madrid"}""", request.body)
+    }
+
+    @Test
+    fun mdnsEIpv6CompartenElCuerpoDeEncendido() = runTest {
+        val recorded = mutableListOf<Recorded>()
+        val api = apiWith(responseBody = """{"status":"applied","state":{}}""", recorded = recorded)
+
+        api.setMdns(true)
+        api.setIpv6(false)
+
+        assertEquals(listOf("/api/mdns", "/api/ipv6"), recorded.map { it.path })
+        assertEquals("""{"enabled":true}""", recorded[0].body)
+        assertEquals("""{"enabled":false}""", recorded[1].body)
+    }
+
+    @Test
+    fun apagarLasLucesMandaSoloOffYDevuelveElInventario() = runTest {
+        val recorded = mutableListOf<Recorded>()
+        val api = apiWith(
+            responseBody = """{"status":"applied","state":{"applicable":true,
+                "leds":[{"section":"led_power","name":"power","brightness":0}]}}""",
+            recorded = recorded,
+        )
+
+        val result = api.setLedsOff(true)
+
+        assertIs<ApiResult.Ok<NetworkWriteResponse<LedEditDto>>>(result)
+        assertEquals(0, result.value.state?.leds?.single()?.brightness)
+        val request = recorded.single()
+        assertEquals("/api/leds/edit", request.path)
+        assertEquals("""{"off":true}""", request.body)
     }
 }

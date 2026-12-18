@@ -38,15 +38,18 @@ import dev.gnacho.netgrip.data.dto.LedDto
 import dev.gnacho.netgrip.data.dto.LogEntryDto
 import dev.gnacho.netgrip.presentation.DiagnosticsState
 import dev.gnacho.netgrip.presentation.ShellViewModel
+import dev.gnacho.netgrip.domain.settings.PreferenceRules
 import dev.gnacho.netgrip.ui.common.Banner
 import dev.gnacho.netgrip.ui.common.CardDivider
 import dev.gnacho.netgrip.ui.common.EmptyStateView
 import dev.gnacho.netgrip.ui.common.ErrorBox
+import dev.gnacho.netgrip.ui.common.InlineWarning
 import dev.gnacho.netgrip.ui.common.LoadingBox
 import dev.gnacho.netgrip.ui.common.NetGripCard
 import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
 import dev.gnacho.netgrip.ui.common.SegmentedControl
+import dev.gnacho.netgrip.ui.common.ToggleRow
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.netGrip
@@ -127,6 +130,35 @@ fun DiagnosticsScreen(viewModel: ShellViewModel) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                        if (state.ledsApplicable && state.leds.isNotEmpty()) {
+                            // El estado sale del brillo que leyo el router: si
+                            // ninguno es legible no se afirma que esten
+                            // apagadas, se deja el interruptor en apagado.
+                            val allOff = PreferenceRules.ledsAllOff(state.leds)
+                            ToggleRow(
+                                title = tr("Luces apagadas"),
+                                subtitle = if (allOff == null) {
+                                    tr("El router no informa del brillo de estas luces.")
+                                } else {
+                                    tr("Apaga todas las luces del equipo sin tocar sus triggers.")
+                                },
+                                checked = allOff == true,
+                                onChange = { off -> viewModel.setLedsOff(off) },
+                                enabled = !state.ledsBusy,
+                            )
+                            state.ledsError?.let {
+                                Spacer(Modifier.size(8.dp))
+                                InlineWarning(it)
+                            }
+                            state.ledsMessage?.let {
+                                Spacer(Modifier.size(8.dp))
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

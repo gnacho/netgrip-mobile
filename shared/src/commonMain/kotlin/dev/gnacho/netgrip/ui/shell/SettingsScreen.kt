@@ -48,6 +48,8 @@ import dev.gnacho.netgrip.data.dto.AccessDto
 import dev.gnacho.netgrip.data.dto.EmailSetRequest
 import dev.gnacho.netgrip.data.dto.ExternalCandidateDto
 import dev.gnacho.netgrip.data.dto.BoardDto
+import dev.gnacho.netgrip.data.dto.Ipv6Dto
+import dev.gnacho.netgrip.data.dto.TimeDto
 import dev.gnacho.netgrip.data.dto.MdnsDto
 import dev.gnacho.netgrip.data.dto.ModeDto
 import dev.gnacho.netgrip.data.dto.SelfUpdateDto
@@ -118,7 +120,7 @@ fun SettingsScreen(
         ) {
             item {
                 Banner(
-                    text = tr("Las acciones de clientes se hacen desde la app. El resto de ajustes, desde el panel web de NetGrip."),
+                    text = tr("Desde la app se cambian los clientes, el WiFi, la hora, mDNS, IPv6 y las luces. El resto de ajustes, desde el panel web de NetGrip."),
                     tone = Tone.ACCENT,
                     icon = NetGripIcons.Info,
                 )
@@ -129,7 +131,27 @@ fun SettingsScreen(
             item { AppDeviceCard(session, baseUrl) }
             item { ModeCard(state.mode) }
             item { AccessCard(state.access) }
-            item { MdnsCard(state.mdns) }
+            item {
+                TimeCard(
+                    time = state.time,
+                    busy = state.preferenceBusy,
+                    onSave = viewModel::saveTime,
+                )
+            }
+            item {
+                MdnsCard(
+                    mdns = state.mdns,
+                    busy = state.preferenceBusy,
+                    onChange = viewModel::setMdnsEnabled,
+                )
+            }
+            item {
+                Ipv6Card(
+                    ipv6 = state.ipv6,
+                    busy = state.preferenceBusy,
+                    onChange = viewModel::setIpv6Enabled,
+                )
+            }
             state.rebooting.takeIf { it }?.let { _ ->
                 item {
                     Banner(
@@ -303,8 +325,161 @@ private fun AccessCard(access: AccessDto?) {
     }
 }
 
+/**
+ * Hora del router: zona horaria y servidor NTP. El catalogo de zonas lo da el
+ * propio equipo, asi que la app no lleva una lista que se quede vieja; el
+ * campo filtra sobre ese catalogo y solo se guarda un identificador que el
+ * router conoce.
+ */
 @Composable
-private fun MdnsCard(mdns: MdnsDto?) {
+private fun TimeCard(
+    time: TimeDto?,
+    busy: Boolean,
+    onSave: (String, String) -> Unit,
+) {
+    NetGripCard(
+        eyebrow = tr("Sistema"),
+        title = tr("Hora del router"),
+        icon = NetGripIcons.Clock,
+        iconTone = Tone.ACCENT,
+    ) {
+        if (time == null) {
+            Text(
+                tr("Este router no informa de su hora."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@NetGripCard
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill(
+                if (time.ntpEnabled) tr("NTP activo") else tr("NTP apagado"),
+                if (time.ntpEnabled) Tone.SUCCESS else Tone.NEUTRAL,
+            )
+            Pill(
+                if (time.ntpSynced) tr("En hora") else tr("Sin sincronizar"),
+                if (time.ntpSynced) Tone.SUCCESS else Tone.WARN,
+            )
+        }
+        Spacer(Modifier.size(8.dp))
+        InfoRow(tr("Hora del equipo"), time.localTime.ifBlank { tr("Sin dato") }, mono = true)
+        InfoRow(tr("Zona actual"), time.zone.ifBlank { tr("Sin dato") }, mono = true)
+        if (time.posixTz.isNotBlank()) {
+            InfoRow(tr("TZ POSIX"), time.posixTz, mono = true)
+        }
+        if (!time.applicable) {
+            Spacer(Modifier.size(8.dp))
+            Text(
+                tr("Este equipo no deja cambiar la hora desde el panel."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@NetGripCard
+        }
+
+        var zone by remember(time.zone) { mutableStateOf(time.zone) }
+        var ntp by remember(time.ntpServer) { mutableStateOf(time.ntpServer) }
+        val suggestions = remember(zone, time.zones) {
+            val typed = zone.trim()
+            if (typed.isBlank() || time.zones.any { it.id == typed }) {
+                emptyList()
+            } else {
+                time.zones.filter { it.id.contains(typed, ignoreCase = true) }.take(6)
+            }
+        }
+
+        Spacer(Modifier.size(12.dp))
+        OutlinedTextField(
+            value = zone,
+            onValueChange = { zone = it },
+            label = { Text(tr("Zona horaria")) },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        suggestions.forEach { candidate ->
+            TextButton(
+                onClick = { zone = candidate.id },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(candidate.id, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Spacer(Modifier.size(8.dp))
+        OutlinedTextField(
+            value = ntp,
+            onValueChange = { ntp = it },
+            label = { Text(tr("Servidor NTP")) },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.size(10.dp))
+        Button(
+            onClick = { onSave(zone, ntp) },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Text(tr("Guardar hora"))
+        }
+    }
+}
+
+/**
+ * IPv6 del router. El panel hace copia y comprobacion antes de dejarlo, y lo
+ * deshace si la red se cae, asi que aqui se avisa de eso y se cuenta el
+ * veredicto que devolvio.
+ */
+@Composable
+private fun Ipv6Card(ipv6: Ipv6Dto?, busy: Boolean, onChange: (Boolean) -> Unit) {
+    NetGripCard(
+        eyebrow = tr("Red"),
+        title = "IPv6",
+        icon = NetGripIcons.Globe,
+        iconTone = Tone.TEAL,
+    ) {
+        if (ipv6 == null) {
+            Text(
+                tr("Sin datos de IPv6."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@NetGripCard
+        }
+        val enabled = ipv6.state == "enabled"
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill(
+                when (ipv6.state) {
+                    "enabled" -> tr("Activado")
+                    "partial" -> tr("A medias")
+                    else -> tr("Desactivado")
+                },
+                when (ipv6.state) {
+                    "enabled" -> Tone.SUCCESS
+                    "partial" -> Tone.WARN
+                    else -> Tone.NEUTRAL
+                },
+            )
+            if (ipv6.odhcpdRunning) Pill(tr("odhcpd en marcha"), Tone.SUCCESS)
+        }
+        Spacer(Modifier.size(8.dp))
+        if (ipv6.lanIpv6.isNotBlank()) InfoRow(tr("LAN"), ipv6.lanIpv6, mono = true)
+        if (ipv6.wanIpv6.isNotBlank()) InfoRow(tr("WAN"), ipv6.wanIpv6, mono = true)
+        Spacer(Modifier.size(10.dp))
+        ToggleRow(
+            title = tr("IPv6 en esta red"),
+            subtitle = tr("El router guarda una copia antes de aplicarlo y la restaura si la red se cae."),
+            checked = enabled,
+            onChange = onChange,
+            enabled = !busy,
+        )
+    }
+}
+
+@Composable
+private fun MdnsCard(mdns: MdnsDto?, busy: Boolean = false, onChange: ((Boolean) -> Unit)? = null) {
     NetGripCard(
         eyebrow = tr("Descubrimiento"),
         title = "mDNS",
@@ -333,6 +508,16 @@ private fun MdnsCard(mdns: MdnsDto?) {
         }
         Spacer(Modifier.size(8.dp))
         InfoRow(tr("Dominio"), mdns.domain.ifBlank { tr("Sin dato") }, mono = true)
+        if (onChange != null) {
+            Spacer(Modifier.size(10.dp))
+            ToggleRow(
+                title = tr("Anunciar los nombres en la red"),
+                subtitle = tr("umdns responde a .local para que los equipos se vean por nombre."),
+                checked = mdns.enabled,
+                onChange = onChange,
+                enabled = !busy,
+            )
+        }
     }
 }
 
