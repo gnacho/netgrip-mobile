@@ -137,6 +137,30 @@ ESTADO = {
              "installed": True, "available": True, "paths": ["/mnt/sda1"]},
         ],
     },
+    # Reparto del overlay: el total vive en /api/system, aqui solo el desglose.
+    "disk": [
+        {"id": "adguard_querylog", "size_bytes": 41943040, "count": 1,
+         "cleanable": True, "detail": "grows"},
+        {"id": "netgrip_snapshots", "size_bytes": 2097152, "count": 7, "cleanable": True},
+        # Sin respaldo previo: se lista con su cero y el boton apagado.
+        {"id": "netgrip_preupdate", "size_bytes": 0, "count": 0, "cleanable": False},
+    ],
+    "thermal": {
+        "zones": [
+            {"name": "cpu-thermal", "temp_c": 58.2,
+             "trips": [{"type": "passive", "temp_c": 85.0},
+                       {"type": "critical", "temp_c": 110.0}]},
+        ],
+        "chips": [
+            {"name": "mt7986-wifi", "path": "/sys/class/hwmon/hwmon0",
+             "temps": [{"label": "Wi-Fi 5 GHz", "temp_c": 71.0, "crit_c": 120.0}]},
+            {"name": "pwm-fan", "path": "/sys/class/hwmon/hwmon1",
+             "temps": [],
+             "fan": {"rpm": 2380, "pwm": 128, "pwm_max": 255, "enable": 2,
+                     "enable_doc": "automatico (el kernel gobierna el ventilador)"}},
+        ],
+        "cooling": [{"name": "cpufreq-cpu0", "state": 0, "max_state": 4}],
+    },
     "firmware_started": False,
     "schedule": {"config": {"enabled": False, "intervalHours": 168,
                             "windowStart": 3, "windowEnd": 5},
@@ -252,6 +276,40 @@ BASE = {
 
 def now():
     return int(time.time())
+
+
+def fleet_wifi_drift():
+    """Compara el WiFi principal de los miembros de la flota.
+
+    El panel real entra en cada router y compara SSID, cifrado y el hash de la
+    clave. Aqui se finge el caso interesante: un nodo con un SSID distinto.
+    """
+    # Como el panel real: conjunto de SSID, sin repetir la red de cada radio.
+    locales = sorted({net["ssid"] for net in ESTADO["wifi"] if not net["disabled"]})
+    members = [{"id": "local", "name": HOSTNAME, "local": True, "reachable": True,
+                "ssids": locales}]
+    for node in ESTADO["fleet"]:
+        alcanzable = node.get("reachable", True)
+        members.append({
+            "id": node["id"],
+            "name": node.get("name", node["id"]),
+            "local": False,
+            "reachable": alcanzable,
+            "error": "" if alcanzable else "dial tcp: i/o timeout",
+            # El nodo de oficina anuncia otra red: ese es el caso que importa.
+            "ssids": ["CasaVieja"] if node["id"] == "ofi" else locales,
+        })
+    sin_respuesta = sum(1 for m in members if not m["reachable"])
+    ssids = {tuple(sorted(m["ssids"])) for m in members if m["reachable"]}
+    distinto = len(ssids) > 1
+    return {
+        "equal": not distinto and sin_respuesta == 0,
+        "ssid_mismatch": distinto,
+        "key_mismatch": False,
+        "keys_compared": sin_respuesta == 0,
+        "unreachable": sin_respuesta,
+        "members": members,
+    }
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -502,6 +560,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/storage":
             self._send(200, ESTADO["storage"])
+            return
+        if path == "/api/disk":
+            self._send(200, {"consumers": ESTADO["disk"]})
+            return
+        if path == "/api/thermal":
+            self._send(200, ESTADO["thermal"])
+            return
+        if path == "/api/fleet/wifi-drift":
+            self._send(200, fleet_wifi_drift())
             return
         if path in BASE:
             self._send(200, BASE[path])
@@ -881,6 +948,19 @@ class Handler(BaseHTTPRequestHandler):
                 return
             node["pending_version"] = node.get("latest_version") or "0.83.0"
             self._send(200, {"status": "updating"})
+            return
+        if path == "/api/disk/clean":
+            consumer_id = str(body.get("id", ""))
+            target = next((c for c in ESTADO["disk"] if c["id"] == consumer_id), None)
+            if target is None or not target["cleanable"]:
+                self._send(400, {"error": "unknown consumer"})
+                return
+            # El router devuelve el reparto ya releido, no el que habia.
+            target["size_bytes"] = 0
+            if target["id"] != "adguard_querylog":
+                target["count"] = 0
+                target["cleanable"] = False
+            self._send(200, {"consumers": ESTADO["disk"]})
             return
         if path == "/api/fleet/discovery-config":
             ESTADO["discovery"] = bool(body.get("enabled"))

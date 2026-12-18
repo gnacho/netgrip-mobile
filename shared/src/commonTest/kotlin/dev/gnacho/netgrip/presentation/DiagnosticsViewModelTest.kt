@@ -42,6 +42,13 @@ private val LEDS_JSON = """{"applicable":true,"leds":[
 
 private val LEDS_EMPTY_JSON = """{"applicable":false,"leds":[]}"""
 
+private const val THERMAL_JSON = """{"zones":[{"name":"cpu-thermal","temp_c":55.0,
+  "trips":[{"type":"critical","temp_c":110.0}]}],
+ "chips":[{"name":"mt7915","path":"/sys/class/hwmon/hwmon0",
+  "temps":[{"label":"Wi-Fi 5 GHz","temp_c":68.5,"crit_c":120.0}],
+  "fan":{"rpm":2400,"pwm":128,"pwm_max":255,"enable":2,"enable_doc":"automático"}}],
+ "cooling":[{"name":"cpufreq","state":0,"max_state":4}]}"""
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class DiagnosticsViewModelTest {
 
@@ -60,7 +67,7 @@ class DiagnosticsViewModelTest {
         assertNull(state.leds[1].on)
         assertEquals(-1, state.leds[1].brightness)
         assertNull(state.error)
-        assertEquals(listOf("/api/logs", "/api/leds"), engine.requests)
+        assertEquals(listOf("/api/logs", "/api/leds", "/api/thermal"), engine.requests)
     }
 
     @Test
@@ -75,6 +82,29 @@ class DiagnosticsViewModelTest {
             engine.calls.any { it.first == "/api/logs" && it.second.contains("filter=dnsmasq") },
             "calls were ${engine.calls}",
         )
+    }
+
+    @Test
+    fun thermalProbeTravelsToTheState() = runDiagnosticsTest(engineBody = { path, _ ->
+        if (path == "/api/thermal") THERMAL_JSON else null
+    }) { _, viewModel ->
+        viewModel.loadDiagnostics()
+        advanceUntilIdle()
+        val thermal = viewModel.diagnostics.value.thermal
+        assertEquals(1, thermal?.zones?.size)
+        assertEquals(68.5, thermal?.chips?.single()?.temps?.single()?.tempC)
+        assertEquals(2400, thermal?.chips?.single()?.fan?.rpm)
+        assertNull(viewModel.diagnostics.value.error)
+    }
+
+    @Test
+    fun aPanelWithoutThermalIsNotAnError() = runDiagnosticsTest { _, viewModel ->
+        // El handler responde 404 a /api/thermal: la pestana se pinta igual.
+        viewModel.loadDiagnostics()
+        advanceUntilIdle()
+        assertNull(viewModel.diagnostics.value.thermal)
+        assertNull(viewModel.diagnostics.value.error)
+        assertTrue(viewModel.diagnostics.value.logs.isNotEmpty())
     }
 
     @Test

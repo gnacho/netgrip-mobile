@@ -80,7 +80,43 @@ treats that 200 as "order sent", never as "updated":
    is `No ejecutado`. Nothing that had been ordered is rolled back: the app says
    so instead of pretending.
 
+## WiFi drift across the fleet
+
+Roaming only works if every node announces the same network: same SSID, same
+encryption, same password. `GET /api/fleet/wifi-drift` is the panel asking
+each router for its WiFi and comparing them, keys included, by hashing them
+rather than moving them around.
+
+The app picks which verdict to tell first, worst to mildest. **A different
+SSID hides everything else**: until it is the same network, comparing keys
+leads nowhere. Then a different key with matching SSIDs, then the incomplete
+comparison. "All equal" computed without half of the nodes is not all equal,
+so a fleet with any unreachable node is reported as incomplete even when
+everything that was compared matched. The same goes for keys the panel could
+not hash: without every node's signature, differing hashes prove nothing about
+the passwords, and the card says the keys were not compared instead of
+implying they differ.
+
+With fewer than two nodes there is nothing to compare and the card is not
+drawn, which is also what happens with a panel that answers 404.
+
+The card lists each node with the networks it serves, the unreachable ones
+last, so the odd one out is visible by eye. Fixing it is a job for the panel:
+the app does not rewrite another router's WiFi from here.
+
+## What stays in the panel
+
+`GET /api/fleet/topology` is deliberately not used. Its weight is in drawing a
+graph, which is a bad fit for a phone screen and would cost a poll of the
+whole fleet to render something nobody reads standing up. The tab answers
+"what is wrong and where" with the status list and the drift card instead.
+
 ## Tests
+
+`WifiDriftRulesTest` covers the verdict priority, the fleet that is complete
+only on paper, the uncompared keys, the node ordering and the card that is not
+drawn below two nodes. `FleetViewModelTest` checks the read, the state and the
+404.
 
 `FleetRulesTest` covers the address composition, the header summary and the skip
 reasons. `FleetDtoParsingTest` parses the panel bodies: a checked node, one with

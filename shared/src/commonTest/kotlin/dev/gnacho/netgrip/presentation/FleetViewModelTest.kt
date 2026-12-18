@@ -57,6 +57,11 @@ private const val RT3_CHECKED = """{"nodes":[
  {"id":"rt3","name":"rt3","address":"192.168.1.3:8080","reachable":true,
   "current_version":"v0.82.0","latest_version":"v0.82.0","update_available":false}]}"""
 
+private const val DRIFT_JSON = """{"equal":false,"ssid_mismatch":true,"key_mismatch":false,
+ "keys_compared":true,"unreachable":0,"members":[
+  {"id":"local","name":"rt1","local":true,"reachable":true,"ssids":["temiscira"]},
+  {"id":"rt2","name":"rt2","reachable":true,"ssids":["temiscira-2"]}]}"""
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class FleetViewModelTest {
 
@@ -72,7 +77,12 @@ class FleetViewModelTest {
         assertEquals(1, state.discovered.size)
         assertEquals(true, state.discoveryEnabled)
         assertEquals(
-            listOf("/api/fleet", "/api/fleet/discovered", "/api/fleet/discovery-config"),
+            listOf(
+                "/api/fleet",
+                "/api/fleet/discovered",
+                "/api/fleet/discovery-config",
+                "/api/fleet/wifi-drift",
+            ),
             engine.reads,
         )
     }
@@ -136,7 +146,7 @@ class FleetViewModelTest {
             engine.writes.single().body,
         )
         // Tras adoptar se relee la flota y los peers.
-        assertEquals(6, engine.reads.size)
+        assertEquals(8, engine.reads.size)
     }
 
     @Test
@@ -211,6 +221,26 @@ class FleetViewModelTest {
         assertEquals(1, viewModel.fleet.value.discovered.size)
     }
 
+    @Test
+    fun wifiDriftTravelsToTheState() = runFleetTest(drift = DRIFT_JSON) { _, viewModel ->
+        viewModel.loadFleet()
+        advanceUntilIdle()
+        val drift = viewModel.fleet.value.wifiDrift
+        assertEquals(2, drift?.members?.size)
+        assertEquals(true, drift?.ssidMismatch)
+        assertNull(viewModel.fleet.value.error)
+    }
+
+    @Test
+    fun aPanelWithoutWifiDriftIsNotAnError() = runFleetTest { _, viewModel ->
+        // Sin drift el handler responde 404: la pestana sigue entera.
+        viewModel.loadFleet()
+        advanceUntilIdle()
+        assertNull(viewModel.fleet.value.wifiDrift)
+        assertNull(viewModel.fleet.value.error)
+        assertTrue(viewModel.fleet.value.nodes.isNotEmpty())
+    }
+
     // ── helpers ────────────────────────────────────────────────────────────
 
     private class Recorded(val method: HttpMethod, val path: String, val body: String)
@@ -225,6 +255,7 @@ class FleetViewModelTest {
         fleetStatus: HttpStatusCode = HttpStatusCode.OK,
         fleet: String = FLEET_JSON,
         checkAll: String = CHECK_ALL_JSON,
+        drift: String? = null,
         block: suspend TestScope.(Probe, ShellViewModel) -> Unit,
     ) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -260,6 +291,7 @@ class FleetViewModelTest {
                         "/api/fleet" -> fleet to fleetStatus
                         "/api/fleet/discovered" -> PEERS_JSON to HttpStatusCode.OK
                         "/api/fleet/discovery-config" -> """{"enabled":true}""" to HttpStatusCode.OK
+                        "/api/fleet/wifi-drift" -> drift to HttpStatusCode.OK
                         else -> null to HttpStatusCode.NotFound
                     }
                     if (payload == null) respond("", status) else respond(payload, status, json)
