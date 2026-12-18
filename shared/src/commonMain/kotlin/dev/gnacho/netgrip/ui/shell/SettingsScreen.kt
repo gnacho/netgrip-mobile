@@ -40,11 +40,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.data.dto.AccessDto
+import dev.gnacho.netgrip.data.dto.ChangeJournalDto
 import dev.gnacho.netgrip.data.dto.EmailSetRequest
 import dev.gnacho.netgrip.data.dto.ExternalCandidateDto
 import dev.gnacho.netgrip.data.dto.BoardDto
@@ -61,6 +63,7 @@ import dev.gnacho.netgrip.data.dto.TelegramDto
 import dev.gnacho.netgrip.domain.advisories.AdvisoryRules
 import dev.gnacho.netgrip.domain.advisories.KernelVerdict
 import dev.gnacho.netgrip.domain.advisories.ReleaseVerdict
+import dev.gnacho.netgrip.domain.changes.ChangeRules
 import dev.gnacho.netgrip.domain.format.Formats
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.i18n.Lang
@@ -100,6 +103,7 @@ fun SettingsScreen(
     onLanguageChange: (Lang) -> Unit = {},
 ) {
     val state by viewModel.settings.collectAsState()
+    val confirmWindow by viewModel.confirmWindow.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { viewModel.ensureSettings() }
 
@@ -131,6 +135,15 @@ fun SettingsScreen(
                 )
             }
             state.error?.let { message -> item { InlineWarning(message) } }
+            confirmWindow?.let { pending ->
+                item {
+                    PendingConfirmCard(
+                        pending = pending,
+                        onKeep = viewModel::keepPendingChanges,
+                        onRevert = viewModel::revertPendingChanges,
+                    )
+                }
+            }
             item { AppearanceCard(themeMode, onThemeModeChange, language, onLanguageChange) }
             item { DeviceCard(state.board) }
             item { AppDeviceCard(session, baseUrl) }
@@ -167,6 +180,14 @@ fun SettingsScreen(
                 }
             }
             item { AdvisoriesCard(state.kernelCve, state.releaseSupport) }
+            item {
+                ChangesCard(
+                    journal = state.changes,
+                    busy = state.actionBusy,
+                    blocked = confirmWindow != null,
+                    onUndo = viewModel::undoChange,
+                )
+            }
             item { FirmwareCard(state.firmware, state.actionBusy) { viewModel.installFirmware() } }
             item {
                 NotificationsCard(
@@ -412,6 +433,83 @@ private fun AdvisoriesCard(kernelCve: KernelCveDto?, release: ReleaseSupportDto?
                     release?.reason?.takeIf { it.isNotBlank() }
                         ?: tr("No se pudo comprobar si esta serie sigue mantenida.")
                 },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * Lo ultimo que el panel cambio en el router, con su deshacer. El historial
+ * entero vive en el panel web: aqui caben las ultimas entradas, que son las
+ * que se quieren deshacer cuando algo se acaba de romper.
+ */
+@Composable
+private fun ChangesCard(
+    journal: ChangeJournalDto?,
+    busy: Boolean,
+    blocked: Boolean,
+    onUndo: (String) -> Unit,
+) {
+    // Sin cambios registrados no hay nada que contar ni que deshacer.
+    if (!ChangeRules.hasEntries(journal)) return
+    val entries = ChangeRules.recent(journal)
+
+    NetGripCard(
+        eyebrow = tr("Historial"),
+        title = tr("Últimos cambios"),
+        subtitle = tr("Deshacer devuelve la configuración que había antes de ese cambio."),
+        icon = NetGripIcons.Refresh,
+        iconTone = Tone.NEUTRAL,
+    ) {
+        entries.forEachIndexed { index, change ->
+            if (index > 0) {
+                Spacer(Modifier.size(10.dp))
+                CardDivider()
+                Spacer(Modifier.size(10.dp))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        Formats.clock(change.time),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    val touched = ChangeRules.touched(change)
+                    Text(
+                        if (touched.isEmpty()) tr("Sin detalle") else touched.joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (ChangeRules.canUndo(change)) {
+                    OutlinedButton(
+                        onClick = { onUndo(change.id) },
+                        enabled = !busy && !blocked,
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text(tr("Deshacer")) }
+                } else {
+                    Pill(tr("Deshecho"), Tone.NEUTRAL)
+                }
+            }
+        }
+        if (blocked) {
+            Spacer(Modifier.size(10.dp))
+            Text(
+                tr("Hay un cambio sin confirmar: resuélvelo antes de deshacer otro."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (ChangeRules.showsCapped(journal)) {
+            Spacer(Modifier.size(10.dp))
+            Text(
+                tr("El historial llegó a su tope y el router descartó las entradas más viejas."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
