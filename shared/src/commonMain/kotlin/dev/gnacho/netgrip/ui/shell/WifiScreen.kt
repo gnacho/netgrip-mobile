@@ -65,7 +65,6 @@ import dev.gnacho.netgrip.domain.wifi.ScheduleEditRules
 import dev.gnacho.netgrip.domain.wifi.WifiEditRules
 import dev.gnacho.netgrip.domain.wifi.WifiGroup
 import dev.gnacho.netgrip.domain.wifi.WifiGrouping
-import dev.gnacho.netgrip.presentation.PendingConfirm
 import dev.gnacho.netgrip.presentation.ShellViewModel
 import dev.gnacho.netgrip.presentation.WifiTabState
 import dev.gnacho.netgrip.ui.common.Banner
@@ -87,6 +86,7 @@ import dev.gnacho.netgrip.i18n.tr
 @Composable
 fun WifiScreen(viewModel: ShellViewModel) {
     val state by viewModel.wifi.collectAsState()
+    val confirmWindow by viewModel.confirmWindow.collectAsState()
     var editing by remember { mutableStateOf<WifiGroup?>(null) }
     var tuning by remember { mutableStateOf<WirelessRadioDto?>(null) }
     var guestOpen by remember { mutableStateOf(false) }
@@ -130,12 +130,12 @@ fun WifiScreen(viewModel: ShellViewModel) {
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     state.error?.let { message -> item { InlineWarning(message) } }
-                    state.pendingConfirm?.let { pending ->
+                    confirmWindow?.let { pending ->
                         item {
                             PendingConfirmCard(
                                 pending = pending,
-                                onKeep = viewModel::keepWifiChanges,
-                                onRevert = viewModel::revertWifiChanges,
+                                onKeep = viewModel::keepPendingChanges,
+                                onRevert = viewModel::revertPendingChanges,
                             )
                         }
                     }
@@ -257,35 +257,6 @@ fun WifiScreen(viewModel: ShellViewModel) {
                 viewModel.applyWifiRadio(edit)
             },
         )
-    }
-}
-
-/** Los cambios estan puestos pero el router los deshara si no se confirman. */
-@Composable
-private fun PendingConfirmCard(
-    pending: PendingConfirm,
-    onKeep: () -> Unit,
-    onRevert: () -> Unit,
-) {
-    NetGripCard(
-        eyebrow = tr("Sin confirmar"),
-        title = tr("Los cambios se deshacen en {0} s", pending.secondsLeft),
-        subtitle = tr("Si el móvil sigue conectado por esta WiFi, confirma para conservarlos."),
-        icon = NetGripIcons.Clock,
-        iconTone = Tone.WARN,
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = onKeep,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f),
-            ) { Text(tr("Mantener")) }
-            OutlinedButton(
-                onClick = onRevert,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f),
-            ) { Text(tr("Deshacer")) }
-        }
     }
 }
 

@@ -58,6 +58,16 @@ ESTADO = {
     ],
     "confirm": None,
     "snapshot": None,
+    # Historial de cambios arriesgados del panel (#1223 de netgrip), el mas
+    # reciente primero, con una entrada ya deshecha para ver los dos estados.
+    "changes": [
+        {"id": "chg-3", "time": int(time.time()) - 600, "configs": ["wireless"],
+         "reloads": ["wireless"]},
+        {"id": "chg-2", "time": int(time.time()) - 5400, "configs": ["network", "firewall"],
+         "reloads": ["network"]},
+        {"id": "chg-1", "time": int(time.time()) - 86400, "configs": ["dhcp"],
+         "reloads": ["dnsmasq"], "undone": True},
+    ],
     "password_changed": False,
     "role": "owner",
     "email": {"enabled": False, "host": "smtp.example.com", "port": 587,
@@ -421,6 +431,9 @@ class Handler(BaseHTTPRequestHandler):
                 ],
             })
             return
+        if path == "/api/changes":
+            self._send(200, {"changes": ESTADO["changes"], "capped": False})
+            return
         if path == "/api/release-support":
             self._send(200, {"series": "23.05", "version": "23.05.5", "newest": "25.12",
                              "state": "eol", "checked": "2026-12-18T10:00:00Z"})
@@ -740,6 +753,24 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/config/snapshot" and self.command == "DELETE":
             self._send(204)
             return
+        if path == "/api/changes/undo":
+            entry = next((c for c in ESTADO["changes"] if c["id"] == body.get("id")), None)
+            if entry is None:
+                self._send(400, {"error": "change not found"})
+                return
+            if entry.get("undone"):
+                self._send(400, {"error": "change already undone"})
+                return
+            entry["undone"] = True
+            # Como el panel: el deshacer se aplica por la misma ventana de
+            # confirmacion que cualquier otro cambio arriesgado.
+            ESTADO["confirm"] = {"id": "undo-" + entry["id"], "expires": now() + CONFIRM_SECS}
+            self._send(200, {
+                "status": "applied",
+                "configs": entry.get("reloads", []),
+                "confirm": ESTADO["confirm"],
+            })
+            return
         if path == "/api/config/confirm":
             pending = ESTADO["confirm"]
             if not pending or pending["id"] != body.get("id"):
@@ -755,6 +786,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(404, {"error": "no pending confirm"})
                 return
             ESTADO["confirm"] = None
+            if pending["id"].startswith("undo-"):
+                # Revertir un deshacer deja la entrada como estaba: vuelve a
+                # poder deshacerse.
+                undone_id = pending["id"][len("undo-"):]
+                for change in ESTADO["changes"]:
+                    if change["id"] == undone_id:
+                        change["undone"] = False
             snap = ESTADO["snapshot"]
             if isinstance(snap, list) and snap and "section" in snap[0]:
                 ESTADO["wifi"] = snap

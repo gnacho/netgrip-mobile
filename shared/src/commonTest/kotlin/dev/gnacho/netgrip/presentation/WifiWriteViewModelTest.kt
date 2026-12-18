@@ -52,8 +52,8 @@ class WifiWriteViewModelTest {
         probe.pump()
 
         val state = viewModel.wifi.value
-        assertEquals("abc", state.pendingConfirm?.id)
-        assertEquals(120, state.pendingConfirm?.secondsLeft)
+        assertEquals("abc", viewModel.confirmWindow.value?.id)
+        assertEquals(120, viewModel.confirmWindow.value?.secondsLeft)
         assertFalse(state.busy)
         assertEquals("Cambio aplicado. Confírmalo antes de que el router lo deshaga.", state.actionMessage)
         assertNull(state.actionError)
@@ -69,10 +69,10 @@ class WifiWriteViewModelTest {
         viewModel.applyWifi(WifiEditRequest(section = "default_radio0", ssid = "casa-nueva", confirm = true))
         probe.pump()
 
-        viewModel.keepWifiChanges()
+        viewModel.keepPendingChanges()
         probe.pump()
 
-        assertNull(viewModel.wifi.value.pendingConfirm)
+        assertNull(viewModel.confirmWindow.value)
         assertEquals("Cambios confirmados", viewModel.wifi.value.actionMessage)
         val keep = probe.calls.last { it.path == "/api/config/confirm" }
         assertEquals("POST", keep.method)
@@ -88,10 +88,10 @@ class WifiWriteViewModelTest {
         probe.pump()
         val readsBefore = probe.calls.count { it.path == "/api/wifi" }
 
-        viewModel.revertWifiChanges()
+        viewModel.revertPendingChanges()
         probe.pump()
 
-        assertNull(viewModel.wifi.value.pendingConfirm)
+        assertNull(viewModel.confirmWindow.value)
         assertEquals("Cambios deshechos", viewModel.wifi.value.actionMessage)
         assertTrue(probe.requests.contains("/api/config/confirm/rollback"))
         assertTrue(probe.calls.count { it.path == "/api/wifi" } > readsBefore)
@@ -103,13 +103,13 @@ class WifiWriteViewModelTest {
         probe.pump()
         viewModel.applyWifi(WifiEditRequest(section = "default_radio0", ssid = "casa-nueva", confirm = true))
         probe.pump()
-        assertEquals(120, viewModel.wifi.value.pendingConfirm?.secondsLeft)
+        assertEquals(120, viewModel.confirmWindow.value?.secondsLeft)
 
         probe.clock += 200
         probe.schedulerAdvance(1_000)
         probe.pump()
 
-        assertNull(viewModel.wifi.value.pendingConfirm)
+        assertNull(viewModel.confirmWindow.value)
         assertEquals(
             "El router deshizo el cambio al no confirmarse a tiempo",
             viewModel.wifi.value.actionError,
@@ -125,7 +125,7 @@ class WifiWriteViewModelTest {
         viewModel.applyWifi(WifiEditRequest(section = "default_radio0", ssid = "casa-nueva", confirm = true))
         probe.pump()
 
-        assertNull(viewModel.wifi.value.pendingConfirm)
+        assertNull(viewModel.confirmWindow.value)
         assertEquals("El router deshizo el cambio y dejó la configuración como estaba", viewModel.wifi.value.actionError)
     }
 
@@ -138,7 +138,7 @@ class WifiWriteViewModelTest {
         probe.pump()
 
         assertEquals("wifi healthcheck failed, rolled back", viewModel.wifi.value.actionError)
-        assertNull(viewModel.wifi.value.pendingConfirm)
+        assertNull(viewModel.confirmWindow.value)
         assertFalse(viewModel.wifi.value.busy)
         assertEquals("casa", viewModel.wifi.value.interfaces.single().ssid)
     }
@@ -151,7 +151,7 @@ class WifiWriteViewModelTest {
         viewModel.applyWifiRadio(RadioEditRequest(radio = "radio0", channel = "36", confirm = true))
         probe.pump()
 
-        assertNull(viewModel.wifi.value.pendingConfirm)
+        assertNull(viewModel.confirmWindow.value)
         assertEquals("Cambios aplicados y verificados", viewModel.wifi.value.actionMessage)
         val radio = probe.calls.last { it.path == "/api/wifi/radio" }
         assertEquals("""{"radio":"radio0","channel":"36","confirm":true}""", radio.body)
@@ -162,7 +162,7 @@ class WifiWriteViewModelTest {
         viewModel.loadWifi()
         probe.pump()
 
-        assertEquals("abc", viewModel.wifi.value.pendingConfirm?.id)
+        assertEquals("abc", viewModel.confirmWindow.value?.id)
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

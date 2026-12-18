@@ -8,6 +8,8 @@ import dev.gnacho.netgrip.core.network.UnknownCertificateException
 import dev.gnacho.netgrip.core.network.certificateValidationException
 import dev.gnacho.netgrip.data.dto.AccessDto
 import dev.gnacho.netgrip.data.dto.BoardDto
+import dev.gnacho.netgrip.data.dto.ChangeJournalDto
+import dev.gnacho.netgrip.data.dto.ChangeUndoResponse
 import dev.gnacho.netgrip.data.dto.ClientBlockRequest
 import dev.gnacho.netgrip.data.dto.ClientMetaDto
 import dev.gnacho.netgrip.data.dto.ClientMetaRequest
@@ -770,6 +772,18 @@ class NetGripApi(
     /** POST /api/config/confirm/rollback: deshace los cambios aplicados. */
     suspend fun revertConfirm(id: String): ApiResult<ConfirmStatusDto> =
         postJson("/api/config/confirm/rollback", ConfirmIdRequest(id)) { json.decodeFromJsonElement(it) }
+
+    /** GET /api/changes: historial de cambios arriesgados, el ultimo primero. */
+    suspend fun changes(): ApiResult<ChangeJournalDto> =
+        getData("/api/changes") { json.decodeFromJsonElement(it) }
+
+    /**
+     * POST /api/changes/undo: devuelve la config que una entrada piso. El
+     * router lo aplica por la ventana de confirmacion, asi que deshacer es
+     * tan recuperable como lo fue guardar.
+     */
+    suspend fun undoChange(id: String): ApiResult<ChangeUndoResponse> =
+        postJson("/api/changes/undo", ConfirmIdRequest(id)) { json.decodeFromJsonElement(it) }
     /** Historico de 24 h del puente LAN. Contadores acumulados, no tasas. */
     suspend fun history(): ApiResult<HistoryDto> =
         getData("/api/history") { json.decodeFromJsonElement(it) }

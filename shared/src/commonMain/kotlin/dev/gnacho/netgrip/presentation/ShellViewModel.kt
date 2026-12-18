@@ -6,6 +6,7 @@ import dev.gnacho.netgrip.core.network.ApiResult
 import dev.gnacho.netgrip.data.api.NetGripApi
 import dev.gnacho.netgrip.data.dto.AccessDto
 import dev.gnacho.netgrip.data.dto.BoardDto
+import dev.gnacho.netgrip.data.dto.ChangeJournalDto
 import dev.gnacho.netgrip.data.dto.ClientDto
 import dev.gnacho.netgrip.data.dto.ClientMetaEntryDto
 import dev.gnacho.netgrip.data.dto.ClientMetaDto
@@ -125,12 +126,20 @@ data class ClientsState(
     val actionError: String? = null,
 )
 
-/** Ventana de auto-reversion que arma el router tras una escritura. */
+/**
+ * Ventana de auto-reversion que arma el router tras una escritura. El router
+ * solo tiene una a la vez, asi que en la app tambien vive en un solo sitio y
+ * [origin] dice que pestana debe releerse cuando se cierre.
+ */
 data class PendingConfirm(
     val id: String,
     val expires: Long,
     val secondsLeft: Int,
+    val origin: ConfirmOrigin = ConfirmOrigin.WIFI,
 )
+
+/** De donde salio la ventana abierta. */
+enum class ConfirmOrigin { WIFI, CHANGES }
 
 /** Estado de la pestana WiFi. */
 data class WifiTabState(
@@ -145,8 +154,6 @@ data class WifiTabState(
     /** Resultado de la ultima escritura, para el aviso. */
     val actionMessage: String? = null,
     val actionError: String? = null,
-    /** Cambios aplicados que el router deshara si no se confirman. */
-    val pendingConfirm: PendingConfirm? = null,
     /** Red de invitados e IoT: null mientras no se hayan leido. */
     val guest: GuestProbeDto? = null,
     val iot: IoTProbeDto? = null,
@@ -356,6 +363,8 @@ data class SettingsState(
     /** Una escritura de preferencias en curso (hora, mDNS o IPv6). */
     val preferenceBusy: Boolean = false,
     val selfUpdate: SelfUpdateDto? = null,
+    /** Historial de cambios arriesgados del panel, con su deshacer. */
+    val changes: ChangeJournalDto? = null,
     /** Avisos del panel: kernel con fallos conocidos y serie sin mantener. */
     val kernelCve: KernelCveDto? = null,
     val releaseSupport: ReleaseSupportDto? = null,
@@ -401,6 +410,14 @@ class ShellViewModel(
 
     private val _wifi = MutableStateFlow(WifiTabState())
     val wifi: StateFlow<WifiTabState> = _wifi.asStateFlow()
+
+    /**
+     * La ventana de reversion del router, una sola para toda la app: la abre
+     * una escritura de WiFi o un deshacer del historial, y cualquier pantalla
+     * que la muestre esta mirando la misma.
+     */
+    private val _confirm = MutableStateFlow<PendingConfirm?>(null)
+    val confirmWindow: StateFlow<PendingConfirm?> = _confirm.asStateFlow()
 
     private val _remote = MutableStateFlow(RemoteState())
     val remote: StateFlow<RemoteState> = _remote.asStateFlow()
@@ -672,7 +689,7 @@ class ShellViewModel(
                     val id = status.value.id
                     val expires = status.value.expires
                     if (status.value.pending && id.isNotBlank() && expires > 0) {
-                        next = next.copy(pendingConfirm = pendingAt(id, expires))
+                        _confirm.value = pendingAt(id, expires, ConfirmOrigin.WIFI)
                         startConfirmTicker()
                     }
                 }
@@ -720,33 +737,60 @@ class ShellViewModel(
     }
 
     /** Conserva los cambios aplicados y cierra la ventana de reversion. */
-    fun keepWifiChanges() {
-        val pending = _wifi.value.pendingConfirm ?: return
+    fun keepPendingChanges() {
+        val pending = _confirm.value ?: return
         confirmJob?.cancel()
-        _wifi.update { it.copy(pendingConfirm = null) }
+        _confirm.value = null
         viewModelScope.launch {
             when (val result = api.keepConfirm(pending.id)) {
-                is ApiResult.Ok -> setWifiFeedback(message = tr("Cambios confirmados"))
-                else -> setWifiFeedback(error = failWith(result))
+                is ApiResult.Ok -> confirmFeedback(
+                    pending.origin,
+                    message = tr("Cambios confirmados"),
+                )
+                else -> confirmFeedback(pending.origin, error = failWith(result))
             }
         }
     }
 
     /** Deshace los cambios aplicados sin esperar a que caduque la ventana. */
-    fun revertWifiChanges() {
-        val pending = _wifi.value.pendingConfirm ?: return
+    fun revertPendingChanges() {
+        val pending = _confirm.value ?: return
         confirmJob?.cancel()
-        _wifi.update { it.copy(pendingConfirm = null, busy = true) }
+        _confirm.value = null
+        when (pending.origin) {
+            ConfirmOrigin.WIFI -> _wifi.update { it.copy(busy = true) }
+            ConfirmOrigin.CHANGES -> _settings.update { it.copy(actionBusy = true) }
+        }
         viewModelScope.launch {
             when (val result = api.revertConfirm(pending.id)) {
                 is ApiResult.Ok -> {
-                    val readError = reloadWifi()
-                    setWifiFeedback(
+                    val readError = reloadAfterConfirm(pending.origin)
+                    confirmFeedback(
+                        pending.origin,
                         message = if (readError == null) tr("Cambios deshechos") else null,
                         error = readError,
                     )
                 }
-                else -> setWifiFeedback(error = failWith(result))
+                else -> confirmFeedback(pending.origin, error = failWith(result))
+            }
+        }
+    }
+
+    /** Relee lo que la ventana cerrada deja desactualizado. */
+    private suspend fun reloadAfterConfirm(origin: ConfirmOrigin): String? = when (origin) {
+        ConfirmOrigin.WIFI -> reloadWifi()
+        ConfirmOrigin.CHANGES -> reloadChanges()
+    }
+
+    private fun confirmFeedback(
+        origin: ConfirmOrigin,
+        message: String? = null,
+        error: String? = null,
+    ) {
+        when (origin) {
+            ConfirmOrigin.WIFI -> setWifiFeedback(message = message, error = error)
+            ConfirmOrigin.CHANGES -> _settings.update {
+                it.copy(actionBusy = false, actionMessage = message, actionError = error)
             }
         }
     }
@@ -875,7 +919,7 @@ class ShellViewModel(
         val id = window?.id.orEmpty()
         val expires = window?.expires ?: 0
         if (id.isNotBlank() && expires > 0) {
-            _wifi.update { it.copy(pendingConfirm = pendingAt(id, expires)) }
+            _confirm.value = pendingAt(id, expires, ConfirmOrigin.WIFI)
             startConfirmTicker()
             setWifiFeedback(
                 message = if (readError == null) {
@@ -921,8 +965,13 @@ class ShellViewModel(
         _wifi.update { it.copy(busy = false, actionMessage = message, actionError = error) }
     }
 
-    private fun pendingAt(id: String, expires: Long): PendingConfirm =
-        PendingConfirm(id = id, expires = expires, secondsLeft = secondsLeft(expires))
+    private fun pendingAt(id: String, expires: Long, origin: ConfirmOrigin): PendingConfirm =
+        PendingConfirm(
+            id = id,
+            expires = expires,
+            secondsLeft = secondsLeft(expires),
+            origin = origin,
+        )
 
     private fun secondsLeft(expires: Long): Int =
         (expires - now()).coerceAtLeast(0).toInt()
@@ -936,17 +985,18 @@ class ShellViewModel(
         confirmJob = viewModelScope.launch {
             while (true) {
                 delay(1_000)
-                val pending = _wifi.value.pendingConfirm ?: return@launch
+                val pending = _confirm.value ?: return@launch
                 val left = secondsLeft(pending.expires)
                 if (left <= 0) {
-                    _wifi.update { it.copy(pendingConfirm = null) }
-                    val readError = reloadWifi()
-                    setWifiFeedback(
+                    _confirm.value = null
+                    val readError = reloadAfterConfirm(pending.origin)
+                    confirmFeedback(
+                        pending.origin,
                         error = readError ?: tr("El router deshizo el cambio al no confirmarse a tiempo"),
                     )
                     return@launch
                 }
-                _wifi.update { it.copy(pendingConfirm = pending.copy(secondsLeft = left)) }
+                _confirm.value = pending.copy(secondsLeft = left)
             }
         }
     }
@@ -1997,6 +2047,7 @@ class ShellViewModel(
                 val ipv6 = async { api.ipv6() }
                 val kernelCve = async { api.kernelCve() }
                 val releaseSupport = async { api.releaseSupport() }
+                val changes = async { api.changes() }
                 val update = async { api.selfUpdate() }
                 val firmware = async { api.updateCheck() }
                 val schedule = async { api.selfUpdateSchedule() }
@@ -2017,6 +2068,7 @@ class ShellViewModel(
                 (releaseSupport.await() as? ApiResult.Ok)?.let {
                     next = next.copy(releaseSupport = it.value)
                 }
+                (changes.await() as? ApiResult.Ok)?.let { next = next.copy(changes = it.value) }
                 merge(update.await()) { next = next.copy(selfUpdate = it) }
                 // Un router sin owut responde 502 en este check: no es un
                 // fallo de la pestana, la tarjeta lo explica.
@@ -2380,6 +2432,71 @@ class ShellViewModel(
 
     private fun setPreferenceFeedback(message: String? = null, error: String? = null) {
         _settings.update { it.copy(preferenceBusy = false, actionMessage = message, actionError = error) }
+    }
+
+    /**
+     * POST /api/changes/undo: pone de vuelta lo que un cambio piso. El router
+     * lo aplica por la ventana de confirmacion, asi que la app abre esa
+     * ventana en vez de dar el deshacer por cerrado.
+     */
+    fun undoChange(id: String) {
+        if (_settings.value.actionBusy) return
+        if (_confirm.value != null) {
+            _settings.update {
+                it.copy(actionError = tr("Hay un cambio sin confirmar: resuélvelo antes de deshacer otro."))
+            }
+            return
+        }
+        viewModelScope.launch {
+            _settings.update { it.copy(actionBusy = true, actionMessage = null, actionError = null) }
+            when (val result = api.undoChange(id)) {
+                is ApiResult.Ok -> {
+                    val readError = reloadChanges()
+                    val window = result.value.confirm
+                    val windowId = window?.id.orEmpty()
+                    val expires = window?.expires ?: 0
+                    if (windowId.isNotBlank() && expires > 0) {
+                        _confirm.value = pendingAt(windowId, expires, ConfirmOrigin.CHANGES)
+                        startConfirmTicker()
+                        _settings.update {
+                            it.copy(
+                                actionBusy = false,
+                                actionMessage = if (readError == null) {
+                                    tr("Cambio deshecho. Confírmalo antes de que el router lo revierta.")
+                                } else {
+                                    null
+                                },
+                                actionError = readError,
+                            )
+                        }
+                        return@launch
+                    }
+                    _settings.update {
+                        it.copy(
+                            actionBusy = false,
+                            actionMessage = if (readError == null) tr("Cambio deshecho") else null,
+                            actionError = readError,
+                        )
+                    }
+                }
+                else -> _settings.update {
+                    it.copy(actionBusy = false, actionError = failWith(result))
+                }
+            }
+        }
+    }
+
+    /** Relee el historial sin tocar el resto de la pestana. */
+    private suspend fun reloadChanges(): String? = when (val result = api.changes()) {
+        is ApiResult.Ok -> {
+            _settings.update { it.copy(changes = result.value) }
+            null
+        }
+
+        else -> {
+            if (result == ApiResult.Unauthorized) _sessionExpired.value = true
+            describe(result)
+        }
     }
 
     fun saveEmail(request: EmailSetRequest) {
