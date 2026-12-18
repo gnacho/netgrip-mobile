@@ -407,6 +407,24 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/time":
             self._send(200, ESTADO["time"])
             return
+        if path == "/api/kernel-cve":
+            self._send(200, {
+                "kernel": "6.12.112",
+                "findings": [
+                    {"id": "CVE-2026-139281", "kernel": "6.12.112", "branch": "6.12",
+                     "fixed_in": "6.12.120",
+                     "what": "Uso despues de liberar en el manejo de rutas IPv6",
+                     "updatable": True},
+                    {"id": "CVE-2026-140017", "kernel": "6.12.112", "branch": "6.12",
+                     "fixed_in": "", "what": "Lectura fuera de rango en el driver de red",
+                     "updatable": False},
+                ],
+            })
+            return
+        if path == "/api/release-support":
+            self._send(200, {"series": "23.05", "version": "23.05.5", "newest": "25.12",
+                             "state": "eol", "checked": "2026-12-18T10:00:00Z"})
+            return
         if path == "/api/mdns":
             self._send(200, ESTADO["mdns"])
             return

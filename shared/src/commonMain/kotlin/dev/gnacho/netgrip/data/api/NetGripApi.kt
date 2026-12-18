@@ -37,6 +37,7 @@ import dev.gnacho.netgrip.data.dto.HistoryDto
 import dev.gnacho.netgrip.data.dto.IoTConfigRequest
 import dev.gnacho.netgrip.data.dto.IoTProbeDto
 import dev.gnacho.netgrip.data.dto.Ipv6Dto
+import dev.gnacho.netgrip.data.dto.KernelCveDto
 import dev.gnacho.netgrip.data.dto.LedEditDto
 import dev.gnacho.netgrip.data.dto.LedsOffRequest
 import dev.gnacho.netgrip.data.dto.NetworkWriteResponse
@@ -49,6 +50,7 @@ import dev.gnacho.netgrip.data.dto.MdnsDto
 import dev.gnacho.netgrip.data.dto.NtfyDto
 import dev.gnacho.netgrip.data.dto.NtfySetRequest
 import dev.gnacho.netgrip.data.dto.OkResponse
+import dev.gnacho.netgrip.data.dto.ReleaseSupportDto
 import dev.gnacho.netgrip.data.dto.TelegramDto
 import dev.gnacho.netgrip.data.dto.TelegramSetRequest
 import dev.gnacho.netgrip.data.dto.TelegramSetResponse
@@ -322,6 +324,17 @@ class NetGripApi(
      */
     suspend fun setLedsOff(off: Boolean): ApiResult<NetworkWriteResponse<LedEditDto>> =
         postJson("/api/leds/edit", LedsOffRequest(off)) { json.decodeFromJsonElement(it) }
+
+    /**
+     * GET /api/kernel-cve: fallos conocidos del kernel en marcha, comparados
+     * con la tabla del panel (sin salir a Internet).
+     */
+    suspend fun kernelCve(): ApiResult<KernelCveDto> =
+        getData("/api/kernel-cve") { json.decodeFromJsonElement(it) }
+
+    /** GET /api/release-support: si la serie de OpenWrt sigue mantenida. */
+    suspend fun releaseSupport(): ApiResult<ReleaseSupportDto> =
+        getData("/api/release-support") { json.decodeFromJsonElement(it) }
 
     /** GET /api/time: zona, NTP y la hora que ve el router. */
     suspend fun time(): ApiResult<TimeDto> =

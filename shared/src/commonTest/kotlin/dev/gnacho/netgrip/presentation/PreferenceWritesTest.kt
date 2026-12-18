@@ -42,6 +42,13 @@ private const val LEDS_EDIT_JSON = """{"applicable":true,"leds":[
  {"section":"led_power","name":"power","sysfs":"blue:power","brightness":0,"on":false}],
  "triggers":{},"devices":[]}"""
 
+private const val KERNEL_CVE_JSON = """{"kernel":"6.12.112","findings":[
+ {"id":"CVE-2026-139281","kernel":"6.12.112","branch":"6.12","fixed_in":"6.12.120",
+  "what":"IPv6 route handling","updatable":true}]}"""
+
+private const val RELEASE_JSON = """{"series":"23.05","version":"23.05.5","newest":"25.12",
+ "state":"eol","checked":"2026-12-18T10:00:00Z"}"""
+
 /**
  * Escrituras de preferencias del router: hora, mDNS, IPv6 y luces. Se mira el
  * cuerpo exacto, que no salga nada a la red cuando no hay cambios, y que un
@@ -157,6 +164,29 @@ class PreferenceWritesTest {
         assertFalse(state.ledsBusy)
     }
 
+    @Test
+    fun losAvisosDelPanelLleganConLaPestana() = runPreferenceTest { probe, viewModel ->
+        viewModel.loadSettings()
+        probe.pump()
+
+        val state = viewModel.settings.value
+        assertEquals("6.12.112", state.kernelCve?.kernel)
+        assertEquals("CVE-2026-139281", state.kernelCve?.findings?.single()?.id)
+        assertEquals("eol", state.releaseSupport?.state)
+    }
+
+    @Test
+    fun unPanelViejoSinEsosAvisosNoRompeLaPestana() = runPreferenceTest(advisories = false) { probe, viewModel ->
+        viewModel.loadSettings()
+        probe.pump()
+
+        val state = viewModel.settings.value
+        assertNull(state.kernelCve)
+        assertNull(state.releaseSupport)
+        assertTrue(state.loaded)
+        assertEquals("Europe/Madrid", state.time?.zone)
+    }
+
     // ── helpers ────────────────────────────────────────────────────────────
 
     private class Call(val path: String, val method: String, val body: String)
@@ -175,6 +205,7 @@ class PreferenceWritesTest {
     private fun runPreferenceTest(
         timeStatus: HttpStatusCode = HttpStatusCode.OK,
         ipv6RolledBack: Boolean = false,
+        advisories: Boolean = true,
         block: suspend TestScope.(Probe, ShellViewModel) -> Unit,
     ) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -210,6 +241,16 @@ class PreferenceWritesTest {
                     path == "/api/ipv6" -> respond(IPV6_JSON, HttpStatusCode.OK, json)
                     path == "/api/leds/edit" && method == "POST" ->
                         respond("""{"status":"applied","state":$LEDS_EDIT_JSON}""", HttpStatusCode.OK, json)
+                    path == "/api/kernel-cve" -> if (advisories) {
+                        respond(KERNEL_CVE_JSON, HttpStatusCode.OK, json)
+                    } else {
+                        respond("", HttpStatusCode.NotFound)
+                    }
+                    path == "/api/release-support" -> if (advisories) {
+                        respond(RELEASE_JSON, HttpStatusCode.OK, json)
+                    } else {
+                        respond("", HttpStatusCode.NotFound)
+                    }
                     path == "/api/logs" -> respond("""{"entries":[],"total":0}""", HttpStatusCode.OK, json)
                     path == "/api/leds" -> respond(
                         """{"applicable":true,"leds":[{"section":"led_power","name":"power",
