@@ -49,6 +49,8 @@ import dev.gnacho.netgrip.data.dto.EmailSetRequest
 import dev.gnacho.netgrip.data.dto.ExternalCandidateDto
 import dev.gnacho.netgrip.data.dto.BoardDto
 import dev.gnacho.netgrip.data.dto.Ipv6Dto
+import dev.gnacho.netgrip.data.dto.KernelCveDto
+import dev.gnacho.netgrip.data.dto.ReleaseSupportDto
 import dev.gnacho.netgrip.data.dto.TimeDto
 import dev.gnacho.netgrip.data.dto.MdnsDto
 import dev.gnacho.netgrip.data.dto.ModeDto
@@ -56,6 +58,9 @@ import dev.gnacho.netgrip.data.dto.SelfUpdateDto
 import dev.gnacho.netgrip.data.dto.NtfyDto
 import dev.gnacho.netgrip.data.dto.SelfUpdateScheduleDto
 import dev.gnacho.netgrip.data.dto.TelegramDto
+import dev.gnacho.netgrip.domain.advisories.AdvisoryRules
+import dev.gnacho.netgrip.domain.advisories.KernelVerdict
+import dev.gnacho.netgrip.domain.advisories.ReleaseVerdict
 import dev.gnacho.netgrip.domain.format.Formats
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.i18n.Lang
@@ -161,6 +166,7 @@ fun SettingsScreen(
                     )
                 }
             }
+            item { AdvisoriesCard(state.kernelCve, state.releaseSupport) }
             item { FirmwareCard(state.firmware, state.actionBusy) { viewModel.installFirmware() } }
             item {
                 NotificationsCard(
@@ -322,6 +328,94 @@ private fun AccessCard(access: AccessDto?) {
             InfoRow(tr("Panel web, forzar HTTPS"), yesNo(access.web.forceHttps))
         }
         InfoRow(tr("SSH"), if (access.ssh.enabled) tr("Activo, puerto {0}", access.ssh.port) else tr("Apagado"))
+    }
+}
+
+/**
+ * Avisos del panel: fallos conocidos del kernel en marcha y si la serie de
+ * OpenWrt sigue mantenida. Los dos los calcula el router; aqui solo se
+ * reparte lo que se puede afirmar y lo que no.
+ */
+@Composable
+private fun AdvisoriesCard(kernelCve: KernelCveDto?, release: ReleaseSupportDto?) {
+    val verdict = AdvisoryRules.kernelVerdict(kernelCve)
+    val showsRelease = AdvisoryRules.showsReleaseWarning(release)
+    // Un kernel limpio y una serie mantenida no son noticia: sin aviso que
+    // dar, la tarjeta no ocupa sitio en el movil.
+    if (verdict == KernelVerdict.CLEAN && !showsRelease) return
+    if (verdict == KernelVerdict.UNKNOWN && !showsRelease) return
+
+    NetGripCard(
+        eyebrow = tr("Avisos"),
+        title = tr("Seguridad del sistema"),
+        icon = NetGripIcons.Shield,
+        iconTone = if (verdict == KernelVerdict.CLEAN) Tone.WARN else Tone.DANGER,
+    ) {
+        if (verdict != KernelVerdict.CLEAN && verdict != KernelVerdict.UNKNOWN) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill(tr("Kernel {0}", kernelCve?.kernel.orEmpty()), Tone.DANGER)
+                Pill(
+                    if (verdict == KernelVerdict.FIXABLE) tr("Hay versión con el arreglo") else tr("Sin arreglo en esta rama"),
+                    if (verdict == KernelVerdict.FIXABLE) Tone.WARN else Tone.DANGER,
+                )
+            }
+            Spacer(Modifier.size(8.dp))
+            AdvisoryRules.sortedFindings(kernelCve).forEach { finding ->
+                InfoRow(
+                    finding.id,
+                    if (finding.fixedIn.isNotBlank()) {
+                        tr("arreglado en {0}", finding.fixedIn)
+                    } else {
+                        tr("sin versión con el arreglo")
+                    },
+                    mono = true,
+                )
+                Text(
+                    finding.what,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(6.dp))
+            }
+            Text(
+                if (verdict == KernelVerdict.FIXABLE) {
+                    tr("Actualizar el firmware del router trae el kernel con el arreglo.")
+                } else {
+                    tr("La rama de este kernel ya no recibe arreglos: hace falta cambiar de serie.")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (showsRelease) {
+            if (verdict != KernelVerdict.CLEAN && verdict != KernelVerdict.UNKNOWN) {
+                Spacer(Modifier.size(12.dp))
+                CardDivider()
+                Spacer(Modifier.size(12.dp))
+            }
+            val eol = AdvisoryRules.releaseVerdict(release) == ReleaseVerdict.EOL
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill(
+                    release?.version?.takeIf { it.isNotBlank() } ?: release?.series.orEmpty(),
+                    if (eol) Tone.DANGER else Tone.NEUTRAL,
+                )
+                Pill(if (eol) tr("Sin mantenimiento") else tr("Estado desconocido"), if (eol) Tone.DANGER else Tone.WARN)
+            }
+            Spacer(Modifier.size(8.dp))
+            if (release?.newest?.isNotBlank() == true) {
+                InfoRow(tr("Serie más nueva"), release.newest, mono = true)
+            }
+            Text(
+                if (eol) {
+                    tr("Esta serie de OpenWrt ya no recibe arreglos de seguridad.")
+                } else {
+                    release?.reason?.takeIf { it.isNotBlank() }
+                        ?: tr("No se pudo comprobar si esta serie sigue mantenida.")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

@@ -15,6 +15,8 @@ import dev.gnacho.netgrip.data.dto.EmailSetRequest
 import dev.gnacho.netgrip.data.dto.EthPortDto
 import dev.gnacho.netgrip.data.dto.BufferbloatResultDto
 import dev.gnacho.netgrip.data.dto.Ipv6Dto
+import dev.gnacho.netgrip.data.dto.KernelCveDto
+import dev.gnacho.netgrip.data.dto.ReleaseSupportDto
 import dev.gnacho.netgrip.data.dto.SQMConfigRequest
 import dev.gnacho.netgrip.data.dto.SQMProbeDto
 import dev.gnacho.netgrip.data.dto.ConfigDiffDto
@@ -354,6 +356,9 @@ data class SettingsState(
     /** Una escritura de preferencias en curso (hora, mDNS o IPv6). */
     val preferenceBusy: Boolean = false,
     val selfUpdate: SelfUpdateDto? = null,
+    /** Avisos del panel: kernel con fallos conocidos y serie sin mantener. */
+    val kernelCve: KernelCveDto? = null,
+    val releaseSupport: ReleaseSupportDto? = null,
     /** Estado del firmware del router y progreso de la actualizacion. */
     val firmware: UpdateCheckDto? = null,
     val firmwareRunning: Boolean = false,
@@ -1990,6 +1995,8 @@ class ShellViewModel(
                 val mdns = async { api.mdns() }
                 val time = async { api.time() }
                 val ipv6 = async { api.ipv6() }
+                val kernelCve = async { api.kernelCve() }
+                val releaseSupport = async { api.releaseSupport() }
                 val update = async { api.selfUpdate() }
                 val firmware = async { api.updateCheck() }
                 val schedule = async { api.selfUpdateSchedule() }
@@ -2004,6 +2011,12 @@ class ShellViewModel(
                 // los sirve, la pestana sigue entera y la tarjeta lo dice.
                 (time.await() as? ApiResult.Ok)?.let { next = next.copy(time = it.value) }
                 (ipv6.await() as? ApiResult.Ok)?.let { next = next.copy(ipv6 = it.value) }
+                // Los dos avisos son de paneles recientes: en uno viejo dan
+                // 404 y la pestana no debe enterarse.
+                (kernelCve.await() as? ApiResult.Ok)?.let { next = next.copy(kernelCve = it.value) }
+                (releaseSupport.await() as? ApiResult.Ok)?.let {
+                    next = next.copy(releaseSupport = it.value)
+                }
                 merge(update.await()) { next = next.copy(selfUpdate = it) }
                 // Un router sin owut responde 502 en este check: no es un
                 // fallo de la pestana, la tarjeta lo explica.
