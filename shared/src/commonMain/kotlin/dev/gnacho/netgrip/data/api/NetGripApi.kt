@@ -18,7 +18,11 @@ import dev.gnacho.netgrip.data.dto.ClientWriteResponseDto
 import dev.gnacho.netgrip.data.dto.ClientsDto
 import dev.gnacho.netgrip.data.dto.EnabledRequest
 import dev.gnacho.netgrip.data.dto.EthPortsDto
+import dev.gnacho.netgrip.data.dto.DiskCleanRequest
+import dev.gnacho.netgrip.data.dto.DiskProbeDto
 import dev.gnacho.netgrip.data.dto.FleetActionRowsDto
+import dev.gnacho.netgrip.data.dto.FleetWifiDriftDto
+import dev.gnacho.netgrip.data.dto.ThermalProbeDto
 import dev.gnacho.netgrip.data.dto.FleetDto
 import dev.gnacho.netgrip.data.dto.FleetAdoptRequest
 import dev.gnacho.netgrip.data.dto.FleetDiscoveryConfigDto
@@ -442,6 +446,25 @@ class NetGripApi(
     /** GET /api/storage: discos y servicios de almacenamiento del router. */
     suspend fun storage(): ApiResult<StorageProbeDto> =
         getData("/api/storage") { json.decodeFromJsonElement(it) }
+
+    /** GET /api/disk: que ocupa el overlay, por consumidor. */
+    suspend fun disk(): ApiResult<DiskProbeDto> =
+        getData("/api/disk") { json.decodeFromJsonElement(it) }
+
+    /**
+     * POST /api/disk/clean: limpia un consumidor y devuelve el probe ya
+     * releido, asi que la app pinta lo que quedo, no lo que esperaba.
+     */
+    suspend fun cleanDisk(id: String): ApiResult<DiskProbeDto> =
+        postJson("/api/disk/clean", DiskCleanRequest(id)) { json.decodeFromJsonElement(it) }
+
+    /** GET /api/thermal: sondas, ventilador y disipadores del router. */
+    suspend fun thermal(): ApiResult<ThermalProbeDto> =
+        getData("/api/thermal") { json.decodeFromJsonElement(it) }
+
+    /** GET /api/fleet/wifi-drift: si todos los nodos sirven el mismo WiFi. */
+    suspend fun fleetWifiDrift(): ApiResult<FleetWifiDriftDto> =
+        getData("/api/fleet/wifi-drift") { json.decodeFromJsonElement(it) }
 
     /**
      * POST /api/storage/mount: monta [device] en [target] y deja la entrada de

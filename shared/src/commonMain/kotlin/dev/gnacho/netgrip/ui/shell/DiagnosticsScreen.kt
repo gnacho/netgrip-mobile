@@ -35,14 +35,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.data.dto.LedDto
+import dev.gnacho.netgrip.data.dto.ThermalProbeDto
 import dev.gnacho.netgrip.data.dto.LogEntryDto
 import dev.gnacho.netgrip.presentation.DiagnosticsState
 import dev.gnacho.netgrip.presentation.ShellViewModel
 import dev.gnacho.netgrip.domain.settings.PreferenceRules
+import dev.gnacho.netgrip.domain.thermal.ThermalRules
 import dev.gnacho.netgrip.ui.common.Banner
 import dev.gnacho.netgrip.ui.common.CardDivider
 import dev.gnacho.netgrip.ui.common.EmptyStateView
 import dev.gnacho.netgrip.ui.common.ErrorBox
+import dev.gnacho.netgrip.ui.common.InfoRow
 import dev.gnacho.netgrip.ui.common.InlineWarning
 import dev.gnacho.netgrip.ui.common.LoadingBox
 import dev.gnacho.netgrip.ui.common.NetGripCard
@@ -54,6 +57,7 @@ import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.netGrip
 import dev.gnacho.netgrip.i18n.tr
+import kotlin.math.roundToInt
 
 /**
  * Diagnostico: el registro del sistema y los LEDs del router, las dos lecturas
@@ -79,6 +83,7 @@ fun DiagnosticsScreen(viewModel: ShellViewModel) {
                 item {
                     ToolsCards(viewModel, state)
                 }
+                item { ThermalCard(state.thermal) }
                 item {
                     NetGripCard(
                         eyebrow = tr("Registro"),
@@ -439,3 +444,75 @@ private fun ToolsCards(viewModel: ShellViewModel, state: DiagnosticsState) {
         }
     }
 }
+
+/**
+ * Temperaturas y ventilador del router. Es una lectura: la curva del
+ * ventilador se toca en el panel web, que es donde se ve el efecto. Un equipo
+ * sin sondas no dibuja nada, que es el caso de casi cualquier router de
+ * sobremesa.
+ */
+@Composable
+private fun ThermalCard(probe: ThermalProbeDto?) {
+    if (!ThermalRules.hasData(probe)) return
+    val readings = ThermalRules.readings(probe)
+    val hottest = readings.firstOrNull()
+    val fan = ThermalRules.fan(probe)
+    val cooling = ThermalRules.activeCooling(probe)
+    val hot = hottest != null && ThermalRules.isHot(hottest)
+
+    NetGripCard(
+        eyebrow = tr("Temperatura"),
+        title = tr("Sondas del equipo"),
+        subtitle = hottest?.let { tr("Más caliente: {0}", celsius(it.tempC)) },
+        icon = NetGripIcons.Cpu,
+        iconTone = if (hot) Tone.DANGER else Tone.NEUTRAL,
+    ) {
+        readings.forEach { reading ->
+            InfoRow(
+                reading.name,
+                if (reading.critC > 0.0) {
+                    tr("{0} · límite {1}", celsius(reading.tempC), celsius(reading.critC))
+                } else {
+                    celsius(reading.tempC)
+                },
+                valueColor = if (ThermalRules.isHot(reading)) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                mono = true,
+            )
+        }
+        if (fan != null) {
+            Spacer(Modifier.size(10.dp))
+            CardDivider()
+            Spacer(Modifier.size(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                fan.rpm?.let { Pill(tr("{0} rpm", it), Tone.NEUTRAL) }
+                ThermalRules.fanPercent(fan)?.let { Pill(tr("{0} % de giro", it), Tone.NEUTRAL) }
+            }
+            if (fan.enableDoc.isNotBlank()) {
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    tr("Control del ventilador: {0}", fan.enableDoc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (cooling.isNotEmpty()) {
+            Spacer(Modifier.size(10.dp))
+            cooling.forEach { device ->
+                InfoRow(device.name, tr("escalón {0} de {1}", device.state, device.maxState), mono = true)
+            }
+            Text(
+                tr("El kernel está frenando el equipo para bajar la temperatura."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Grados enteros: la decima de un sensor de router no dice nada. */
+private fun celsius(value: Double): String = tr("{0} °C", value.roundToInt())

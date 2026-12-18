@@ -47,11 +47,15 @@ import dev.gnacho.netgrip.domain.sites.SavedNetwork
 import dev.gnacho.netgrip.domain.sites.SiteRules
 import dev.gnacho.netgrip.presentation.FleetState
 import dev.gnacho.netgrip.presentation.FleetTaskStatus
+import dev.gnacho.netgrip.data.dto.FleetWifiDriftDto
+import dev.gnacho.netgrip.domain.fleet.WifiDriftRules
+import dev.gnacho.netgrip.domain.fleet.WifiDriftRules.Verdict
 import dev.gnacho.netgrip.presentation.ShellViewModel
 import dev.gnacho.netgrip.ui.common.Banner
 import dev.gnacho.netgrip.ui.common.EmptyStateView
 import dev.gnacho.netgrip.ui.common.ErrorBox
 import dev.gnacho.netgrip.ui.common.LoadingBox
+import dev.gnacho.netgrip.ui.common.InfoRow
 import dev.gnacho.netgrip.ui.common.IconTile
 import dev.gnacho.netgrip.ui.common.NetGripCard
 import dev.gnacho.netgrip.ui.common.NetGripIcons
@@ -95,6 +99,7 @@ fun FleetScreen(
                 item {
                     SummaryCard(state, summary, viewModel)
                 }
+                item { WifiDriftCard(state.wifiDrift) }
                 if (state.rebootRows.isNotEmpty()) {
                     item {
                         RebootRowsCard(state.rebootRows)
@@ -654,6 +659,72 @@ private fun RebootRowsCard(rows: List<dev.gnacho.netgrip.data.dto.FleetActionRow
                 }
                 Pill(label, tone, dot = false)
             }
+        }
+    }
+}
+
+/**
+ * Si todos los nodos sirven el mismo WiFi. El veredicto lo calcula el panel
+ * entrando en cada router: la app no sondea nada, solo cuenta lo que trae. Con
+ * un unico nodo no hay nada que comparar y la tarjeta no se dibuja.
+ */
+@Composable
+private fun WifiDriftCard(drift: FleetWifiDriftDto?) {
+    if (!WifiDriftRules.showsCard(drift)) return
+    val verdict = WifiDriftRules.verdict(drift)
+    val tone = when (verdict) {
+        Verdict.EQUAL -> Tone.SUCCESS
+        Verdict.SSID_MISMATCH -> Tone.DANGER
+        Verdict.KEY_MISMATCH -> Tone.DANGER
+        Verdict.INCOMPLETE -> Tone.WARN
+    }
+
+    NetGripCard(
+        eyebrow = tr("Roaming"),
+        title = tr("WiFi de la flota"),
+        subtitle = when (verdict) {
+            Verdict.EQUAL -> tr("Todos los nodos sirven el mismo WiFi")
+            Verdict.SSID_MISMATCH -> tr("Un nodo sirve redes distintas")
+            Verdict.KEY_MISMATCH -> tr("Mismas redes, con alguna contraseña distinta")
+            Verdict.INCOMPLETE -> tr("Falta algún nodo por contestar")
+        },
+        icon = NetGripIcons.Wifi,
+        iconTone = tone,
+    ) {
+        WifiDriftRules.members(drift).forEach { member ->
+            val ssids = WifiDriftRules.ssids(member)
+            InfoRow(
+                if (member.local) tr("{0} (este router)", member.name.ifBlank { member.id }) else member.name.ifBlank { member.id },
+                when {
+                    !member.reachable -> member.error.ifBlank { tr("Sin respuesta") }
+                    ssids.isEmpty() -> tr("Sin WiFi")
+                    else -> ssids.joinToString(", ")
+                },
+                valueColor = if (member.reachable) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+            )
+        }
+        Spacer(Modifier.size(10.dp))
+        Text(
+            when (verdict) {
+                Verdict.SSID_MISMATCH -> tr("El móvil no salta entre puntos que anuncian redes distintas: iguala los SSID desde el panel.")
+                Verdict.KEY_MISMATCH -> tr("Los SSID coinciden pero la contraseña no: el móvil fallará al cambiar de punto.")
+                Verdict.INCOMPLETE -> tr("Con un nodo sin contestar, que el resto coincida no prueba que la flota esté igual.")
+                Verdict.EQUAL -> tr("SSID, cifrado y contraseñas coinciden en todos los nodos.")
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (WifiDriftRules.keysUnknown(drift)) {
+            Spacer(Modifier.size(6.dp))
+            Text(
+                tr("Las contraseñas no se pudieron comparar: algún nodo no dio su huella."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

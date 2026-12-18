@@ -27,7 +27,9 @@ import dev.gnacho.netgrip.data.dto.DpiAppDto
 import dev.gnacho.netgrip.data.dto.DpiProbeDto
 import dev.gnacho.netgrip.data.dto.DpiTimelineDto
 import dev.gnacho.netgrip.data.dto.DiscoveredPeerDto
+import dev.gnacho.netgrip.data.dto.DiskProbeDto
 import dev.gnacho.netgrip.data.dto.FleetActionRowDto
+import dev.gnacho.netgrip.data.dto.FleetWifiDriftDto
 import dev.gnacho.netgrip.data.dto.FleetAdoptRequest
 import dev.gnacho.netgrip.data.dto.FleetNodeDto
 import dev.gnacho.netgrip.data.dto.NlbwUsageDto
@@ -57,6 +59,7 @@ import dev.gnacho.netgrip.data.dto.NtfyDto
 import dev.gnacho.netgrip.data.dto.NtfySetRequest
 import dev.gnacho.netgrip.data.dto.SelfTestDto
 import dev.gnacho.netgrip.data.dto.SystemDto
+import dev.gnacho.netgrip.data.dto.ThermalProbeDto
 import dev.gnacho.netgrip.data.dto.TelegramDto
 import dev.gnacho.netgrip.data.dto.TelegramSetRequest
 import dev.gnacho.netgrip.data.dto.TailscaleDto
@@ -311,6 +314,8 @@ data class FleetState(
     val rebooting: Boolean = false,
     /** Resultado por nodo del ultimo reinicio de flota. */
     val rebootRows: List<FleetActionRowDto> = emptyList(),
+    /** Comparativa del WiFi de los nodos. Nula en un panel que no la sirve. */
+    val wifiDrift: FleetWifiDriftDto? = null,
 )
 
 /** Estado de la pestana Almacenamiento: discos del router. */
@@ -319,6 +324,12 @@ data class StorageState(
     val loaded: Boolean = false,
     val error: String? = null,
     val probe: StorageProbeDto? = null,
+    /** Que ocupa el overlay del router. Nulo en un panel que no lo sirve. */
+    val disk: DiskProbeDto? = null,
+    /** Consumidor del overlay que se esta limpiando. */
+    val cleaning: String? = null,
+    val diskMessage: String? = null,
+    val diskError: String? = null,
     /** Dispositivo o punto de montaje cuya escritura está en curso. */
     val busy: String? = null,
     val actionMessage: String? = null,
@@ -341,6 +352,8 @@ data class DiagnosticsState(
     val ledsMessage: String? = null,
     val ledsError: String? = null,
     /** Comprobacion del router y pruebas puntuales. */
+    /** Sondas y ventilador del router. Nulo en un panel que no los sirve. */
+    val thermal: ThermalProbeDto? = null,
     val selfTest: SelfTestDto? = null,
     val selfTestBusy: Boolean = false,
     val toolRunning: String? = null,
@@ -1109,6 +1122,7 @@ class ShellViewModel(
             coroutineScope {
                 val logs = async { api.logs(filter = filter) }
                 val leds = async { api.leds() }
+                val thermal = async { api.thermal() }
                 when (val result = logs.await()) {
                     is ApiResult.Ok -> next = next.copy(logs = result.value.entries, logTotal = result.value.total)
                     else -> {
@@ -1126,6 +1140,9 @@ class ShellViewModel(
                         failure = failure ?: describe(result)
                     }
                 }
+                // Las sondas son de paneles recientes y no existen en todos
+                // los equipos: su ausencia no es un fallo de la pestana.
+                (thermal.await() as? ApiResult.Ok)?.let { next = next.copy(thermal = it.value) }
             }
             _diagnostics.value = next.copy(error = failure)
         }
@@ -1350,6 +1367,7 @@ class ShellViewModel(
                 val fleet = async { api.fleet() }
                 val peers = async { api.fleetDiscovered() }
                 val discovery = async { api.fleetDiscoveryConfig() }
+                val drift = async { api.fleetWifiDrift() }
                 when (val result = fleet.await()) {
                     is ApiResult.Ok -> next = next.copy(nodes = sortedFleet(result.value.nodes))
                     else -> fail(result)
@@ -1362,6 +1380,9 @@ class ShellViewModel(
                     is ApiResult.Ok -> next = next.copy(discoveryEnabled = result.value.enabled)
                     else -> fail(result)
                 }
+                // La comparativa de WiFi es de paneles recientes: en uno viejo
+                // da 404 y la pestana sigue entera.
+                (drift.await() as? ApiResult.Ok)?.let { next = next.copy(wifiDrift = it.value) }
             }
             _fleet.value = next.copy(error = failure)
             // El estado de la flota vive en memoria del panel: tras un reinicio
@@ -1706,15 +1727,48 @@ class ShellViewModel(
         if (storageJob?.isActive == true) return
         storageJob = viewModelScope.launch {
             _storage.update { it.copy(loading = true, error = null) }
-            when (val result = api.storage()) {
+            // El reparto del overlay es de paneles recientes: en uno viejo da
+            // 404 y la pestana se pinta igual, sin esa tarjeta.
+            coroutineScope {
+                val disk = async { api.disk() }
+                when (val result = api.storage()) {
+                    is ApiResult.Ok -> _storage.update {
+                        it.copy(loading = false, loaded = true, probe = result.value, error = null)
+                    }
+                    else -> {
+                        if (result == ApiResult.Unauthorized) _sessionExpired.value = true
+                        _storage.update {
+                            it.copy(loading = false, loaded = true, error = describe(result))
+                        }
+                    }
+                }
+                (disk.await() as? ApiResult.Ok)?.let { result ->
+                    _storage.update { it.copy(disk = result.value) }
+                }
+            }
+        }
+    }
+
+    /**
+     * POST /api/disk/clean. El router devuelve el reparto ya releido, asi que
+     * se pinta lo que quedo y no lo que la app esperaba. La limpieza no toca
+     * la red: no hay ventana de confirmacion que atender.
+     */
+    fun cleanDisk(id: String) {
+        if (id.isBlank() || _storage.value.cleaning != null) return
+        viewModelScope.launch {
+            _storage.update { it.copy(cleaning = id, diskMessage = null, diskError = null) }
+            when (val result = api.cleanDisk(id)) {
                 is ApiResult.Ok -> _storage.update {
-                    it.copy(loading = false, loaded = true, probe = result.value, error = null)
+                    it.copy(
+                        cleaning = null,
+                        disk = result.value,
+                        diskMessage = tr("Espacio liberado"),
+                    )
                 }
                 else -> {
                     if (result == ApiResult.Unauthorized) _sessionExpired.value = true
-                    _storage.update {
-                        it.copy(loading = false, loaded = true, error = describe(result))
-                    }
+                    _storage.update { it.copy(cleaning = null, diskError = describe(result)) }
                 }
             }
         }

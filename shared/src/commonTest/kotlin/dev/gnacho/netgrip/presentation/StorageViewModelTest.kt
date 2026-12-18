@@ -49,7 +49,8 @@ class StorageViewModelTest {
         assertNull(state.error)
         assertEquals(1, state.probe?.devices?.size)
         assertNull(state.probe?.devices?.single()?.mountPoint)
-        assertEquals(listOf("/api/storage"), engine.reads)
+        // El reparto del overlay se pide en la misma pasada.
+        assertEquals(listOf("/api/storage", "/api/disk"), engine.reads)
     }
 
     @Test
@@ -107,7 +108,7 @@ class StorageViewModelTest {
         advanceUntilIdle()
         viewModel.ensureStorage()
         advanceUntilIdle()
-        assertEquals(1, engine.reads.size)
+        assertEquals(2, engine.reads.size)
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

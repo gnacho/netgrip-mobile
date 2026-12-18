@@ -127,3 +127,29 @@ data class FleetActionRowDto(
 data class FleetActionRowsDto(
     val results: List<FleetActionRowDto> = emptyList(),
 )
+
+/**
+ * GET /api/fleet/wifi-drift: el panel lee el WiFi principal de cada miembro y
+ * compara SSID, cifrado y el hash de la clave. Los veredictos los calcula el
+ * router; la app no vuelve a juzgar, solo los cuenta.
+ */
+@Serializable
+data class FleetWifiDriftDto(
+    val equal: Boolean = false,
+    @SerialName("ssid_mismatch") val ssidMismatch: Boolean = false,
+    @SerialName("key_mismatch") val keyMismatch: Boolean = false,
+    /** Hubo hashes de todos: sin esto, comparar claves no dice nada. */
+    @SerialName("keys_compared") val keysCompared: Boolean = false,
+    val unreachable: Int = 0,
+    val members: List<FleetWifiMemberDto> = emptyList(),
+)
+
+@Serializable
+data class FleetWifiMemberDto(
+    val id: String = "",
+    val name: String = "",
+    val local: Boolean = false,
+    val reachable: Boolean = false,
+    val error: String = "",
+    val ssids: List<String> = emptyList(),
+)

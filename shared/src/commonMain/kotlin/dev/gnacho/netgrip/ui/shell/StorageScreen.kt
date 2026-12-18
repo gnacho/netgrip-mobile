@@ -38,6 +38,7 @@ import dev.gnacho.netgrip.data.dto.StorageDeviceDto
 import dev.gnacho.netgrip.data.dto.StorageProbeDto
 import dev.gnacho.netgrip.domain.format.Formats
 import dev.gnacho.netgrip.domain.storage.StorageRules
+import dev.gnacho.netgrip.domain.disk.DiskRules
 import dev.gnacho.netgrip.presentation.ShellViewModel
 import dev.gnacho.netgrip.presentation.StorageState
 import dev.gnacho.netgrip.ui.common.Banner
@@ -47,6 +48,7 @@ import dev.gnacho.netgrip.ui.common.LoadingBox
 import dev.gnacho.netgrip.ui.common.NetGripCard
 import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.PercentBar
+import dev.gnacho.netgrip.ui.common.CardDivider
 import dev.gnacho.netgrip.ui.common.Pill
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.theme.MonoStyle
@@ -76,6 +78,9 @@ fun StorageScreen(viewModel: ShellViewModel) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item { StorageSummaryCard(probe, devices.size) }
+                item { DiskCard(state, viewModel) }
+                state.diskError?.let { message -> item { Banner(message, Tone.DANGER) } }
+                state.diskMessage?.let { message -> item { Banner(message, Tone.SUCCESS) } }
                 if (devices.isEmpty()) {
                     item {
                         NetGripCard(
@@ -356,4 +361,86 @@ private fun MountDialog(
             TextButton(onClick = onDismiss) { Text(tr("Cancelar")) }
         },
     )
+}
+
+/**
+ * Que ocupa el overlay del router. Los totales ya salen en el Panel: aqui esta
+ * el reparto y el boton de liberar lo que el propio router da por liberable.
+ * Un panel que no sirve este reparto no dibuja la tarjeta.
+ */
+@Composable
+private fun DiskCard(state: StorageState, viewModel: ShellViewModel) {
+    if (!DiskRules.hasData(state.disk)) return
+    val consumers = DiskRules.visible(state.disk)
+
+    NetGripCard(
+        eyebrow = tr("Espacio"),
+        title = tr("Qué ocupa el router"),
+        subtitle = tr("{0} en total", Formats.bytes(DiskRules.total(state.disk))),
+        icon = NetGripIcons.Archive,
+        iconTone = Tone.NEUTRAL,
+    ) {
+        consumers.forEachIndexed { index, consumer ->
+            if (index > 0) {
+                Spacer(Modifier.size(10.dp))
+                CardDivider()
+                Spacer(Modifier.size(10.dp))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        consumerName(consumer.id),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        if (consumer.count > 0) {
+                            tr("{0} · {1} archivos", Formats.bytes(consumer.sizeBytes), consumer.count)
+                        } else {
+                            Formats.bytes(consumer.sizeBytes)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (DiskRules.grows(consumer)) {
+                        Text(
+                            tr("Sigue escribiendo en disco."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (DiskRules.canClean(consumer)) {
+                    OutlinedButton(
+                        onClick = { viewModel.cleanDisk(consumer.id) },
+                        enabled = state.cleaning == null,
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text(tr("Liberar")) }
+                } else {
+                    Pill(tr("Nada que liberar"), Tone.NEUTRAL)
+                }
+            }
+        }
+        Spacer(Modifier.size(10.dp))
+        Text(
+            tr("Liberar borra archivos del propio router, no configuración ni datos de la red."),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * El router manda identificadores, no nombres: la app los traduce y deja el
+ * identificador crudo para uno que no conozca, en vez de inventarse que es.
+ */
+private fun consumerName(id: String): String = when (id) {
+    "adguard_querylog" -> tr("Registro de consultas de AdGuard")
+    "netgrip_snapshots" -> tr("Copias de la configuración")
+    "netgrip_preupdate" -> tr("Respaldo previo a actualizar")
+    else -> id
 }
