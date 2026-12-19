@@ -1,0 +1,97 @@
+package dev.gnacho.netgrip.data.api
+
+import dev.gnacho.netgrip.domain.update.AppRelease
+import dev.gnacho.netgrip.domain.update.AppReleaseResult
+import dev.gnacho.netgrip.domain.update.normalizeVersion
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** De donde sale la ultima version publicada de la app. */
+interface AppReleaseSource {
+    suspend fun latest(): AppReleaseResult
+}
+
+/**
+ * Lee la ultima release del repo publico en GitHub. Es la unica peticion de
+ * la app que sale de la LAN, y solo ocurre cuando se pulsa el boton de
+ * Ajustes: no hay comprobacion automatica ni en segundo plano.
+ *
+ * La API anonima de GitHub permite 60 peticiones por hora y IP, asi que un
+ * 403 o un 429 se cuentan como limite alcanzado y no como fallo de red.
+ */
+class GitHubReleaseSource(
+    engine: HttpClientEngine,
+    private val endpoint: String = LATEST_RELEASE_ENDPOINT,
+) : AppReleaseSource {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        coerceInputValues = true
+    }
+
+    private val client = HttpClient(engine) {
+        expectSuccess = false
+        install(HttpTimeout) {
+            connectTimeoutMillis = 10_000
+            socketTimeoutMillis = 15_000
+            requestTimeoutMillis = 15_000
+        }
+    }
+
+    override suspend fun latest(): AppReleaseResult = try {
+        val response = client.get(endpoint) {
+            header(HttpHeaders.Accept, GITHUB_ACCEPT)
+            header(GITHUB_API_VERSION_HEADER, GITHUB_API_VERSION)
+        }
+        when (val status = response.status.value) {
+            200 -> parse(response.bodyAsText())
+            403, 429 -> AppReleaseResult.RateLimited
+            else -> AppReleaseResult.Unexpected(status)
+        }
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Throwable) {
+        AppReleaseResult.Unreachable
+    }
+
+    private fun parse(body: String): AppReleaseResult {
+        val dto = runCatching { json.decodeFromString<GitHubReleaseDto>(body) }.getOrNull()
+            ?: return AppReleaseResult.Unexpected(200)
+        val version = normalizeVersion(dto.tag.ifBlank { dto.name })
+        if (version.isBlank()) return AppReleaseResult.Unexpected(200)
+        return AppReleaseResult.Ok(
+            AppRelease(
+                version = version,
+                pageUrl = dto.pageUrl.ifBlank { RELEASES_PAGE },
+                notes = dto.body.trim(),
+            ),
+        )
+    }
+
+    companion object {
+        const val LATEST_RELEASE_ENDPOINT =
+            "https://api.github.com/repos/gnacho/netgrip-mobile/releases/latest"
+        const val RELEASES_PAGE = "https://github.com/gnacho/netgrip-mobile/releases/latest"
+        private const val GITHUB_ACCEPT = "application/vnd.github+json"
+        private const val GITHUB_API_VERSION_HEADER = "X-GitHub-Api-Version"
+        private const val GITHUB_API_VERSION = "2022-11-28"
+    }
+}
+
+@Serializable
+private data class GitHubReleaseDto(
+    @SerialName("tag_name") val tag: String = "",
+    @SerialName("name") val name: String = "",
+    @SerialName("html_url") val pageUrl: String = "",
+    @SerialName("body") val body: String = "",
+)

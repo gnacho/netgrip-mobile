@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.gnacho.netgrip.core.storage.AndroidSecureStorage
 import dev.gnacho.netgrip.discovery.AndroidRouterDiscovery
+import dev.gnacho.netgrip.domain.update.AppBuild
 import dev.gnacho.netgrip.ui.App
 
 class MainActivity : ComponentActivity() {
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
                 },
                 pairLink = pairLink,
                 onPairLinkConsumed = { pairLink = null },
+                appBuild = appBuild(),
             )
         }
     }
@@ -85,6 +87,24 @@ class MainActivity : ComponentActivity() {
         if (requestCode != LOCAL_NETWORK_REQUEST) return
         permissionCallback?.invoke(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
         permissionCallback = null
+    }
+
+    /**
+     * Version instalada, leida del propio paquete en vez de BuildConfig.
+     * `longVersionCode` solo existe desde API 28 y el minimo es 26, asi que
+     * por debajo se usa el campo antiguo.
+     */
+    @Suppress("DEPRECATION")
+    private fun appBuild(): AppBuild = try {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            info.versionCode.toLong()
+        }
+        AppBuild(versionName = info.versionName.orEmpty(), versionCode = code)
+    } catch (_: PackageManager.NameNotFoundException) {
+        AppBuild.UNKNOWN
     }
 
     private companion object {
