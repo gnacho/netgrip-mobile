@@ -17,6 +17,7 @@ import dev.gnacho.netgrip.core.storage.SecureStorage
 import dev.gnacho.netgrip.data.api.NetGripApi
 import dev.gnacho.netgrip.data.dto.ExternalCandidateDto
 import dev.gnacho.netgrip.domain.fleet.FleetPairRules
+import dev.gnacho.netgrip.domain.fleet.FleetSyncRules
 import dev.gnacho.netgrip.domain.format.nowEpochSeconds
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
@@ -828,20 +829,68 @@ class SessionViewModel(
         var added = 0
         var state = sites
         val issues = mutableMapOf<String, FleetPairRules.Issue>()
-        nodes.forEach { node ->
-            val paired = links[node.id]
-            val failure = pairFailureKind[node.id]
-            val target = paired?.link?.takeIf { it.isNotBlank() }?.let(PairLinks::parse)
-            val url = target?.url?.let(SiteRules::normalizeUrl)
+        // La direccion de cada nodo se resuelve una sola vez: la usan tanto la
+        // reconciliacion con lo ya guardado como el alta de lo que falta. Va
+        // por posicion y no por id porque un panel viejo lista la flota sin
+        // id, y ahi indexar por id juntaria todos los nodos en uno solo.
+        val targets = nodes.map { node ->
+            node.id.takeIf { it.isNotBlank() }
+                ?.let { links[it] }
+                ?.link?.takeIf { it.isNotBlank() }
+                ?.let(PairLinks::parse)
+        }
+        val urls = nodes.mapIndexed { index, node ->
+            targets[index]?.url
+                ?.let(SiteRules::normalizeUrl)
                 ?.takeIf { it.isNotBlank() }
                 ?: SiteRules.urlFromFleetAddress(node.address)
-            if (url.isBlank()) return@forEach
+        }
+        // Solo los nodos que se identifican entran en la reconciliacion: sin
+        // id no hay forma de seguir a un router que cambia de direccion.
+        val urlByNode = nodes.indices
+            .filter { nodes[it].id.isNotBlank() }
+            .associate { nodes[it].id to urls[it] }
+        // Un nodo que cambia de direccion mueve el router que ya existe en vez
+        // de entrar como uno nuevo, y uno que sale de la flota deja aviso en
+        // vez de quedarse mudo apuntando a una direccion muerta.
+        FleetSyncRules.reconcile(
+            devices = (state.network(network.id)?.devices ?: emptyList()).map {
+                FleetSyncRules.Device(it.id, SiteRules.hostOf(it.url), it.fleetNodeId)
+            },
+            nodes = nodes.mapIndexed { index, node ->
+                FleetSyncRules.Node(node.id, SiteRules.hostOf(urls[index]))
+            },
+        ).forEach { action ->
+            val device = state.device(action.deviceId) ?: return@forEach
+            when (action) {
+                is FleetSyncRules.Action.Adopt ->
+                    state = state.withDevice(network.id, device.copy(fleetNodeId = action.nodeId))
+                is FleetSyncRules.Action.Move -> {
+                    // El id del dispositivo no se toca: es la llave de su token
+                    // y de su cookie, y el router valida el token por el token,
+                    // no por la direccion desde la que se usa.
+                    val moved = urlByNode[action.nodeId].orEmpty()
+                    if (moved.isNotBlank()) {
+                        state = state.withDevice(network.id, device.copy(url = moved))
+                    }
+                }
+                is FleetSyncRules.Action.Gone ->
+                    issues[device.id] = FleetPairRules.Issue(FleetPairRules.Failure.NOT_IN_FLEET)
+            }
+        }
+        nodes.forEachIndexed { index, node ->
+            val failure = node.id.takeIf { it.isNotBlank() }?.let { pairFailureKind[it] }
+            val target = targets[index]
+            val url = urls[index]
+            if (url.isBlank()) return@forEachIndexed
             val host = SiteRules.hostOf(url)
             val external = SiteRules.normalizeUrl(target?.externalUrl.orEmpty())
             val name = node.name.ifBlank { target?.name.orEmpty() }
             // El mismo router puede estar guardado en http y llegar ahora en
             // https: se conserva su id y su sesion en vez de duplicarlo.
-            val existing = state.deviceAtHost(network.id, host)
+            val existing = state.network(network.id)?.devices
+                ?.firstOrNull { it.fleetNodeId.isNotBlank() && it.fleetNodeId == node.id }
+                ?: state.deviceAtHost(network.id, host)
             if (existing != null) {
                 // El nombre del panel es una etiqueta de gestion: si el
                 // router ya se presento con su hostname, no se pisa. Solo se
@@ -850,11 +899,12 @@ class SessionViewModel(
                     name = existing.name.ifBlank { name },
                     externalUrl = existing.externalUrl.ifBlank { external },
                     tokenRole = if (target != null) "owner" else existing.tokenRole,
+                    fleetNodeId = node.id.ifBlank { existing.fleetNodeId },
                 )
                 if (updated != existing) state = state.withDevice(network.id, updated)
                 if (target != null) sessionManager.saveDeviceToken(existing.id, target.token)
                 if (target == null && failure != null) issues[existing.id] = failure
-                return@forEach
+                return@forEachIndexed
             }
             val id = SiteRules.deviceId(url)
             if (target == null && failure != null) issues[id] = failure
@@ -866,6 +916,7 @@ class SessionViewModel(
                     name = name,
                     externalUrl = external,
                     tokenRole = if (target != null) "owner" else "",
+                    fleetNodeId = node.id,
                 ),
             )
             if (target != null) sessionManager.saveDeviceToken(id, target.token)

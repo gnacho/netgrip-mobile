@@ -690,6 +690,123 @@ class SessionSitesTest {
     }
 
     @Test
+    fun unNodoQueCambiaDeIpMueveSuRouterEnVezDeDuplicarlo() = runSitesTest {
+        val storage = MapStorage()
+        val casa = SavedDevice(id = "dev-a", url = "http://192.168.1.3:8080", name = "rt3")
+        val ap = SavedDevice(
+            id = "dev-ap",
+            url = "http://192.168.1.4:8080",
+            name = "rt4",
+            fleetNodeId = "ap",
+        )
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(casa, ap))),
+                currentNetworkId = "net-casa",
+                currentDeviceId = casa.id,
+            ),
+        )
+        storage.save("session.device.dev-a", "netgrip_http_session=cookie-a")
+        storage.save("session.device.dev-ap", "netgrip_http_session=cookie-ap")
+        val server = RouterServer()
+        // El mismo nodo, ahora en otra direccion: el DHCP le dio otra IP.
+        server.fleetJson = """{"nodes":[{"id":"ap","name":"rt4","address":"192.168.1.44"}]}"""
+        val viewModel = SessionViewModel(
+            storage,
+            endpointProbe = PassThroughProbe(),
+            apiFactory = Factory(server.engine(this)),
+        )
+
+        viewModel.autoRestore()
+        advanceUntilIdle()
+        viewModel.syncFleet()
+        advanceUntilIdle()
+
+        val devices = assertNotNull(viewModel.sites.currentNetwork?.devices)
+        assertEquals(2, devices.size)
+        val moved = assertNotNull(devices.firstOrNull { it.id == "dev-ap" })
+        assertEquals("192.168.1.44", SiteRules.hostOf(moved.url))
+        assertTrue(devices.none { SiteRules.hostOf(it.url) == "192.168.1.4" })
+        // La sesion del router se queda donde estaba: la llave es el id, no la
+        // direccion desde la que se usa.
+        assertEquals("netgrip_http_session=cookie-ap", storage.read("session.device.dev-ap"))
+    }
+
+    @Test
+    fun unRouterRetiradoDeLaFlotaSeAvisaPeroSeQueda() = runSitesTest {
+        val storage = MapStorage()
+        val casa = SavedDevice(id = "dev-a", url = "http://192.168.1.3:8080", name = "rt3")
+        val ap = SavedDevice(
+            id = "dev-ap",
+            url = "http://192.168.1.4:8080",
+            name = "rt4",
+            fleetNodeId = "ap",
+        )
+        val aMano = SavedDevice(id = "dev-man", url = "http://10.0.0.5:8080", name = "suelto")
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(casa, ap, aMano))),
+                currentNetworkId = "net-casa",
+                currentDeviceId = casa.id,
+            ),
+        )
+        storage.save("session.device.dev-a", "netgrip_http_session=cookie-a")
+        val server = RouterServer()
+        // La flota sigue viva, pero ya no incluye al que estaba guardado.
+        server.fleetJson = """{"nodes":[{"id":"otro","name":"rt9","address":"192.168.1.9"}]}"""
+        val viewModel = SessionViewModel(
+            storage,
+            endpointProbe = PassThroughProbe(),
+            apiFactory = Factory(server.engine(this)),
+        )
+
+        viewModel.autoRestore()
+        advanceUntilIdle()
+        viewModel.syncFleet()
+        advanceUntilIdle()
+
+        val devices = assertNotNull(viewModel.sites.currentNetwork?.devices)
+        assertTrue(devices.any { it.id == "dev-ap" })
+        assertEquals(FleetPairRules.Failure.NOT_IN_FLEET, viewModel.pairIssues["dev-ap"]?.kind)
+        // El que se anadio a mano nunca entra en esta cuenta.
+        assertEquals(null, viewModel.pairIssues["dev-man"])
+    }
+
+    @Test
+    fun unRouterGuardadoAntesDeLaIdentidadLaAdoptaAlVerloEnLaFlota() = runSitesTest {
+        val storage = MapStorage()
+        val casa = SavedDevice(id = "dev-a", url = "http://192.168.1.3:8080", name = "rt3")
+        val viejo = SavedDevice(id = "dev-ap", url = "http://192.168.1.4:8080", name = "rt4")
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(casa, viejo))),
+                currentNetworkId = "net-casa",
+                currentDeviceId = casa.id,
+            ),
+        )
+        storage.save("session.device.dev-a", "netgrip_http_session=cookie-a")
+        val server = RouterServer()
+        server.fleetJson = """{"nodes":[{"id":"ap","name":"rt4","address":"192.168.1.4"}]}"""
+        val viewModel = SessionViewModel(
+            storage,
+            endpointProbe = PassThroughProbe(),
+            apiFactory = Factory(server.engine(this)),
+        )
+
+        viewModel.autoRestore()
+        advanceUntilIdle()
+        viewModel.syncFleet()
+        advanceUntilIdle()
+
+        val devices = assertNotNull(viewModel.sites.currentNetwork?.devices)
+        assertEquals(2, devices.size)
+        assertEquals("ap", devices.firstOrNull { it.id == "dev-ap" }?.fleetNodeId)
+    }
+
+    @Test
     fun importarAManoReintentaLoQueFalloSinEsperarAlPlazo() = runSitesTest {
         val storage = MapStorage()
         val casa = SavedDevice(id = "dev-a", url = "http://192.168.1.3:8080", name = "rt3")
