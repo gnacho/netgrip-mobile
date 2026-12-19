@@ -99,6 +99,35 @@ fun isNewerVersion(latest: String, installed: String): Boolean {
     return compareAppVersions(latest, installed) > 0
 }
 
+/**
+ * Primera linea util de las notas de una release, lista para pintar en una
+ * tarjeta. Las notas son Markdown y pueden ocupar pantallas enteras: volcarlas
+ * tal cual deja los asteriscos a la vista y empuja los botones fuera del
+ * movil, asi que aqui se quedan en un titular.
+ */
+fun releaseHeadline(notes: String, limit: Int = HEADLINE_LIMIT): String {
+    val linea = notes.lineSequence()
+        .map { quitarMarcas(it) }
+        .firstOrNull { it.isNotBlank() }
+        ?: return ""
+    if (linea.length <= limit) return linea
+    val corte = linea.take(limit)
+    val espacio = corte.lastIndexOf(' ')
+    val recortado = if (espacio > limit / 2) corte.take(espacio) else corte
+    return recortado.trimEnd().trimEnd(',', ';', ':', '.') + "..."
+}
+
+private const val HEADLINE_LIMIT = 140
+
+/** Quita lo justo de Markdown para que no se vean los simbolos. */
+private fun quitarMarcas(linea: String): String = linea
+    .replace("**", "")
+    .replace("__", "")
+    .replace("`", "")
+    .trim()
+    .trimStart('#', '>', '-', '*', ' ')
+    .trim()
+
 private data class VersionParts(val numbers: List<Long>, val preRelease: String?)
 
 private fun splitVersion(value: String): VersionParts {

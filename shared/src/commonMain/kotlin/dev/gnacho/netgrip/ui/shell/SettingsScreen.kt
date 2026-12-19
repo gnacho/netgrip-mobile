@@ -71,6 +71,7 @@ import dev.gnacho.netgrip.domain.format.Formats
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.update.AppBuild
 import dev.gnacho.netgrip.domain.update.AppUpdateStatus
+import dev.gnacho.netgrip.domain.update.releaseHeadline
 import dev.gnacho.netgrip.i18n.Lang
 import dev.gnacho.netgrip.data.dto.UpdateCheckDto
 import dev.gnacho.netgrip.presentation.AppUpdateViewModel
@@ -338,10 +339,10 @@ private fun AppCard(build: AppBuild) {
                 Pill(tr("Hay una versión nueva"), Tone.WARN)
                 Spacer(Modifier.size(6.dp))
                 InfoRow(tr("Última publicada"), current.version, mono = true)
-                current.notes.takeIf { it.isNotBlank() }?.let { notes ->
+                releaseHeadline(current.notes).takeIf { it.isNotBlank() }?.let { titular ->
                     Spacer(Modifier.size(6.dp))
                     Text(
-                        notes.take(NOTES_PREVIEW_LENGTH),
+                        titular,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -384,8 +385,6 @@ private fun AppCard(build: AppBuild) {
         }
     }
 }
-
-private const val NOTES_PREVIEW_LENGTH = 400
 
 @Composable
 private fun DeviceCard(board: BoardDto?) {
