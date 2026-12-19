@@ -27,6 +27,13 @@ data class SavedDevice(
      * poder editar el router desde la app.
      */
     val tokenRole: String = "",
+    /**
+     * Que nodo de la flota es este router, segun el gateway. Vacio en los
+     * routers anadidos a mano y en los guardados antes de este campo. Es la
+     * unica identidad estable que hay: la direccion cambia y el nombre lo
+     * edita cualquiera.
+     */
+    val fleetNodeId: String = "",
 ) {
     /** Nombre legible: el del router o, si aun no se conoce, la URL. */
     val label: String get() = name.ifBlank { url.removePrefix("https://").removePrefix("http://") }

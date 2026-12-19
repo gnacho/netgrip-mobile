@@ -316,6 +316,20 @@ def fleet_wifi_drift():
     }
 
 
+# Interruptor de pruebas para la reconciliacion de la flota. Con
+# MOCK_FLEET=moved el nodo "attic" aparece en otra direccion y "ofi" deja de
+# estar en la flota, que es justo lo que la app tiene que resolver: mover el
+# router que ya existe y avisar del que ya no esta, sin duplicar ninguno.
+# Ojo: al sacar "ofi" de la flota, la deriva de WiFi se queda sin su caso de
+# SSID distinto, asi que este interruptor no sirve para probar las dos cosas a
+# la vez.
+if os.getenv("MOCK_FLEET") == "moved":
+    ESTADO["fleet"] = [nodo for nodo in ESTADO["fleet"] if nodo["id"] != "ofi"]
+    for nodo in ESTADO["fleet"]:
+        if nodo["id"] == "attic":
+            nodo["address"] = "192.168.1.95:8080"
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
