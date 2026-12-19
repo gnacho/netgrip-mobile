@@ -170,8 +170,32 @@ class AppUpdateViewModelTest {
 
     @Test
     fun the_rate_limit_is_not_reported_as_a_network_failure() = runTest(dispatcher) {
-        val engine = MockEngine { respondError(HttpStatusCode.Forbidden) }
+        val engine = MockEngine {
+            respondError(HttpStatusCode.Forbidden, headers = headersOf("x-ratelimit-remaining", "0"))
+        }
         assertEquals(AppReleaseResult.RateLimited, GitHubReleaseSource(engine).latest())
+        val tooMany = MockEngine { respondError(HttpStatusCode.TooManyRequests) }
+        assertEquals(AppReleaseResult.RateLimited, GitHubReleaseSource(tooMany).latest())
+    }
+
+    @Test
+    fun a_forbidden_without_the_rate_limit_header_is_not_blamed_on_the_quota() = runTest(dispatcher) {
+        val engine = MockEngine { respondError(HttpStatusCode.Forbidden) }
+        assertEquals(AppReleaseResult.Unexpected(403), GitHubReleaseSource(engine).latest())
+    }
+
+    @Test
+    fun the_request_carries_a_user_agent_because_github_demands_one() = runTest(dispatcher) {
+        var userAgent: String? = null
+        var accept: String? = null
+        val engine = MockEngine { request ->
+            userAgent = request.headers[HttpHeaders.UserAgent]
+            accept = request.headers[HttpHeaders.Accept]
+            respondError(HttpStatusCode.NotFound)
+        }
+        GitHubReleaseSource(engine).latest()
+        assertEquals("netgrip-mobile", userAgent)
+        assertEquals("application/vnd.github+json", accept)
     }
 
     @Test

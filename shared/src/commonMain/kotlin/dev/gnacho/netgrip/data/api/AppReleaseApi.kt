@@ -51,11 +51,19 @@ class GitHubReleaseSource(
     override suspend fun latest(): AppReleaseResult = try {
         val response = client.get(endpoint) {
             header(HttpHeaders.Accept, GITHUB_ACCEPT)
+            header(HttpHeaders.UserAgent, USER_AGENT)
             header(GITHUB_API_VERSION_HEADER, GITHUB_API_VERSION)
         }
         when (val status = response.status.value) {
             200 -> parse(response.bodyAsText())
-            403, 429 -> AppReleaseResult.RateLimited
+            // Un 403 tambien lo devuelve GitHub por otros motivos, asi que
+            // solo se cuenta como limite si lo dice la cabecera.
+            403 -> if (response.headers[RATE_LIMIT_REMAINING] == "0") {
+                AppReleaseResult.RateLimited
+            } else {
+                AppReleaseResult.Unexpected(403)
+            }
+            429 -> AppReleaseResult.RateLimited
             else -> AppReleaseResult.Unexpected(status)
         }
     } catch (cancellation: CancellationException) {
@@ -83,6 +91,13 @@ class GitHubReleaseSource(
             "https://api.github.com/repos/gnacho/netgrip-mobile/releases/latest"
         const val RELEASES_PAGE = "https://github.com/gnacho/netgrip-mobile/releases/latest"
         private const val GITHUB_ACCEPT = "application/vnd.github+json"
+
+        /**
+         * GitHub rechaza con 403 cualquier peticion sin User-Agent, asi que
+         * esta cabecera no es cosmetica: sin ella la consulta no funciona.
+         */
+        private const val USER_AGENT = "netgrip-mobile"
+        private const val RATE_LIMIT_REMAINING = "x-ratelimit-remaining"
         private const val GITHUB_API_VERSION_HEADER = "X-GitHub-Api-Version"
         private const val GITHUB_API_VERSION = "2022-11-28"
     }
