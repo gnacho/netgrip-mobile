@@ -13,6 +13,7 @@ import dev.gnacho.netgrip.i18n.I18n
 import dev.gnacho.netgrip.i18n.LanguageController
 import dev.gnacho.netgrip.discovery.RouterDiscovery
 import dev.gnacho.netgrip.discovery.platformRouterDiscovery
+import dev.gnacho.netgrip.domain.update.AppBuild
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.ui.login.LoginScreen
 import dev.gnacho.netgrip.ui.login.PlatformBackHandler
@@ -40,6 +41,8 @@ fun App(
     /** Enlace netgrip://pair recibido por intent, si lo hay. */
     pairLink: String? = null,
     onPairLinkConsumed: () -> Unit = {},
+    /** Version instalada de la app, la dice la plataforma al arrancar. */
+    appBuild: AppBuild = AppBuild.UNKNOWN,
 ) {
     val sessionViewModel = remember { SessionViewModel(secureStorage) }
     val scope = rememberCoroutineScope()
@@ -110,6 +113,7 @@ fun App(
                 onThemeModeChange = { themeController.set(it) },
                 language = language,
                 onLanguageChange = { languageController.set(it) },
+                appBuild = appBuild,
                 onBack = {
                     val networkId = sessionViewModel.currentNetwork?.id
                     level = if (networkId != null) SiteLevel.Devices(networkId) else SiteLevel.Networks

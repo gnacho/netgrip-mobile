@@ -17,6 +17,31 @@ else came with it.
 - **Forget this device**: removes it from the list and deletes its encrypted
   cookie or token. The router is untouched.
 
+## The app itself
+
+Settings also has a card about the app, next to Appearance, separate from the
+router's own update card so the two are not mistaken for each other.
+
+- **Installed version and build**: read from the package at start, not from
+  `BuildConfig`, and passed down to the UI. When the platform does not report
+  it, the card says so instead of showing a made-up number.
+- **Check for updates**: asks GitHub for the latest release of
+  `gnacho/netgrip-mobile`, only when the button is pressed. There is no
+  automatic or background check, so the app makes no request outside the LAN
+  unless somebody asks for it.
+- **A newer version**: the card shows the published version with a short
+  extract of its notes and a button that opens the release page. The app
+  neither downloads nor installs the APK, which is why it needs no new
+  permission.
+- **When it fails**: the three cases are told apart. GitHub answers 403 with
+  `x-ratelimit-remaining: 0` when the quota for the IP is spent (60 requests
+  per hour, unauthenticated); any other 403 is reported as an unexpected
+  answer instead of being blamed on the quota. No network at all is a separate
+  message, and a reply without a usable tag never announces a version.
+
+The request always carries a `User-Agent`: GitHub rejects anonymous API calls
+without one with a 403, which used to look exactly like a spent quota.
+
 ## Networks
 
 A network is a group of routers you reach the same way. Each device stores its
@@ -63,3 +88,8 @@ is saved, which is the only honest test when the password cannot be read back.
 Host tests cover the network note surviving a reload, forgetting a device
 deleting its token, changing the address replacing the old entry in the same
 network, and connecting bringing the fleet into that network.
+
+For the app card they also cover the version comparison (0.10.0 is newer than
+0.9.0, which comparing as text would get wrong), nothing being asked until the
+button is pressed, the three failures keeping their own message, and the
+request carrying the `User-Agent` GitHub demands.
