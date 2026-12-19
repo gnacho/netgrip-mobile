@@ -14,6 +14,7 @@ import dev.gnacho.netgrip.session.SiteStore
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.respond
+import dev.gnacho.netgrip.domain.fleet.FleetPairRules
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -78,6 +79,7 @@ private class Factory(private val engine: MockEngine) : NetGripApiFactory {
 private class RouterServer(var hostname: String = "casa") {
     var fleetJson = """{"nodes":[]}"""
     var fleetPairJson = """{"nodes":[]}"""
+    var fleetPairStatus: HttpStatusCode = HttpStatusCode.OK
     val calls = mutableListOf<String>()
 
     fun engine(scope: TestScope): MockEngine {
@@ -101,7 +103,7 @@ private class RouterServer(var hostname: String = "casa") {
                     json,
                 )
                 "/api/fleet" -> respond(fleetJson, HttpStatusCode.OK, json)
-                "/api/fleet/pair" -> respond(fleetPairJson, HttpStatusCode.OK, json)
+                "/api/fleet/pair" -> respond(fleetPairJson, fleetPairStatus, json)
                 else -> respond("{}", HttpStatusCode.OK, json)
             }
         }
@@ -606,6 +608,129 @@ class SessionSitesTest {
         assertEquals("owner", ap.tokenRole)
         assertEquals("ngt_ap", storage.data["token.device.${ap.id}"])
         assertTrue(server.calls.contains("POST /api/fleet/pair"))
+    }
+
+    @Test
+    fun elErrorDeUnNodoSeCuentaYNoSePideOtraVezEnElSiguienteTic() = runSitesTest {
+        val storage = MapStorage()
+        val casa = SavedDevice(id = "dev-a", url = "http://192.168.1.3:8080", name = "rt3")
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(casa))),
+                currentNetworkId = "net-casa",
+                currentDeviceId = casa.id,
+            ),
+        )
+        storage.save("session.device.dev-a", "netgrip_http_session=cookie-a")
+        val server = RouterServer()
+        server.fleetJson = """{"nodes":[{"id":"ap","name":"rt4","address":"192.168.1.4"}]}"""
+        server.fleetPairJson =
+            """{"nodes":[{"id":"ap","name":"rt4","address":"192.168.1.4",""" +
+                """"error":"no fleet password stored for rt4"}]}"""
+        val viewModel = SessionViewModel(
+            storage,
+            endpointProbe = PassThroughProbe(),
+            apiFactory = Factory(server.engine(this)),
+        )
+
+        viewModel.autoRestore()
+        advanceUntilIdle()
+
+        val ap = assertNotNull(
+            viewModel.sites.currentNetwork?.devices?.firstOrNull { SiteRules.hostOf(it.url) == "192.168.1.4" },
+        )
+        assertEquals(FleetPairRules.Failure.NO_PASSWORD, viewModel.pairIssues[ap.id]?.kind)
+        assertNull(storage.data["token.device.${ap.id}"])
+        val afterFirst = server.calls.count { it == "POST /api/fleet/pair" }
+        assertEquals(1, afterFirst)
+
+        // El tic de cada minuto no vuelve a pedirlo: una contrasena que el
+        // gateway no guarda sigue sin estar un minuto despues, y cada intento
+        // le cuesta al gateway un login de 10 s contra ese router.
+        viewModel.syncFleet()
+        advanceUntilIdle()
+
+        assertEquals(1, server.calls.count { it == "POST /api/fleet/pair" })
+        assertEquals(FleetPairRules.Failure.NO_PASSWORD, viewModel.pairIssues[ap.id]?.kind)
+    }
+
+    @Test
+    fun unPanelSinEmparejamientoDeFlotaNoSeReintentaEnBucle() = runSitesTest {
+        val storage = MapStorage()
+        val casa = SavedDevice(id = "dev-a", url = "http://192.168.1.3:8080", name = "rt3")
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(casa))),
+                currentNetworkId = "net-casa",
+                currentDeviceId = casa.id,
+            ),
+        )
+        storage.save("session.device.dev-a", "netgrip_http_session=cookie-a")
+        val server = RouterServer()
+        server.fleetJson = """{"nodes":[{"id":"ap","name":"rt4","address":"192.168.1.4"}]}"""
+        server.fleetPairStatus = HttpStatusCode.NotFound
+        val viewModel = SessionViewModel(
+            storage,
+            endpointProbe = PassThroughProbe(),
+            apiFactory = Factory(server.engine(this)),
+        )
+
+        viewModel.autoRestore()
+        advanceUntilIdle()
+        viewModel.syncFleet()
+        advanceUntilIdle()
+
+        val ap = assertNotNull(
+            viewModel.sites.currentNetwork?.devices?.firstOrNull { SiteRules.hostOf(it.url) == "192.168.1.4" },
+        )
+        assertEquals(FleetPairRules.Failure.UNSUPPORTED, viewModel.pairIssues[ap.id]?.kind)
+        assertEquals(1, server.calls.count { it == "POST /api/fleet/pair" })
+    }
+
+    @Test
+    fun importarAManoReintentaLoQueFalloSinEsperarAlPlazo() = runSitesTest {
+        val storage = MapStorage()
+        val casa = SavedDevice(id = "dev-a", url = "http://192.168.1.3:8080", name = "rt3")
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(casa))),
+                currentNetworkId = "net-casa",
+                currentDeviceId = casa.id,
+            ),
+        )
+        storage.save("session.device.dev-a", "netgrip_http_session=cookie-a")
+        val server = RouterServer()
+        server.fleetJson = """{"nodes":[{"id":"ap","name":"rt4","address":"192.168.1.4"}]}"""
+        server.fleetPairJson =
+            """{"nodes":[{"id":"ap","name":"rt4","address":"192.168.1.4",""" +
+                """"error":"no fleet password stored for rt4"}]}"""
+        val viewModel = SessionViewModel(
+            storage,
+            endpointProbe = PassThroughProbe(),
+            apiFactory = Factory(server.engine(this)),
+        )
+
+        viewModel.autoRestore()
+        advanceUntilIdle()
+        assertEquals(1, server.calls.count { it == "POST /api/fleet/pair" })
+
+        // El usuario arregla la contrasena en el gateway y pulsa importar: eso
+        // es una orden suya, no un tic, y tiene que reintentar ya.
+        server.fleetPairJson =
+            """{"nodes":[{"id":"ap","name":"rt4","address":"192.168.1.4","url":"http://192.168.1.4",""" +
+                """"link":"netgrip://pair?u=http%3A%2F%2F192.168.1.4&t=ngt_ap&n=rt4"}]}"""
+        viewModel.importFleet()
+        advanceUntilIdle()
+
+        val ap = assertNotNull(
+            viewModel.sites.currentNetwork?.devices?.firstOrNull { SiteRules.hostOf(it.url) == "192.168.1.4" },
+        )
+        assertEquals(2, server.calls.count { it == "POST /api/fleet/pair" })
+        assertEquals("ngt_ap", storage.data["token.device.${ap.id}"])
+        assertNull(viewModel.pairIssues[ap.id])
     }
 
     @Test

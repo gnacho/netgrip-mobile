@@ -16,6 +16,7 @@ import dev.gnacho.netgrip.core.network.platformEngine
 import dev.gnacho.netgrip.core.storage.SecureStorage
 import dev.gnacho.netgrip.data.api.NetGripApi
 import dev.gnacho.netgrip.data.dto.ExternalCandidateDto
+import dev.gnacho.netgrip.domain.fleet.FleetPairRules
 import dev.gnacho.netgrip.domain.format.nowEpochSeconds
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
@@ -77,6 +78,26 @@ class SessionViewModel(
     /** Aviso para las hojas de red y dispositivo. */
     var siteMessage: String? by mutableStateOf(null)
         private set
+
+    /**
+     * Por que un dispositivo de la flota va a pedir contrasena, indexado por
+     * id de dispositivo. El gateway lo cuenta nodo a nodo en el emparejamiento
+     * y antes se tiraba: el usuario solo veia que ese router, y solo ese, le
+     * pedia la contrasena.
+     */
+    var pairIssues: Map<String, FleetPairRules.Issue> by mutableStateOf(emptyMap())
+        private set
+
+    /**
+     * Cuando fallo el emparejamiento de cada nodo de la flota, en segundos.
+     * Sin esto la app repite el mismo POST /api/fleet/pair cada minuto, y cada
+     * intento le cuesta al gateway un login de 10 s contra un router que no va
+     * a contestar.
+     */
+    private var pairFailedAt: Map<String, Long> = emptyMap()
+
+    /** El motivo del ultimo fallo de cada nodo, indexado por id de flota. */
+    private var pairFailureKind: Map<String, FleetPairRules.Issue> = emptyMap()
 
     /**
      * URL que la pantalla de acceso debe rellenar cuando no hay sesion. Se usa
@@ -147,7 +168,7 @@ class SessionViewModel(
                     refreshDeviceInfo(client, device)
                     // Un nodo anadido en el panel mientras la app estaba
                     // cerrada entra aqui, con su token.
-                    networkOfDevice(device.id)?.let { importFleetInto(client, it, announce = false) }
+                    networkOfDevice(device.id)?.let { importFleetInto(client, it, announce = false, retryFailed = true) }
                     return
                 }
                 is ApiResult.CertificateChanged -> {
@@ -324,7 +345,7 @@ class SessionViewModel(
                 upsertDevice(device)
                 refreshDeviceInfo(client, device)
                 hydrateExternal(client, device.id)
-                networkOfDevice(device.id)?.let { importFleetInto(client, it) }
+                networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true) }
                 UiState.Ready
             }
             ApiResult.Unauthorized -> UiState.Error(tr("El router no acepta ese token: puede haber sido revocado"))
@@ -403,7 +424,7 @@ class SessionViewModel(
                 upsertDevice(device)
                 refreshDeviceInfo(client, device)
                 hydrateExternal(client, device.id)
-                networkOfDevice(device.id)?.let { importFleetInto(client, it) }
+                networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true) }
                 UiState.Ready
             }
             ApiResult.Unauthorized -> UiState.Error(tr("Usuario o contraseña incorrectos"))
@@ -467,7 +488,7 @@ class SessionViewModel(
                 upsertDevice(device, networkOverride = networkId)
                 refreshDeviceInfo(client, device)
                 hydrateExternal(client, device.id)
-                networkOfDevice(device.id)?.let { importFleetInto(client, it) }
+                networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true) }
                 ConnectResult.Ok
             }
             ApiResult.Unauthorized -> ConnectResult.Failure(tr("Usuario o contraseña incorrectos"))
@@ -672,7 +693,7 @@ class SessionViewModel(
                 siteMessage = tr("Crea una red antes de importar")
                 return@launch
             }
-            val added = importFleetInto(client, network.id, announce = false)
+            val added = importFleetInto(client, network.id, announce = false, retryFailed = true)
             if (added < 0) {
                 siteMessage = tr("No se pudo leer la flota del router")
                 return@launch
@@ -742,8 +763,20 @@ class SessionViewModel(
      * que aún no están en ninguna red. Devuelve cuántos añadió, o -1 si la
      * lectura falló. Nunca guarda credenciales de la flota.
      */
-    private suspend fun importFleetInto(client: NetGripApi, networkId: String, announce: Boolean = true): Int {
+    private suspend fun importFleetInto(
+        client: NetGripApi,
+        networkId: String,
+        announce: Boolean = true,
+        retryFailed: Boolean = false,
+    ): Int {
         ensureSites()
+        // Conectarse a mano o pulsar "importar" es una orden del usuario, y
+        // puede venir justo despues de arreglar lo que fallaba: ahi se
+        // reintenta todo sin esperar al backoff.
+        if (retryFailed) {
+            pairFailedAt = emptyMap()
+            pairFailureKind = emptyMap()
+        }
         val network = sites.network(networkId) ?: return 0
         val nodes = when (val result = client.fleet()) {
             is ApiResult.Ok -> result.value.nodes
@@ -754,22 +787,50 @@ class SessionViewModel(
             else -> return -1
         }
         // Solo se piden tokens para nodos que aun no tienen uno guardado. Un
-        // nodo recien anadido a la flota entra aqui la siguiente vez.
+        // nodo recien anadido a la flota entra aqui la siguiente vez. Y de
+        // esos, no se vuelve a pedir el que fallo hace poco: lo que falla aqui
+        // (una contrasena que el gateway no guarda, un router apagado) no se
+        // arregla en el minuto siguiente.
+        val now = nowEpochSeconds()
         val missing = nodes.filterNot { nodeHasToken(it.address) }
-        val links = if (missing.isEmpty()) {
+        val askIds = FleetPairRules.idsToPair(missing.map { it.id }, pairFailedAt, now)
+        val links = if (askIds.isEmpty()) {
             emptyMap()
         } else {
-            when (val result = client.fleetPair(missing.map { it.id }, sessionManager.fleetTokenName())) {
-                is ApiResult.Ok -> result.value.nodes.associateBy { it.id }
-                // 403 si el movil entro como solo lectura: se importan las
-                // direcciones y cada router pedira su contrasena al abrirlo.
-                else -> emptyMap()
+            when (val result = client.fleetPair(askIds, sessionManager.fleetTokenName())) {
+                is ApiResult.Ok -> {
+                    pairFailedAt = FleetPairRules.updateFailures(pairFailedAt, result.value.nodes, now)
+                    pairFailureKind = pairFailureKind.toMutableMap().apply {
+                        result.value.nodes.forEach { node ->
+                            when {
+                                FleetPairRules.paired(node) -> remove(node.id)
+                                FleetPairRules.failed(node) -> put(node.id, FleetPairRules.issueOf(node)!!)
+                            }
+                        }
+                    }
+                    result.value.nodes.associateBy { it.id }
+                }
+                // 403 si el movil entro como solo lectura, 404 si el panel es
+                // viejo: se importan las direcciones y cada router pedira su
+                // contrasena al abrirlo. Falla la peticion entera, asi que se
+                // apuntan todos para no repetirla en el siguiente tic.
+                else -> {
+                    val kind = FleetPairRules.requestFailure(
+                        status = (result as? ApiResult.HttpError)?.code,
+                        reachable = result !is ApiResult.Unreachable,
+                    )
+                    pairFailedAt = pairFailedAt + askIds.associateWith { now }
+                    pairFailureKind = pairFailureKind + askIds.associateWith { FleetPairRules.Issue(kind) }
+                    emptyMap()
+                }
             }
         }
         var added = 0
         var state = sites
+        val issues = mutableMapOf<String, FleetPairRules.Issue>()
         nodes.forEach { node ->
             val paired = links[node.id]
+            val failure = pairFailureKind[node.id]
             val target = paired?.link?.takeIf { it.isNotBlank() }?.let(PairLinks::parse)
             val url = target?.url?.let(SiteRules::normalizeUrl)
                 ?.takeIf { it.isNotBlank() }
@@ -792,9 +853,11 @@ class SessionViewModel(
                 )
                 if (updated != existing) state = state.withDevice(network.id, updated)
                 if (target != null) sessionManager.saveDeviceToken(existing.id, target.token)
+                if (target == null && failure != null) issues[existing.id] = failure
                 return@forEach
             }
             val id = SiteRules.deviceId(url)
+            if (target == null && failure != null) issues[id] = failure
             state = state.withDevice(
                 network.id,
                 SavedDevice(
@@ -812,6 +875,9 @@ class SessionViewModel(
             sites = state
             persist()
         }
+        // Solo se reemplaza lo que esta lectura puede saber: los nodos que ya
+        // no estan en la flota no dejan un aviso colgado de antes.
+        pairIssues = issues
         if (added > 0 && announce) {
             siteMessage = if (links.isEmpty() && missing.isNotEmpty()) {
                 tr("Añadidos {0} routers. Para que no pidan contraseña, empareja el gateway como propietario.", added)
