@@ -40,11 +40,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.gnacho.netgrip.core.network.platformEngine
+import dev.gnacho.netgrip.data.api.GitHubReleaseSource
 import dev.gnacho.netgrip.data.dto.AccessDto
 import dev.gnacho.netgrip.data.dto.ChangeJournalDto
 import dev.gnacho.netgrip.data.dto.EmailSetRequest
@@ -66,8 +69,12 @@ import dev.gnacho.netgrip.domain.advisories.ReleaseVerdict
 import dev.gnacho.netgrip.domain.changes.ChangeRules
 import dev.gnacho.netgrip.domain.format.Formats
 import dev.gnacho.netgrip.domain.sites.SavedDevice
+import dev.gnacho.netgrip.domain.update.AppBuild
+import dev.gnacho.netgrip.domain.update.AppUpdateStatus
+import dev.gnacho.netgrip.domain.update.releaseHeadline
 import dev.gnacho.netgrip.i18n.Lang
 import dev.gnacho.netgrip.data.dto.UpdateCheckDto
+import dev.gnacho.netgrip.presentation.AppUpdateViewModel
 import dev.gnacho.netgrip.presentation.ConnectResult
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.SettingsState
@@ -101,6 +108,7 @@ fun SettingsScreen(
     onThemeModeChange: (ThemeMode) -> Unit = {},
     language: Lang = Lang.ES,
     onLanguageChange: (Lang) -> Unit = {},
+    appBuild: AppBuild = AppBuild.UNKNOWN,
 ) {
     val state by viewModel.settings.collectAsState()
     val confirmWindow by viewModel.confirmWindow.collectAsState()
@@ -145,6 +153,7 @@ fun SettingsScreen(
                 }
             }
             item { AppearanceCard(themeMode, onThemeModeChange, language, onLanguageChange) }
+            item { AppCard(appBuild) }
             item { DeviceCard(state.board) }
             item { AppDeviceCard(session, baseUrl) }
             item { ModeCard(state.mode) }
@@ -270,6 +279,110 @@ private fun AppearanceCard(
             onSelect = onLanguageChange,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+/**
+ * La app en si: que version lleva este movil y si hay una mas nueva
+ * publicada. La consulta a GitHub sale solo al pulsar el boton y la app no
+ * descarga ni instala el APK: abre la pagina de la version y la instalacion
+ * la decide quien tiene el movil en la mano.
+ */
+@Composable
+private fun AppCard(build: AppBuild) {
+    val uriHandler = LocalUriHandler.current
+    val viewModel = remember(build) {
+        AppUpdateViewModel(build, GitHubReleaseSource(platformEngine()))
+    }
+    val status by viewModel.status.collectAsState()
+    val current = status
+
+    NetGripCard(
+        eyebrow = tr("Acerca de"),
+        title = "NetGrip Mobile",
+        subtitle = if (build.known) {
+            tr("Versión instalada y actualizaciones")
+        } else {
+            tr("Versión desconocida")
+        },
+        icon = NetGripIcons.DevicePhone,
+        iconTone = Tone.ACCENT,
+    ) {
+        InfoRow(
+            tr("Versión instalada"),
+            if (build.known) build.versionName else tr("Sin dato"),
+            mono = true,
+        )
+        InfoRow(
+            tr("Compilación"),
+            if (build.versionCode > 0L) build.versionCode.toString() else tr("Sin dato"),
+            mono = true,
+        )
+        Spacer(Modifier.size(10.dp))
+        when (current) {
+            AppUpdateStatus.Idle -> Text(
+                tr("La app no consulta nada por su cuenta: pulsa para preguntar si hay una versión nueva."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            AppUpdateStatus.Checking -> Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    tr("Preguntando a GitHub"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            is AppUpdateStatus.UpToDate -> Pill(tr("Al día"), Tone.SUCCESS)
+            is AppUpdateStatus.Available -> {
+                Pill(tr("Hay una versión nueva"), Tone.WARN)
+                Spacer(Modifier.size(6.dp))
+                InfoRow(tr("Última publicada"), current.version, mono = true)
+                releaseHeadline(current.notes).takeIf { it.isNotBlank() }?.let { titular ->
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        titular,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    tr("La app no instala nada: abre la página de la versión y el APK se instala a mano."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            is AppUpdateStatus.Failed -> {
+                Pill(tr("Error al comprobar"), Tone.WARN)
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    current.reason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.size(10.dp))
+        OutlinedButton(
+            onClick = { viewModel.check() },
+            enabled = current !is AppUpdateStatus.Checking,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Icon(NetGripIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(tr("Buscar actualizaciones"))
+        }
+        if (current is AppUpdateStatus.Available) {
+            Spacer(Modifier.size(8.dp))
+            Button(
+                onClick = { uriHandler.openUri(current.pageUrl) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+            ) { Text(tr("Ver la versión {0}", current.version)) }
+        }
     }
 }
 

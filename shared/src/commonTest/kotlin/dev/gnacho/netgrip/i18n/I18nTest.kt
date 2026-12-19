@@ -6,6 +6,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 
 class I18nTest {
 
@@ -36,6 +37,29 @@ class I18nTest {
         I18n.set(Lang.EN)
         assertEquals("2 clients", tr("{0} clientes", 2))
         assertEquals("1 client", tr("1 cliente"))
+    }
+
+    @Test
+    fun the_app_card_speaks_english_too() {
+        I18n.set(Lang.EN)
+        assertEquals("Check for updates", tr("Buscar actualizaciones"))
+        assertEquals("Build", tr("Compilación"))
+        assertEquals("Unknown version", tr("Versión desconocida"))
+        assertEquals("Asking GitHub", tr("Preguntando a GitHub"))
+        assertEquals("See version 0.10.0", tr("Ver la versión {0}", "0.10.0"))
+        assertEquals(
+            "GitHub answered something unexpected (code 502).",
+            tr("GitHub ha respondido algo inesperado (código {0}).", 502),
+        )
+        listOf(
+            "La app no consulta nada por su cuenta: pulsa para preguntar si hay una versión nueva.",
+            "La app no instala nada: abre la página de la versión y el APK se instala a mano.",
+            "No se sabe qué versión lleva este móvil, así que no hay nada que comparar",
+            "GitHub ha limitado las consultas desde esta red. Inténtalo dentro de un rato.",
+            "No se ha podido llegar a GitHub. Comprueba que este móvil tiene salida a Internet.",
+        ).forEach { source ->
+            assertNotEquals(source, tr(source), "sin traducir: $source")
+        }
     }
 
     @Test

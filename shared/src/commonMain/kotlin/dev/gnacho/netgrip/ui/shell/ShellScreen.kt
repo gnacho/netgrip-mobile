@@ -57,6 +57,7 @@ import dev.gnacho.netgrip.domain.panel.HealthScoreCalculator
 import dev.gnacho.netgrip.domain.panel.HealthTone
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
+import dev.gnacho.netgrip.domain.update.AppBuild
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.i18n.Lang
 import dev.gnacho.netgrip.presentation.ShellTab
@@ -109,6 +110,7 @@ fun ShellScreen(
     language: Lang = Lang.ES,
     onLanguageChange: (Lang) -> Unit = {},
     onBack: () -> Unit = {},
+    appBuild: AppBuild = AppBuild.UNKNOWN,
 ) {
     val api = sessionViewModel.api ?: return
     val viewModel = remember(api) { ShellViewModel(api) }
@@ -216,11 +218,11 @@ fun ShellScreen(
                             tone = Tone.WARN,
                         )
                         Box(modifier = Modifier.weight(1f)) {
-                            TabContent(tab, viewModel, sessionViewModel, themeMode, onThemeModeChange, language, onLanguageChange)
+                            TabContent(tab, viewModel, sessionViewModel, themeMode, onThemeModeChange, language, onLanguageChange, appBuild)
                         }
                     }
                 } else {
-                    TabContent(tab, viewModel, sessionViewModel, themeMode, onThemeModeChange, language, onLanguageChange)
+                    TabContent(tab, viewModel, sessionViewModel, themeMode, onThemeModeChange, language, onLanguageChange, appBuild)
                 }
             }
         }
@@ -592,6 +594,7 @@ private fun TabContent(
     onThemeModeChange: (ThemeMode) -> Unit,
     language: Lang,
     onLanguageChange: (Lang) -> Unit,
+    appBuild: AppBuild,
 ) {
     when (tab) {
                     ShellTab.PANEL -> PanelScreen(viewModel)
@@ -619,6 +622,7 @@ private fun TabContent(
                         onThemeModeChange = onThemeModeChange,
                         language = language,
                         onLanguageChange = onLanguageChange,
+                        appBuild = appBuild,
                     )
     }
 }
