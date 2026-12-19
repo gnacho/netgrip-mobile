@@ -113,6 +113,10 @@ ESTADO = {
         {"id": "salon", "name": "Salon", "version": "0.82.0", "address": "192.168.1.77",
          "port": 8080, "seen_at": ""},
     ],
+    # Emparejamiento de la flota: el panel contesta 200 aunque un nodo falle, y
+    # pone el motivo en ese nodo. Aqui "Desvan" falla siempre para poder ver en
+    # la app el camino malo, que es el que se tiraba a la basura.
+    "fleet_pair_errors": {"attic": "no fleet password stored for Desvan"},
     "discovery": True,
     # Almacenamiento: dos discos, uno montado por el panel y otro sin montar.
     "storage": {
@@ -961,6 +965,27 @@ class Handler(BaseHTTPRequestHandler):
                 target["count"] = 0
                 target["cleanable"] = False
             self._send(200, {"consumers": ESTADO["disk"]})
+        if path == "/api/fleet/pair":
+            # Un token por nodo, con la contrasena que el gateway ya guarda.
+            # El nodo que no se puede emparejar vuelve con "error" y sin
+            # "link", en la misma respuesta 200 que los que si funcionaron.
+            wanted = [str(i) for i in (body.get("ids") or [])]
+            name = str(body.get("name") or "mobile")
+            nodes = []
+            for node in ESTADO["fleet"]:
+                if wanted and node["id"] not in wanted:
+                    continue
+                failure = ESTADO["fleet_pair_errors"].get(node["id"], "")
+                if failure:
+                    nodes.append({"id": node["id"], "name": node["name"],
+                                  "address": node["address"], "error": failure})
+                    continue
+                url = "http://" + node["address"]
+                link = ("netgrip://pair?u=" + urllib.parse.quote(url, safe="")
+                        + "&t=ngt_" + node["id"] + "&n=" + urllib.parse.quote(name, safe=""))
+                nodes.append({"id": node["id"], "name": node["name"],
+                              "address": node["address"], "url": url, "link": link})
+            self._send(200, {"nodes": nodes})
             return
         if path == "/api/fleet/discovery-config":
             ESTADO["discovery"] = bool(body.get("enabled"))

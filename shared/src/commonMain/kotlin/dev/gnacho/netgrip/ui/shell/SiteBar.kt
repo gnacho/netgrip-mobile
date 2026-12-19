@@ -43,6 +43,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.gnacho.netgrip.domain.fleet.FleetPairRules
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
 import dev.gnacho.netgrip.presentation.ConnectResult
@@ -52,6 +53,7 @@ import dev.gnacho.netgrip.ui.common.EmptyStateView
 import dev.gnacho.netgrip.ui.common.IconTile
 import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
+import dev.gnacho.netgrip.ui.common.pairIssueText
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.netGrip
@@ -332,6 +334,7 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
                         DeviceRow(
                             device = device,
                             selected = device.id == current?.id,
+                            issue = viewModel.pairIssues[device.id],
                             onSelect = {
                                 scope.launch {
                                     when (val result = viewModel.switchToDevice(device.id)) {
@@ -448,6 +451,7 @@ private data class DeviceCertificatePrompt(
 private fun DeviceRow(
     device: SavedDevice,
     selected: Boolean,
+    issue: FleetPairRules.Issue?,
     onSelect: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -479,6 +483,26 @@ private fun DeviceRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (issue != null) {
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            NetGripIcons.Warning,
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp).padding(top = 2.dp),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            pairIssueText(issue),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
             device.role.takeIf { it.isNotBlank() }?.let { role ->
                 Pill(role.uppercase(), if (selected) Tone.ACCENT else Tone.NEUTRAL, dot = false)

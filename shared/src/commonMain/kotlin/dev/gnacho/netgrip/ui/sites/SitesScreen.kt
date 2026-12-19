@@ -45,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.gnacho.netgrip.domain.fleet.FleetPairRules
+import dev.gnacho.netgrip.ui.common.pairIssueText
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
 import dev.gnacho.netgrip.presentation.ConnectResult
@@ -196,6 +198,7 @@ fun DevicesListScreen(
     var certificate by remember { mutableStateOf<CertificatePrompt?>(null) }
     val message = viewModel.siteMessage
     val canImport = viewModel.loggedIn && network != null && viewModel.currentNetwork?.id == network.id
+    val pairIssues = viewModel.pairIssues
 
     Column(
         modifier = Modifier
@@ -261,6 +264,7 @@ fun DevicesListScreen(
                         device = device,
                         selected = device.id == current?.id,
                         busy = busyId == device.id,
+                        issue = pairIssues[device.id],
                         onOpen = {
                             if (device.id == current?.id && viewModel.loggedIn) {
                                 onOpened()
@@ -510,6 +514,7 @@ private fun DeviceCard(
     device: SavedDevice,
     selected: Boolean,
     busy: Boolean,
+    issue: FleetPairRules.Issue?,
     onOpen: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -548,6 +553,27 @@ private fun DeviceCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (issue != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            NetGripIcons.Warning,
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp).padding(top = 2.dp),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            pairIssueText(issue),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
             when {
                 busy -> CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
