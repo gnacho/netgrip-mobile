@@ -297,10 +297,10 @@ private fun AppCard(build: AppBuild) {
     val current = status
 
     NetGripCard(
-        eyebrow = tr("Esta app"),
+        eyebrow = tr("Acerca de"),
         title = "NetGrip Mobile",
         subtitle = if (build.known) {
-            tr("Versión {0}", build.versionName)
+            tr("Versión instalada y actualizaciones")
         } else {
             tr("Versión desconocida")
         },
