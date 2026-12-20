@@ -1,0 +1,79 @@
+# What has to hold before anything is merged.
+#
+# Two jobs rather than one: the unit tests are the cheap half and the ones that
+# fail for real reasons, so a broken assertion is readable on its own instead of
+# buried under an APK build that takes several minutes longer.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A second push to the same branch makes the first run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # JDK 17 is what shared/build.gradle.kts compiles against
+      # (jvmTarget = JVM_17), so the CI must not quietly use a newer one.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The whole core lives in shared/src/commonTest. This project has no
+      # desktop target, so commonTest runs through the Android host test that
+      # `android { withHostTest {} }` creates. Not allTests: that one also
+      # pulls in iosSimulatorArm64Test, which needs macOS and would fail here
+      # for a reason that has nothing to do with the change.
+      - run: ./gradlew :shared:testAndroidHostTest --console=plain
+
+      # The report is what makes a red run readable; Gradle only prints the
+      # first failure in full.
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: shared/build/reports/tests/
+          retention-days: 7
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Debug only. Release means R8 and signing, which are release-time
+      # questions; what matters per commit is that the app still assembles,
+      # which for a Compose Multiplatform module also means the common code
+      # still compiles for Android.
+      - run: ./gradlew :androidApp:assembleDebug --console=plain
+
+      # Installable from the run page, which is how a change gets onto a phone
+      # before there is a signed release.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: androidApp-debug
+          path: androidApp/build/outputs/apk/debug/*.apk
+          retention-days: 14
