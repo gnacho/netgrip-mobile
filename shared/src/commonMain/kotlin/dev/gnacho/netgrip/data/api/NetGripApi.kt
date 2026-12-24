@@ -188,6 +188,11 @@ class NetGripApi(
 
     private val client = HttpClient(engine) {
         expectSuccess = false
+        // La API no redirige nunca. El unico 301 del router es el del puerto
+        // 80 hacia HTTPS, y seguirlo mandaria la cookie o el token a otra
+        // URL sin pasar por la sonda ni por la huella del certificado. Un 3xx
+        // queda como error HTTP.
+        followRedirects = false
         install(ContentNegotiation) {
             json(json)
         }

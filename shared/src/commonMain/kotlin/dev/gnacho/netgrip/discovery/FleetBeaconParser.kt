@@ -29,7 +29,12 @@ object FleetBeaconParser {
             return null
         }
 
-        val address = beacon.address.trim().ifEmpty { sourceAddress.trim() }
+        // Manda el origen del datagrama: lo pone la pila de red, no el que
+        // escribe el payload. Si se tomara el campo address, cualquier equipo
+        // de la LAN podria anunciar un "router" que apunta a otra maquina. El
+        // campo solo se usa si el origen no es una IPv4 (IPv6, por ejemplo).
+        val source = sourceAddress.trim()
+        val address = if (isValidIpv4(source)) source else beacon.address.trim()
         if (!isValidIpv4(address)) return null
 
         return DiscoveredRouter(

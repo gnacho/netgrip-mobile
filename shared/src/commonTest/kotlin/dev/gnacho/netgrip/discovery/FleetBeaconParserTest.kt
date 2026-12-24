@@ -22,12 +22,24 @@ class FleetBeaconParserTest {
 
     @Test
     fun validBeaconReturnsRouterAndHttpUrl() {
-        val router = FleetBeaconParser.parse(beacon(), SOURCE, NOW)
+        val router = FleetBeaconParser.parse(beacon(address = SOURCE), SOURCE, NOW)
         assertEquals(
-            DiscoveredRouter("flint2", "Flint 2", "v0.79.0", "192.168.1.1", 8080),
+            DiscoveredRouter("flint2", "Flint 2", "v0.79.0", SOURCE, 8080),
             router,
         )
-        assertEquals("http://192.168.1.1:8080", router?.baseUrl)
+        assertEquals("http://$SOURCE:8080", router?.baseUrl)
+    }
+
+    @Test
+    fun advertisedAddressNeverOverridesTheDatagramSource() {
+        // Un equipo de la LAN que anuncia la direccion de otra maquina.
+        val router = FleetBeaconParser.parse(beacon(address = "203.0.113.7"), SOURCE, NOW)
+        assertEquals(SOURCE, router?.address)
+    }
+
+    @Test
+    fun advertisedAddressIsUsedOnlyWhenTheSourceIsNotIpv4() {
+        assertEquals("192.168.1.1", FleetBeaconParser.parse(beacon(), "fe80::1", NOW)?.address)
     }
 
     @Test
@@ -92,9 +104,11 @@ class FleetBeaconParserTest {
 
     @Test
     fun invalidAdvertisedAndSourceAddressesAreRejected() {
-        assertNull(FleetBeaconParser.parse(beacon(address = "router.local"), SOURCE, NOW))
-        assertNull(FleetBeaconParser.parse(beacon(address = "999.1.1.1"), SOURCE, NOW))
+        assertNull(FleetBeaconParser.parse(beacon(address = "router.local"), "fe80::1", NOW))
+        assertNull(FleetBeaconParser.parse(beacon(address = "999.1.1.1"), "fe80::1", NOW))
         assertNull(FleetBeaconParser.parse(beacon(address = ""), "not-an-ip", NOW))
+        // Con un origen valido, un address roto en el payload no importa.
+        assertEquals(SOURCE, FleetBeaconParser.parse(beacon(address = "router.local"), SOURCE, NOW)?.address)
     }
 
     @Test

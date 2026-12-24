@@ -1,5 +1,6 @@
 package dev.gnacho.netgrip.data.api
 
+import dev.gnacho.netgrip.domain.sites.LinkRules
 import dev.gnacho.netgrip.domain.update.AppRelease
 import dev.gnacho.netgrip.domain.update.AppReleaseResult
 import dev.gnacho.netgrip.domain.update.normalizeVersion
@@ -80,7 +81,8 @@ class GitHubReleaseSource(
         return AppReleaseResult.Ok(
             AppRelease(
                 version = version,
-                pageUrl = dto.pageUrl.ifBlank { RELEASES_PAGE },
+                // Solo paginas de este repositorio (ver LinkRules.releasePage).
+                pageUrl = LinkRules.releasePage(dto.pageUrl),
                 notes = dto.body.trim(),
             ),
         )
@@ -89,7 +91,7 @@ class GitHubReleaseSource(
     companion object {
         const val LATEST_RELEASE_ENDPOINT =
             "https://api.github.com/repos/gnacho/netgrip-mobile/releases/latest"
-        const val RELEASES_PAGE = "https://github.com/gnacho/netgrip-mobile/releases/latest"
+        const val RELEASES_PAGE = LinkRules.RELEASES_PAGE
         private const val GITHUB_ACCEPT = "application/vnd.github+json"
 
         /**

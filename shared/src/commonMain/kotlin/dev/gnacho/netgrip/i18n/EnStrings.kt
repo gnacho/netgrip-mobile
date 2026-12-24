@@ -121,6 +121,8 @@ internal val EnStrings: Map<String, String> = mapOf(
     "Abrir SSH a Internet" to "Open SSH to the Internet",
     "Abrir el panel o el SSH a Internet es el último recurso." to "Opening the panel or SSH to the Internet is a last resort.",
     "Abrir la página de autorización" to "Open the authorization page",
+    "Se abrirá {0}" to "This opens {0}",
+    "El router ha dado una dirección de autorización que no es HTTPS; NetGrip no la abre. Autoriza el equipo desde el panel web." to "The router gave an authorization address that is not HTTPS, so NetGrip will not open it. Authorize the device from the web panel.",
     "Abrir menú" to "Open menu",
     "Acceso" to "Access",
     "Acceso remoto" to "Remote access",
