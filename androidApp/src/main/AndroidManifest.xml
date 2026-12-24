@@ -4,13 +4,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Android 17 (API 37) bloquea por defecto toda conexion a la LAN sin
+         este permiso: el router, la sonda UDP de descubrimiento y la flota.
+         En versiones anteriores basta INTERNET y no se pide. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
-    <!-- Solo para la sonda de descubrimiento en la LAN: la app no deduce la
-         ubicacion de nada, y declararlo evita que el sistema lo trate como
-         un permiso de ubicacion. -->
-    <uses-permission
-        android:name="android.permission.NEARBY_WIFI_DEVICES"
-        android:usesPermissionFlags="neverForLocation" />
     <!-- Escaner del QR de emparejamiento. La app no exige camara: sin ella
          se empareja pegando el enlace. -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -33,10 +30,14 @@
         android:label="NetGrip"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true">
+        <!-- configChanges: Compose redibuja solo con el cambio (tema del
+             sistema, densidad, tamano de letra, idioma) sin recrear la
+             Activity ni perder la pantalla. El idioma de la app lo elige el
+             usuario en Ajustes y no depende del locale del sistema. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|locale|layoutDirection|density|fontScale"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

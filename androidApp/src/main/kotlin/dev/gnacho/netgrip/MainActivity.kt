@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,7 +18,20 @@ import dev.gnacho.netgrip.domain.update.AppBuild
 import dev.gnacho.netgrip.ui.App
 
 class MainActivity : ComponentActivity() {
-    private var permissionCallback: ((Boolean) -> Unit)? = null
+    /** Quien espera la respuesta: descubrimiento y sesion pueden pedirlo a la vez. */
+    private val permissionCallbacks = mutableListOf<(Boolean) -> Unit>()
+
+    /**
+     * Peticion del permiso de red local. Se registra como propiedad porque
+     * debe existir antes de STARTED. Sustituye a onRequestPermissionsResult,
+     * cuya variante de 4 argumentos solo la llama el sistema desde API 35.
+     */
+    private val localNetworkPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val waiting = permissionCallbacks.toList()
+            permissionCallbacks.clear()
+            waiting.forEach { it(granted) }
+        }
 
     /** Enlace de emparejamiento pendiente de entregar a la app. */
     private var pairLink by mutableStateOf<String?>(null)
@@ -56,37 +70,25 @@ class MainActivity : ComponentActivity() {
         pairLink = data.toString()
     }
 
-    private fun localNetworkPermission(): String =
-        if (Build.VERSION.SDK_INT >= 37) {
-            Manifest.permission.ACCESS_LOCAL_NETWORK
-        } else {
-            Manifest.permission.NEARBY_WIFI_DEVICES
-        }
-
+    /**
+     * Permiso de red local: solo existe y solo se exige desde Android 17
+     * (API 37) con targetSdk 37. Por debajo el acceso a la LAN va implicito
+     * con INTERNET y la documentacion pide no solicitarlo.
+     */
     private fun isLocalNetworkGranted(): Boolean =
-        Build.VERSION.SDK_INT < 33 ||
-            checkSelfPermission(localNetworkPermission()) == PackageManager.PERMISSION_GRANTED
+        Build.VERSION.SDK_INT < 37 ||
+            checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
 
-    @Suppress("DEPRECATION")
     private fun requestLocalNetworkPermission(callback: (Boolean) -> Unit) {
         if (isLocalNetworkGranted()) {
             callback(true)
             return
         }
-        permissionCallback = callback
-        requestPermissions(arrayOf(localNetworkPermission()), LOCAL_NETWORK_REQUEST)
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray,
-        deviceId: Int,
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults, deviceId)
-        if (requestCode != LOCAL_NETWORK_REQUEST) return
-        permissionCallback?.invoke(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
-        permissionCallback = null
+        permissionCallbacks += callback
+        // Con una peticion en curso solo se espera su respuesta.
+        if (permissionCallbacks.size == 1) {
+            localNetworkPermissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
     }
 
     /**
@@ -105,9 +107,5 @@ class MainActivity : ComponentActivity() {
         AppBuild(versionName = info.versionName.orEmpty(), versionCode = code)
     } catch (_: PackageManager.NameNotFoundException) {
         AppBuild.UNKNOWN
-    }
-
-    private companion object {
-        const val LOCAL_NETWORK_REQUEST = 5141
     }
 }

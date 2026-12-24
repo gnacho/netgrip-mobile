@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import dev.gnacho.netgrip.discovery.RouterDiscovery
 import dev.gnacho.netgrip.i18n.Lang
 import dev.gnacho.netgrip.discovery.platformRouterDiscovery
+import dev.gnacho.netgrip.presentation.ConnectResult
 import dev.gnacho.netgrip.presentation.DiscoveryViewModel
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.UiState
@@ -77,8 +78,11 @@ fun LoginScreen(
             onSelectSaved = { device ->
                 viewModel.resetLoginState()
                 scope.launch {
-                    if (!viewModel.trySwitchDevice(device.id)) {
-                        target = LoginTarget(baseUrl = device.url)
+                    when (viewModel.switchToDevice(device.id)) {
+                        ConnectResult.Ok -> Unit
+                        // El aviso del permiso lo pinta SessionDialogs.
+                        ConnectResult.LocalNetworkDenied -> Unit
+                        else -> target = LoginTarget(baseUrl = device.url)
                     }
                 }
             },

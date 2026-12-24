@@ -96,6 +96,7 @@ import dev.gnacho.netgrip.domain.settings.TimeFormResult
 import dev.gnacho.netgrip.domain.traffic.PolicyRules
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -517,6 +518,20 @@ class ShellViewModel(
 
     /** Plazo de la ventana abierta en el reloj monotono, fijado en [pendingAt]. */
     private var confirmDeadline: TimeMark? = null
+
+    /**
+     * Cierra el ViewModel cuando deja de servir (otro router, sesion cerrada)
+     * sin esperar a que lo limpie el ViewModelStore: cancela las cargas y las
+     * esperas pendientes (reinicio, actualizacion de la flota). Despues de
+     * cerrarlo no arranca ninguna tarea nueva.
+     */
+    fun close() {
+        viewModelScope.cancel()
+    }
+
+    /** Si ya se cerro con [close] o lo limpio su ViewModelStore. */
+    val isClosed: Boolean
+        get() = viewModelScope.coroutineContext[Job]?.isActive != true
 
     fun ensurePanel() {
         if (_panel.value.loaded || panelJob?.isActive == true) return
