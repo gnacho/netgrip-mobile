@@ -78,6 +78,7 @@ class PairingViewModelTest {
             )
 
             viewModel.pair(linkViewer)
+            viewModel.acceptPairPrompt()
             advanceUntilIdle()
 
             assertTrue(viewModel.loggedIn, "el enlace debería dejar la sesión lista, estado=${viewModel.uiState}")
@@ -127,6 +128,7 @@ class PairingViewModelTest {
             )
 
             viewModel.pair(linkViewer)
+            viewModel.acceptPairPrompt()
             advanceUntilIdle()
 
             assertEquals("owner", viewModel.authRole)

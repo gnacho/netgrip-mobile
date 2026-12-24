@@ -34,6 +34,26 @@ data class SavedDevice(
      * edita cualquiera.
      */
     val fleetNodeId: String = "",
+    /**
+     * True solo si el router lo dio de alta la importacion de la flota. Es lo
+     * que permite que la flota le cambie la direccion: a un router anadido a
+     * mano (o guardado antes de este campo) la flota puede ponerle su id de
+     * nodo, pero nunca moverlo ni darle otra direccion externa.
+     */
+    val fromFleet: Boolean = false,
+    /**
+     * Hostname del router visto con sesion autenticada (GET /api/board). Antes
+     * de mandar la sesion por HTTP en claro se compara con lo que contesta la
+     * sonda de NetGrip en esa direccion, para no entregarla a otro equipo que
+     * tenga la misma IP en otra red.
+     */
+    val identity: String = "",
+    /**
+     * El usuario acepto mandar la sesion por HTTP aunque el router no conteste
+     * a la sonda de identidad (por ejemplo con el descubrimiento apagado).
+     * Una identidad distinta sigue bloqueando.
+     */
+    val allowUnverifiedHttp: Boolean = false,
 ) {
     /** Nombre legible: el del router o, si aun no se conoce, la URL. */
     val label: String get() = name.ifBlank { url.removePrefix("https://").removePrefix("http://") }
@@ -145,15 +165,27 @@ object SiteRules {
         .substringBefore('/')
         .substringBefore(':')
 
-    /** Direcciones a probar, local primero y externa de respaldo, sin repetir. */
+    /**
+     * Direcciones a las que se puede mandar la sesion guardada, local primero
+     * y externa de respaldo, sin repetir. La externa se descarta si es HTTP en
+     * claro hacia una direccion publica: el panel la construye con http://
+     * cuando no tiene HTTPS, y por ahi el token o la cookie cruzarian Internet
+     * a la vista. La local en HTTP se conserva (no sale de la LAN).
+     */
     fun candidateUrls(device: SavedDevice): List<String> {
         val urls = mutableListOf<String>()
         val local = normalizeUrl(device.url)
         if (local.isNotEmpty()) urls += local
         val external = normalizeUrl(device.externalUrl)
-        if (external.isNotEmpty() && external !in urls) urls += external
+        if (external.isNotEmpty() && external !in urls && !TransportRules.isCleartextToRemote(external)) {
+            urls += external
+        }
         return urls
     }
+
+    /** La direccion externa guardada, si se descarta por ser HTTP publico. */
+    fun cleartextExternalUrl(device: SavedDevice): String? =
+        normalizeUrl(device.externalUrl).takeIf { it.isNotEmpty() && TransportRules.isCleartextToRemote(it) }
 
     /**
      * URL de un nodo del fleet. El panel web antepone http:// cuando falta el

@@ -1,14 +1,21 @@
 package dev.gnacho.netgrip.ui.login
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -16,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.core.network.formatSha256Fingerprint
 import dev.gnacho.netgrip.domain.sites.PairTarget
 import dev.gnacho.netgrip.domain.sites.TransportRules
+import dev.gnacho.netgrip.presentation.HttpTrustPrompt
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.UiState
 import dev.gnacho.netgrip.i18n.tr
@@ -42,6 +50,23 @@ fun SessionDialogs(viewModel: SessionViewModel) {
         onConfirm = viewModel::confirmCertificate,
         onCancel = viewModel::cancelCertificateConfirmation,
     )
+    viewModel.httpTrustPrompt?.let { prompt ->
+        HttpTrustDialog(
+            prompt = prompt,
+            onAccept = viewModel::acceptHttpTrust,
+            onDecline = viewModel::declineHttpTrust,
+        )
+    }
+    viewModel.trustNotice?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissTrustNotice,
+            title = { Text(tr("No se ha enviado la sesión")) },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissTrustNotice) { Text(tr("Entendido")) }
+            },
+        )
+    }
     if (viewModel.linkPairing) {
         linkPairErrorMessage(viewModel.uiState)?.let { message ->
             AlertDialog(
@@ -110,6 +135,19 @@ private fun PairLinkPromptDialog(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+                if (target.externalUrl.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(tr("Dirección desde fuera:"), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        target.externalUrl.removePrefix("https://").removePrefix("http://"),
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (TransportRules.isCleartextToRemote(target.externalUrl)) {
+                        Spacer(Modifier.height(4.dp))
+                        CleartextExternalWarning()
+                    }
+                }
             }
         },
         confirmButton = {
@@ -117,6 +155,63 @@ private fun PairLinkPromptDialog(
         },
         dismissButton = {
             TextButton(onClick = onDecline) { Text(tr("Cancelar")) }
+        },
+    )
+}
+
+/**
+ * Aviso de una direccion externa en HTTP publico. NetGrip no manda la sesion
+ * por ella (SiteRules.candidateUrls), asi que fuera de casa no servira.
+ */
+@Composable
+internal fun CleartextExternalWarning() {
+    Text(
+        tr("La dirección externa usa HTTP sin cifrar hacia Internet. NetGrip no mandará la sesión por ella: ") +
+            tr("fuera de casa no podrás entrar por esa dirección. Usa HTTPS o Tailscale."),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+    )
+}
+
+/**
+ * El router guardado se abre por HTTP y el equipo que contesta en esa
+ * direccion no se ha podido identificar (#95). Mandar la sesion a ciegas se
+ * la entregaria a cualquiera que tenga esa IP en otra red.
+ */
+@Composable
+private fun HttpTrustDialog(
+    prompt: HttpTrustPrompt,
+    onAccept: (Boolean) -> Unit,
+    onDecline: () -> Unit,
+) {
+    var always by remember(prompt) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDecline,
+        title = { Text(tr("¿Es tu router?")) },
+        text = {
+            Column {
+                Text(
+                    tr("NetGrip no ha podido comprobar que el equipo de {0} es «{1}»: no contesta a la sonda de identidad de NetGrip.", prompt.host, prompt.name),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    tr("La sesión guardada viaja por HTTP sin cifrar. Si estás en otra red con la misma dirección, se la entregarías a ese equipo. Envíala solo si estás en la red de tu router."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = always, onCheckedChange = { always = it })
+                    Text(tr("No volver a preguntar por este router"), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onAccept(always) }) { Text(tr("Enviar sesión")) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDecline) { Text(tr("Entrar con contraseña")) }
         },
     )
 }

@@ -13,6 +13,7 @@ import dev.gnacho.netgrip.i18n.I18n
 import dev.gnacho.netgrip.i18n.LanguageController
 import dev.gnacho.netgrip.discovery.RouterDiscovery
 import dev.gnacho.netgrip.discovery.platformRouterDiscovery
+import dev.gnacho.netgrip.discovery.platformRouterIdentityProbe
 import dev.gnacho.netgrip.domain.update.AppBuild
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.ui.login.LoginScreen
@@ -44,7 +45,9 @@ fun App(
     /** Version instalada de la app, la dice la plataforma al arrancar. */
     appBuild: AppBuild = AppBuild.UNKNOWN,
 ) {
-    val sessionViewModel = remember { SessionViewModel(secureStorage) }
+    val sessionViewModel = remember {
+        SessionViewModel(secureStorage, identityProbe = platformRouterIdentityProbe())
+    }
     val scope = rememberCoroutineScope()
     val themeController = remember { ThemeController(secureStorage, scope) }
     val languageController = remember { LanguageController(secureStorage, scope) }

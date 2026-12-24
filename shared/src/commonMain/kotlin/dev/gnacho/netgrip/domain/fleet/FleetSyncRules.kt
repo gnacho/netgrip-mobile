@@ -13,11 +13,23 @@ package dev.gnacho.netgrip.domain.fleet
  */
 object FleetSyncRules {
 
-    /** Un nodo tal y como lo cuenta el gateway, ya resuelto a host. */
-    data class Node(val id: String, val host: String)
+    /**
+     * Un nodo tal y como lo cuenta el gateway, ya resuelto a host. [https]
+     * dice si la direccion que da el gateway va cifrada.
+     */
+    data class Node(val id: String, val host: String, val https: Boolean = false)
 
-    /** Un router guardado. [fleetNodeId] vacio = aun no se sabe de que nodo es. */
-    data class Device(val id: String, val host: String, val fleetNodeId: String)
+    /**
+     * Un router guardado. [fleetNodeId] vacio = aun no se sabe de que nodo es.
+     * [fromFleet] = lo dio de alta la importacion de la flota, no el usuario.
+     */
+    data class Device(
+        val id: String,
+        val host: String,
+        val fleetNodeId: String,
+        val fromFleet: Boolean = false,
+        val https: Boolean = false,
+    )
 
     sealed interface Action {
         val deviceId: String
@@ -30,7 +42,10 @@ object FleetSyncRules {
          */
         data class Adopt(override val deviceId: String, val nodeId: String) : Action
 
-        /** Ese nodo esta ahora en otra direccion: se mueve el que ya existe. */
+        /**
+         * Ese nodo esta ahora en otra direccion: se mueve el que ya existe.
+         * Solo para routers que creo la propia flota.
+         */
         data class Move(override val deviceId: String, val nodeId: String) : Action
 
         /** Ese router ya no esta en la flota del gateway. Solo se avisa. */
@@ -50,6 +65,13 @@ object FleetSyncRules {
      *   uno desfasado, y eso lo tiene que mirar una persona.
      * - Un router sin identidad de nodo y que la flota no menciona no se toca
      *   nunca: es un alta a mano y no es asunto de esta sincronizacion.
+     * - Solo se mueve un router que dio de alta la propia flota
+     *   ([Device.fromFleet]). Uno anadido a mano puede adoptar el id del nodo
+     *   que comparte su direccion, pero su direccion la eligio el usuario: si
+     *   la flota la cambiara, la sesion de ese router (su token o su cookie,
+     *   indexados por id) acabaria en el host que diga el gateway.
+     * - Nunca se baja de HTTPS a HTTP: la sesion de un router cifrado no se
+     *   manda en claro porque el gateway lo diga.
      */
     fun reconcile(devices: List<Device>, nodes: List<Node>): List<Action> {
         if (nodes.isEmpty()) return emptyList()
@@ -66,6 +88,8 @@ object FleetSyncRules {
                 return@forEach
             }
             if (node.host.isBlank() || node.host == device.host) return@forEach
+            if (!device.fromFleet) return@forEach
+            if (device.https && !node.https) return@forEach
             val occupied = devices.any { it.id != device.id && it.host == node.host }
             if (occupied) return@forEach
             actions += Action.Move(device.id, nodeId)

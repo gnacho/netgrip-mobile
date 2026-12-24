@@ -35,6 +35,18 @@ object TransportRules {
         return LOCAL_SUFFIXES.any { host.endsWith(it) }
     }
 
+    /**
+     * True para direcciones de la tailnet (100.64.0.0/10, *.ts.net). Ahi el
+     * tunel de WireGuard ya autentica al otro extremo: otro equipo no puede
+     * hacerse pasar por esa IP.
+     */
+    fun isTailnetHost(rawHost: String): Boolean {
+        val host = rawHost.trim().removeSurrounding("[", "]").lowercase().trimEnd('.')
+        if (host.endsWith(".ts.net")) return true
+        val o = ipv4Octets(host) ?: return false
+        return o[0] == 100 && o[1] in 64..127
+    }
+
     private fun ipv4Octets(host: String): List<Int>? {
         val parts = host.split('.')
         if (parts.size != 4) return null

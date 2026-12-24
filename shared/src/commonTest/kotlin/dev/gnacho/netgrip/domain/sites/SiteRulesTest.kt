@@ -114,4 +114,30 @@ class SiteRulesTest {
         assertEquals("dev-a", sites.currentDevice?.id)
         assertTrue(sites.currentDevice?.label == "a")
     }
+
+    @Test
+    fun unaExternaHttpPublicaNoRecibeNuncaLaSesion() {
+        // Asi la construye el panel cuando no tiene HTTPS (external.go).
+        val device = SavedDevice(
+            id = "dev-a",
+            url = "http://192.168.1.1:8090",
+            externalUrl = "http://mandor.cloudless.club:8090",
+        )
+        assertEquals(listOf("http://192.168.1.1:8090"), SiteRules.candidateUrls(device))
+        assertEquals("http://mandor.cloudless.club:8090", SiteRules.cleartextExternalUrl(device))
+    }
+
+    @Test
+    fun unaExternaHttpPorLaTailnetSiSePrueba() {
+        val device = SavedDevice(id = "dev-a", url = "http://192.168.1.1", externalUrl = "http://100.101.5.9")
+        assertEquals(listOf("http://192.168.1.1", "http://100.101.5.9"), SiteRules.candidateUrls(device))
+        assertEquals(null, SiteRules.cleartextExternalUrl(device))
+    }
+
+    @Test
+    fun unaExternaHttpsNoSeMarcaComoEnClaro() {
+        val device = SavedDevice(id = "dev-a", url = "http://192.168.1.1", externalUrl = "https://203.0.113.5")
+        assertEquals(null, SiteRules.cleartextExternalUrl(device))
+        assertEquals(2, SiteRules.candidateUrls(device).size)
+    }
 }

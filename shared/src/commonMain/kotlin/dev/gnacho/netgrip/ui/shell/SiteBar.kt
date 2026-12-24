@@ -342,6 +342,8 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
                                         is ConnectResult.Certificate ->
                                             certificate = DeviceCertificatePrompt(device, result.host, result.fingerprint)
                                         is ConnectResult.Failure -> connecting = device
+                                        // El aviso de HTTP sin identificar lo pinta SessionDialogs.
+                                        ConnectResult.Unverified -> Unit
                                     }
                                 }
                             },
@@ -434,6 +436,8 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
                         is ConnectResult.Certificate ->
                             certificate = DeviceCertificatePrompt(prompt.device, result.host, result.fingerprint)
                         is ConnectResult.Failure -> connecting = prompt.device
+                        // El aviso de HTTP sin identificar lo pinta SessionDialogs.
+                        ConnectResult.Unverified -> Unit
                     }
                 }
             },
@@ -555,6 +559,7 @@ fun DeviceLoginDialog(
                     busy = false
                     error = result.message
                 }
+                ConnectResult.Unverified -> busy = false
             }
         }
     }

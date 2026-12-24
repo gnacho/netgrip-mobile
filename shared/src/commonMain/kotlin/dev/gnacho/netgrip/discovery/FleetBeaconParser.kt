@@ -41,6 +41,23 @@ object FleetBeaconParser {
         )
     }
 
+    /**
+     * Nombre del equipo en la respuesta a una sonda dirigida a un host. No se
+     * mira la hora: un router con el reloj desfasado seguiria siendo el mismo,
+     * y quien quiera falsificar el beacon puede poner la hora que quiera.
+     */
+    fun parseIdentityName(payload: String): String? {
+        val beacon = try {
+            json.decodeFromString<FleetBeacon>(payload)
+        } catch (_: Exception) {
+            return null
+        }
+        if (beacon.v != PROTOCOL_VERSION || beacon.type != BEACON_TYPE) return null
+        if (beacon.id.length !in 1..64 || !idPattern.matches(beacon.id)) return null
+        if (!isDisplayable(beacon.name, 128)) return null
+        return beacon.name.trim()
+    }
+
     private fun isDisplayable(value: String, maxLength: Int): Boolean =
         value.isNotBlank() && value.length <= maxLength && value.none { it.code < 32 || it.code == 127 }
 
