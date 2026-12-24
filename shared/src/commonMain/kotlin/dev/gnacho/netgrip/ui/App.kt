@@ -9,6 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.gnacho.netgrip.core.storage.SecureStorage
 import dev.gnacho.netgrip.i18n.I18n
@@ -18,6 +21,9 @@ import dev.gnacho.netgrip.discovery.platformRouterDiscovery
 import dev.gnacho.netgrip.discovery.platformRouterIdentityProbe
 import dev.gnacho.netgrip.domain.update.AppBuild
 import dev.gnacho.netgrip.presentation.SessionViewModel
+import dev.gnacho.netgrip.session.DeviceUnlocker
+import dev.gnacho.netgrip.session.OwnerAccess
+import dev.gnacho.netgrip.session.OwnerVault
 import dev.gnacho.netgrip.ui.login.LoginScreen
 import dev.gnacho.netgrip.ui.login.PlatformBackHandler
 import dev.gnacho.netgrip.ui.login.SessionDialogs
@@ -48,11 +54,33 @@ fun App(
     onPairLinkConsumed: () -> Unit = {},
     /** Version instalada de la app, la dice la plataforma al arrancar. */
     appBuild: AppBuild = AppBuild.UNKNOWN,
+    /** Almacen del token de propietario atado al bloqueo del movil. */
+    ownerVault: OwnerVault = OwnerVault.None,
+    /** Dialogo de huella/PIN del movil; null donde no lo hay. */
+    deviceUnlocker: DeviceUnlocker? = null,
 ) {
     // En el ViewModelStore de la plataforma (la Activity en Android): sobrevive
     // a una recreacion y su viewModelScope se cancela al cerrarse de verdad.
     val sessionViewModel = viewModel {
-        SessionViewModel(secureStorage, identityProbe = platformRouterIdentityProbe())
+        SessionViewModel(
+            secureStorage,
+            ownerAccess = OwnerAccess(secureStorage, ownerVault),
+            identityProbe = platformRouterIdentityProbe(),
+        )
+    }
+    // El dialogo del bloqueo vive en la Activity, que cambia al recrearse.
+    DisposableEffect(sessionViewModel, deviceUnlocker) {
+        sessionViewModel.bindUnlocker(deviceUnlocker)
+        onDispose { sessionViewModel.bindUnlocker(null) }
+    }
+    // Pasar a segundo plano cierra el desbloqueo de los cambios.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, sessionViewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) sessionViewModel.onAppBackground()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     // Antes de conectar con una direccion de la LAN la sesion pide el permiso
     // de red local con la API de callback de la plataforma. Se enlaza aqui y

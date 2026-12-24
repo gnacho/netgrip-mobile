@@ -11,7 +11,15 @@ import kotlin.random.Random
  * contrasena (ADR 0002). La multiplataforma de perfiles llega en la fase 2;
  * la clave ya va indexada por nombre de perfil.
  */
-class SessionManager(private val storage: SecureStorage) {
+class SessionManager(
+    private val storage: SecureStorage,
+    /**
+     * Tokens de propietario por router. Con el, entrar con contrasena emite
+     * un token viewer para leer y uno owner para los cambios, y la sesion ya
+     * no caduca a las 12 horas.
+     */
+    val ownerAccess: OwnerAccess? = null,
+) {
 
     /** Ultima URL usada con exito, o null si no hay sesion previa. */
     suspend fun lastUrl(): String? = storage.read(KEY_LAST_URL)
@@ -30,11 +38,16 @@ class SessionManager(private val storage: SecureStorage) {
             return when (val result = api.whoami()) {
                 is ApiResult.Ok -> {
                     api.role = result.value.role
+                    settleTokens(api, profileName)
                     ApiResult.Ok(Unit)
                 }
                 ApiResult.Unauthorized -> {
-                    // El token fue revocado o el router ya no lo conoce.
+                    // El token fue revocado o el router ya no lo conoce. El
+                    // owner se emitio junto al viewer: se olvidan los dos y
+                    // el siguiente login con contrasena los vuelve a emitir.
                     storage.delete(tokenKey(profileName))
+                    ownerAccess?.delete(profileName)
+                    storage.delete(mintedKey(profileName))
                     ApiResult.Unauthorized
                 }
                 // Todo lo que no es Ok es una de las variantes sin valor
@@ -62,6 +75,9 @@ class SessionManager(private val storage: SecureStorage) {
         api.logout()
         storage.delete(cookieKey(profileName))
         storage.delete(tokenKey(profileName))
+        ownerAccess?.delete(profileName)
+        storage.delete(mintedKey(profileName))
+        storage.delete(mintedViewerKey(profileName))
         storage.delete(KEY_LAST_URL)
     }
 
@@ -72,7 +88,123 @@ class SessionManager(private val storage: SecureStorage) {
     suspend fun forgetSession(profileName: String = DEFAULT_PROFILE) {
         storage.delete(cookieKey(profileName))
         storage.delete(tokenKey(profileName))
+        ownerAccess?.delete(profileName)
+        storage.delete(mintedKey(profileName))
+        storage.delete(mintedViewerKey(profileName))
     }
+
+    /**
+     * Tras entrar con contrasena (cookie de propietario) emite dos tokens de
+     * dispositivo: viewer para leer sin pedir nada y owner para los cambios.
+     * Despues cierra la sesion de la cookie y deja el cliente con los tokens.
+     * Si el router no los emite (panel viejo, 4xx) devuelve false y todo
+     * sigue con la cookie, como antes.
+     */
+    suspend fun mintDeviceTokens(api: NetGripApi, profileName: String): Boolean {
+        val access = ownerAccess ?: return false
+        val cookie = api.sessionCookie ?: return false
+        val base = tokenBaseName(profileName)
+        val viewer = createOrReplace(api, "$base$SUFFIX_VIEWER", VIEWER) ?: return false
+        val owner = createOrReplace(api, "$base$SUFFIX_OWNER", ROLE_OWNER)
+        if (owner == null) {
+            api.deleteToken("$base$SUFFIX_VIEWER")
+            return false
+        }
+        access.save(profileName, owner)
+        storage.save(tokenKey(profileName), viewer)
+        storage.save(mintedKey(profileName), base)
+        storage.delete(cookieKey(profileName))
+        // Primero los tokens y despues cerrar la cookie: el cliente nunca se
+        // queda sin sesion entre medias.
+        api.useTokens(viewer, access.credentialsFor(profileName))
+        api.dropCookieSession(cookie)
+        return true
+    }
+
+    /**
+     * Ordena los tokens de un router recien validado. Un token owner suelto
+     * (enlace de emparejamiento, flota) se cambia por un viewer para leer y
+     * el owner pasa al almacen de [ownerAccess]; si ya hay viewer y owner, el
+     * cliente queda con los dos. Sin red o con un panel viejo no se toca nada
+     * y se reintenta en la siguiente conexion.
+     */
+    suspend fun settleTokens(api: NetGripApi, profileName: String) {
+        val access = ownerAccess ?: return
+        val current = api.bearerToken ?: return
+        if (api.role == ROLE_OWNER) {
+            val base = tokenBaseName(profileName)
+            val viewer = createOrReplace(api, "$base$SUFFIX_VIEWER", VIEWER) ?: return
+            access.save(profileName, current)
+            storage.save(tokenKey(profileName), viewer)
+            // Solo el viewer es nuestro: el owner lo emitio el enlace o la
+            // flota y lleva otro nombre.
+            storage.save(mintedViewerKey(profileName), base)
+            api.useTokens(viewer, access.credentialsFor(profileName))
+            return
+        }
+        if (access.has(profileName)) {
+            access.settle(profileName)
+            api.useTokens(current, access.credentialsFor(profileName))
+        }
+    }
+
+    /** Lo que dejo [revokeDeviceTokens]. */
+    enum class Revoke { DONE, CANCELLED, FAILED, NONE }
+
+    /**
+     * Revoca en el router los tokens que emitio esta app para el dispositivo:
+     * primero el viewer y al final el owner, que es el que firma las bajas.
+     * Pide el bloqueo del movil si toca. No borra nada local.
+     */
+    suspend fun revokeDeviceTokens(api: NetGripApi, profileName: String): Revoke {
+        val minted = storage.read(mintedKey(profileName))
+        val viewerOnly = storage.read(mintedViewerKey(profileName))
+        val names = when {
+            minted != null -> listOf("$minted$SUFFIX_VIEWER", "$minted$SUFFIX_OWNER")
+            viewerOnly != null -> listOf("$viewerOnly$SUFFIX_VIEWER")
+            else -> return Revoke.NONE
+        }
+        for (name in names) {
+            when (val result = api.deleteToken(name)) {
+                is ApiResult.Ok -> Unit
+                ApiResult.Cancelled -> return Revoke.CANCELLED
+                else -> if (!(result is ApiResult.HttpError && result.code == 404)) return Revoke.FAILED
+            }
+        }
+        storage.delete(mintedKey(profileName))
+        storage.delete(mintedViewerKey(profileName))
+        return Revoke.DONE
+    }
+
+    /**
+     * Emite un token con ese nombre. Si ya existe es de esta instalacion (el
+     * nombre lleva su id) y su texto se perdio: se borra y se emite otra vez.
+     */
+    private suspend fun createOrReplace(api: NetGripApi, name: String, role: String): String? {
+        when (val first = api.createToken(name, role)) {
+            is ApiResult.Ok -> return first.value.token.takeIf { it.isNotBlank() }
+            is ApiResult.HttpError -> if (first.code != 400 || first.message?.contains("already exists") != true) return null
+            else -> return null
+        }
+        if (api.deleteToken(name) !is ApiResult.Ok) return null
+        return (api.createToken(name, role) as? ApiResult.Ok)?.value?.token?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Prefijo de los tokens de un router: "netgrip-mobile-<instalacion>-<router>".
+     * El router valida nombres de hasta 40 caracteres ([A-Za-z0-9._-]).
+     */
+    private suspend fun tokenBaseName(profileName: String): String {
+        val install = storage.read(KEY_INSTALL_ID) ?: randomHex(6).also { storage.save(KEY_INSTALL_ID, it) }
+        val device = (profileName.hashCode().toLong() and 0xffffL).toString(16).padStart(4, '0')
+        return "netgrip-mobile-$install-$device"
+    }
+
+    private fun randomHex(length: Int) = (0 until length).joinToString("") { HEX[Random.nextInt(HEX.length)].toString() }
+
+    private fun mintedKey(profileName: String) = "minted.device.$profileName"
+
+    private fun mintedViewerKey(profileName: String) = "minted.viewer.device.$profileName"
 
     /** Cookie guardada de un dispositivo, sin validarla. */
     suspend fun cookie(profileName: String): String? = storage.read(cookieKey(profileName))
@@ -113,6 +245,10 @@ class SessionManager(private val storage: SecureStorage) {
 
     suspend fun deviceToken(profileName: String): String? = storage.read(tokenKey(profileName))
 
+    /** True si esta app emitio tokens en ese router y siguen sin revocar. */
+    suspend fun hasMintedTokens(profileName: String): Boolean =
+        storage.read(mintedKey(profileName)) != null || storage.read(mintedViewerKey(profileName)) != null
+
     /**
      * Guarda un token emitido a traves de otro router (la flota) sin tocar la
      * ultima URL ni la cookie: solo se anade la sesion de ese dispositivo.
@@ -143,6 +279,9 @@ class SessionManager(private val storage: SecureStorage) {
         const val VIEWER = "viewer"
         private const val KEY_LAST_URL = "last.url"
         private const val KEY_FLEET_NAME = "fleet.token.name"
+        private const val KEY_INSTALL_ID = "auth.install.id"
+        private const val SUFFIX_VIEWER = "-ro"
+        private const val SUFFIX_OWNER = "-rw"
         private const val HEX = "0123456789abcdef"
     }
 }
