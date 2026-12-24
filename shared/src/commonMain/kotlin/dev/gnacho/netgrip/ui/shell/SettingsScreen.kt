@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import dev.gnacho.netgrip.ui.sites.DeviceNameDialog
 import dev.gnacho.netgrip.core.network.platformEngine
 import dev.gnacho.netgrip.data.api.GitHubReleaseSource
 import dev.gnacho.netgrip.data.dto.AccessDto
@@ -1633,6 +1634,7 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
     var editing by remember { mutableStateOf(false) }
     var editingExternal by remember { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
     val device = session.currentDevice
     val role = session.authRole
     val roleLabel = when (role) {
@@ -1648,6 +1650,10 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
         icon = NetGripIcons.Router,
         iconTone = if (role == "viewer") Tone.WARN else Tone.ACCENT,
     ) {
+        device?.model?.takeIf { it.isNotBlank() }?.let { InfoRow(tr("Modelo"), it) }
+        if (device?.displayNameCustom == true && device.identity.isNotBlank()) {
+            InfoRow(tr("Hostname"), device.identity, mono = true)
+        }
         InfoRow(tr("Dirección"), baseUrl ?: device?.url ?: "-", mono = true)
         InfoRow(
             tr("Fuera de casa"),
@@ -1663,6 +1669,14 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
             if (session.currentNetwork != null) Pill(session.currentNetwork!!.name, Tone.NEUTRAL, dot = false)
         }
         Spacer(Modifier.size(10.dp))
+        if (device != null && session.canRenameDevice(device.id)) {
+            OutlinedButton(
+                onClick = { renaming = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+            ) { Text(tr("Cambiar nombre")) }
+            Spacer(Modifier.size(8.dp))
+        }
         OutlinedButton(
             onClick = { editing = true },
             enabled = device != null,
@@ -1702,6 +1716,9 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
                 session.changeDeviceAddress(device.id, url, user, pass, host, fingerprint)
             },
         )
+    }
+    if (renaming && device != null) {
+        DeviceNameDialog(viewModel = session, device = device, onDismiss = { renaming = false })
     }
     if (editingExternal && device != null) {
         ExternalAddressDialog(

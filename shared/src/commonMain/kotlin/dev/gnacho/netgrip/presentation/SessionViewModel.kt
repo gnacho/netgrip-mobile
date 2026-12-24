@@ -23,6 +23,7 @@ import dev.gnacho.netgrip.data.dto.FleetHandoverRequest
 import dev.gnacho.netgrip.data.dto.FleetMemberTakeoverRequest
 import dev.gnacho.netgrip.data.dto.FleetRefDto
 import dev.gnacho.netgrip.discovery.RouterIdentityProbe
+import dev.gnacho.netgrip.domain.sites.DeviceNameRules
 import dev.gnacho.netgrip.domain.sites.IdentityAnswer
 import dev.gnacho.netgrip.domain.sites.IdentityRules
 import dev.gnacho.netgrip.domain.errors.ServerErrorText
@@ -118,6 +119,19 @@ data class LeaveFleet(val busy: Boolean = false, val error: String? = null)
 
 /** Maestro de la flota en el que la app aun no tiene sesion. */
 data class ManagerOffer(val deviceId: String, val name: String, val url: String)
+
+/** Resultado de cambiar el nombre visible del router. */
+sealed interface RenameResult {
+    data object Ok : RenameResult
+
+    /** El usuario cancelo el bloqueo del movil: no se ha enviado nada. */
+    data object Cancelled : RenameResult
+
+    /** El router no tiene esta funcion (404): necesita un NetGrip mas nuevo. */
+    data object Unsupported : RenameResult
+
+    data class Failed(val message: String) : RenameResult
+}
 
 /** Aviso para mandar la sesion por HTTP a un router que no se ha podido identificar. */
 data class HttpTrustPrompt(val deviceId: String, val host: String, val name: String)
@@ -1316,6 +1330,52 @@ class SessionViewModel(
         if (clean == device.externalUrl) return
         sites = sites.withDevice(owner.id, device.copy(externalUrl = clean))
         persist()
+    }
+
+    /**
+     * Se puede cambiar el nombre visible de [deviceId]: es el router abierto y
+     * la sesion no es de solo lectura. Solo se escribe en el router de la
+     * sesion; para otro hay que abrirlo antes.
+     */
+    fun canRenameDevice(deviceId: String): Boolean =
+        loggedIn && api != null && !readOnly && currentDevice?.id == deviceId
+
+    /**
+     * Cambia el nombre visible del router abierto (gnacho/netgrip#1496). El
+     * nombre se guarda en el router, con las credenciales de propietario (y el
+     * bloqueo del movil si esta protegido). Vacio vuelve al hostname. La app
+     * solo guarda lo que confirma el router: si no lo soporta, nada cambia.
+     */
+    suspend fun renameDevice(deviceId: String, name: String): RenameResult {
+        val client = api ?: return RenameResult.Failed(tr("No hay sesión abierta con el router."))
+        if (currentDevice?.id != deviceId) return RenameResult.Failed(tr("Abre el dispositivo para cambiarle el nombre."))
+        DeviceNameRules.error(name)?.let { return RenameResult.Failed(it) }
+        return when (val result = client.setDisplayName(name.trim())) {
+            is ApiResult.Ok -> {
+                val base = sites.device(deviceId) ?: return RenameResult.Ok
+                val shown = result.value.displayName.trim()
+                upsertDevice(
+                    base.copy(
+                        name = shown.ifBlank { base.identity.ifBlank { base.name } },
+                        displayNameCustom = result.value.displayNameCustom,
+                    ),
+                )
+                RenameResult.Ok
+            }
+            ApiResult.Cancelled -> RenameResult.Cancelled
+            is ApiResult.HttpError ->
+                if (result.code == 404) {
+                    RenameResult.Unsupported
+                } else {
+                    RenameResult.Failed(ServerErrorText.describe(result))
+                }
+            ApiResult.Unauthorized -> RenameResult.Failed(tr("La sesión ha caducado. Vuelve a entrar."))
+            ApiResult.Unreachable -> RenameResult.Failed(tr("No se puede conectar con el router."))
+            is ApiResult.RateLimited -> RenameResult.Failed(tr("Demasiados intentos. Espera un momento."))
+            is ApiResult.Unknown -> RenameResult.Failed(result.message ?: tr("Error desconocido"))
+            is ApiResult.CertificateUnsupported -> RenameResult.Failed(result.message)
+            is ApiResult.CertificateChanged -> RenameResult.Failed(tr("El certificado del router ha cambiado."))
+        }
     }
 
     /** Guarda el permiso del token con el que se acaba de entrar. */
@@ -2660,8 +2720,13 @@ class SessionViewModel(
         if (board == null && mode == null) return
         val base = sites.device(device.id) ?: device
         val hostname = board?.hostname?.trim()?.takeIf { it.isNotBlank() }
+        // El nombre visible del router manda; sin el (router antiguo) queda el
+        // hostname. La identidad sigue siendo el hostname: es lo que contesta
+        // la sonda.
+        val shown = DeviceNameRules.effectiveName(board)
         val updated = base.copy(
-            name = hostname ?: base.name,
+            name = shown ?: base.name,
+            displayNameCustom = if (board != null) board.displayNameCustom == true else base.displayNameCustom,
             model = board?.model?.takeIf { it.isNotBlank() } ?: base.model,
             role = mode?.effectiveRole ?: base.role,
             lastSeenAt = nowEpochSeconds(),

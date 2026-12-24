@@ -54,6 +54,11 @@ data class SavedDevice(
      * Una identidad distinta sigue bloqueando.
      */
     val allowUnverifiedHttp: Boolean = false,
+    /**
+     * True si [name] es un nombre visible puesto en el router y no su
+     * hostname (gnacho/netgrip#1496). Decide si se ofrece volver al hostname.
+     */
+    val displayNameCustom: Boolean = false,
 ) {
     /** Nombre legible: el del router o, si aun no se conoce, la URL. */
     val label: String get() = name.ifBlank { url.removePrefix("https://").removePrefix("http://") }
