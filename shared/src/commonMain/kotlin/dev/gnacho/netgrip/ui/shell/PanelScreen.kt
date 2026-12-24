@@ -2,6 +2,7 @@ package dev.gnacho.netgrip.ui.shell
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.data.dto.BoardDto
 import dev.gnacho.netgrip.data.dto.ClientDto
@@ -54,6 +57,7 @@ import dev.gnacho.netgrip.ui.common.MeterBar
 import dev.gnacho.netgrip.ui.common.NetGripCard
 import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
+import dev.gnacho.netgrip.ui.common.PillRow
 import dev.gnacho.netgrip.ui.common.SegmentedControl
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.common.content
@@ -204,15 +208,35 @@ private fun TrafficCard(
             Spacer(Modifier.size(10.dp))
             CardDivider()
             Spacer(Modifier.size(10.dp))
-            Row(
+            // Las cifras saltan de linea si no caben juntas; en una Row sin
+            // pesos se pisaban unas a otras en pantallas estrechas.
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = SpreadWithMinGap,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TrafficMetric(tr("Entrada"), Formats.bytes(TrafficSeries.transferred(window, rx = true)), MaterialTheme.netGrip.chartRx)
                 TrafficMetric(tr("Salida"), Formats.bytes(TrafficSeries.transferred(window, rx = false)), MaterialTheme.netGrip.chartTx)
                 TrafficMetric(tr("Pico"), Formats.rate(TrafficSeries.peakBytesPerSecond(window)), MaterialTheme.colorScheme.onSurface)
             }
         }
+    }
+}
+
+/**
+ * Reparte como SpaceBetween, pero declara 16 dp de hueco minimo: FlowRow lo usa
+ * para decidir cuando saltar de linea, asi las cifras nunca quedan pegadas.
+ */
+private val SpreadWithMinGap = object : Arrangement.Horizontal {
+    override val spacing = 16.dp
+
+    override fun Density.arrange(
+        totalSize: Int,
+        sizes: IntArray,
+        layoutDirection: LayoutDirection,
+        outPositions: IntArray,
+    ) {
+        with(Arrangement.SpaceBetween) { arrange(totalSize, sizes, layoutDirection, outPositions) }
     }
 }
 
@@ -225,6 +249,7 @@ private fun TrafficMetric(label: String, value: String, color: Color) {
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = color,
+            maxLines = 1,
         )
     }
 }
@@ -275,7 +300,7 @@ private fun InternetCard(wan: WanDto?, mode: ModeDto?) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             else -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillRow {
                     Pill(if (wan.up) tr("Conectada") else tr("Caída"), if (wan.up) Tone.SUCCESS else Tone.DANGER)
                     if (wan.uptime > 0) Pill(tr("Activa {0}", Formats.uptime(wan.uptime)), Tone.NEUTRAL, dot = false)
                 }
@@ -379,17 +404,25 @@ private fun ChassisCard(ports: List<EthPortDto>) {
                     style = MonoStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(
-                    when {
-                        !port.up -> tr("Sin enlace")
-                        PortsInsight.isDegradedLink(port) -> tr("Enlace por debajo de 1 Gb/s")
-                        else -> tr("Conectado")
-                    },
+                // El rotulo WAN acompana al estado y salta de linea con el, asi
+                // el estado no se parte letra a letra junto a las dos pills.
+                FlowRow(
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (port.wan) Badge(tr("WAN"), BadgeTone.NEUTRAL)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        when {
+                            !port.up -> tr("Sin enlace")
+                            PortsInsight.isDegradedLink(port) -> tr("Enlace por debajo de 1 Gb/s")
+                            else -> tr("Conectado")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (port.wan) Badge(tr("WAN"), BadgeTone.NEUTRAL)
+                }
                 Badge(
                     if (port.up) Formats.speed(port.speedMbps) else tr("Sin enlace"),
                     if (port.up) (if (PortsInsight.isDegradedLink(port)) BadgeTone.WARN else BadgeTone.OK) else BadgeTone.NEUTRAL,
@@ -419,7 +452,7 @@ private fun ClientsSummaryCard(clients: List<ClientDto>) {
             )
             return@NetGripCard
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillRow {
             Pill(tr("{0} en 2,4 GHz", band24), Tone.SUCCESS)
             Pill(tr("{0} en 5 GHz", band5), Tone.ACCENT)
             Pill(tr("{0} por cable", cable), Tone.NEUTRAL)

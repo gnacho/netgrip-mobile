@@ -41,6 +41,7 @@ import dev.gnacho.netgrip.data.dto.TailscaleDto
 import dev.gnacho.netgrip.data.dto.WireGuardDto
 import dev.gnacho.netgrip.presentation.RemoteState
 import dev.gnacho.netgrip.presentation.ShellViewModel
+import dev.gnacho.netgrip.ui.common.AdaptiveRow
 import dev.gnacho.netgrip.ui.common.Banner
 import dev.gnacho.netgrip.ui.common.CardDivider
 import dev.gnacho.netgrip.ui.common.ErrorBox
@@ -396,8 +397,20 @@ private fun DdnsCard(state: RemoteState, busy: Boolean, onForce: () -> Unit) {
         }
         ddns.entries.forEach { entry ->
             CardDivider()
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f)) {
+            AdaptiveRow(
+                modifier = Modifier.padding(top = 6.dp),
+                trailing = {
+                    Pill(
+                        when {
+                            !entry.enabled -> tr("Apagado")
+                            entry.running -> tr("En marcha")
+                            else -> tr("Parado")
+                        },
+                        if (entry.running) Tone.SUCCESS else Tone.NEUTRAL,
+                    )
+                },
+            ) {
+                Column {
                     Text(entry.domain.ifBlank { entry.section }, style = MaterialTheme.typography.titleSmall)
                     Text(
                         entry.serviceName.ifBlank { tr("sin servicio") } +
@@ -406,14 +419,6 @@ private fun DdnsCard(state: RemoteState, busy: Boolean, onForce: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Pill(
-                    when {
-                        !entry.enabled -> tr("Apagado")
-                        entry.running -> tr("En marcha")
-                        else -> tr("Parado")
-                    },
-                    if (entry.running) Tone.SUCCESS else Tone.NEUTRAL,
-                )
             }
             InfoRow(tr("IP registrada"), entry.registeredIp.ifBlank { tr("Sin dato") }, mono = true)
             if (ddns.wanIp.isNotBlank() && entry.registeredIp.isNotBlank() && entry.registeredIp != ddns.wanIp) {
