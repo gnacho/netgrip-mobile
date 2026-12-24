@@ -38,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.data.dto.DiscoveredPeerDto
 import dev.gnacho.netgrip.data.dto.FleetNodeDto
@@ -63,6 +62,9 @@ import dev.gnacho.netgrip.ui.common.AdaptiveRow
 import dev.gnacho.netgrip.ui.common.Pill
 import dev.gnacho.netgrip.ui.common.PillRow
 import dev.gnacho.netgrip.ui.common.Tone
+import dev.gnacho.netgrip.ui.common.PasswordVisibilityToggle
+import dev.gnacho.netgrip.ui.common.passwordTransformation
+import dev.gnacho.netgrip.ui.common.rememberPasswordVisible
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.i18n.tr
 
@@ -579,12 +581,14 @@ private fun AdoptDialog(
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                var showPassword by rememberPasswordVisible()
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
                     label = { Text(tr("Contraseña del router")) },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = passwordTransformation(showPassword),
+                    trailingIcon = { PasswordVisibilityToggle(showPassword, { showPassword = !showPassword }) },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
                         capitalization = KeyboardCapitalization.None,

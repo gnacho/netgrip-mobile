@@ -40,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.domain.fleet.FleetPairRules
@@ -56,6 +55,9 @@ import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
 import dev.gnacho.netgrip.ui.common.pairIssueText
 import dev.gnacho.netgrip.ui.common.Tone
+import dev.gnacho.netgrip.ui.common.PasswordVisibilityToggle
+import dev.gnacho.netgrip.ui.common.passwordTransformation
+import dev.gnacho.netgrip.ui.common.rememberPasswordVisible
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.netGrip
 import kotlinx.coroutines.launch
@@ -603,13 +605,15 @@ fun DeviceLoginDialog(
                         singleLine = true,
                         label = { Text(tr("Usuario")) },
                     )
+                    var showPassword by rememberPasswordVisible()
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text(tr("Contraseña")) },
-                        visualTransformation = PasswordVisualTransformation(),
+                        visualTransformation = passwordTransformation(showPassword),
+                        trailingIcon = { PasswordVisibilityToggle(showPassword, { showPassword = !showPassword }) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
                 } else {
