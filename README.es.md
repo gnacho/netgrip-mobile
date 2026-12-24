@@ -100,7 +100,7 @@ El primer comando ejecuta los tests de `commonTest` con Ktor MockEngine. El segu
 
 - Se guarda el token de sesión cifrado en vez de la contraseña por defecto. Android usa Android Keystore e iOS usará Keychain.
 - Un 401 marca la sesión como caducada y vuelve al login. Un 429 respeta `Retry-After`.
-- La app no acepta todos los certificados TLS. La huella por router está prevista para la fase 2.
+- La app no acepta todos los certificados TLS. Un certificado autofirmado solo se acepta tras confirmar su huella, que queda fijada para ese router: si más tarde aparece otro certificado, la conexión se bloquea en vez de aceptarlo sin avisar.
 
 Los detalles están en [ADR 0002](docs/adr/0002-sesiones-y-secretos.md) y [ADR 0003](docs/adr/0003-tls-huella-por-router.md).
 
