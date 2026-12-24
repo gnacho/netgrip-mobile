@@ -196,8 +196,10 @@ private fun ClientRow(client: ClientDto, busy: Boolean, onClick: () -> Unit) {
                 Text(
                     client.name.ifBlank { client.mac },
                     style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                // Dos lineas: en pantalla estrecha la IP quedaba cortada.
                 Text(
                     listOfNotNull(
                         ClientLabels.type(client.type),
@@ -206,7 +208,7 @@ private fun ClientRow(client: ClientDto, busy: Boolean, onClick: () -> Unit) {
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 when {

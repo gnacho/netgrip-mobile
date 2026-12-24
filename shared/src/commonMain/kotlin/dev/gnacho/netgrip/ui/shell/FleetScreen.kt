@@ -59,7 +59,9 @@ import dev.gnacho.netgrip.ui.common.InfoRow
 import dev.gnacho.netgrip.ui.common.IconTile
 import dev.gnacho.netgrip.ui.common.NetGripCard
 import dev.gnacho.netgrip.ui.common.NetGripIcons
+import dev.gnacho.netgrip.ui.common.AdaptiveRow
 import dev.gnacho.netgrip.ui.common.Pill
+import dev.gnacho.netgrip.ui.common.PillRow
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.i18n.tr
@@ -401,15 +403,16 @@ private fun NodeCard(node: FleetNodeDto, state: FleetState, viewModel: ShellView
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            when {
-                !node.reachable && node.error.isNullOrBlank() -> Pill(tr("Sin datos"), Tone.NEUTRAL)
-                !node.reachable -> Pill(tr("No responde"), Tone.DANGER)
-                else -> Pill(tr("Responde"), Tone.SUCCESS)
+            PillRow(Modifier.weight(1f)) {
+                when {
+                    !node.reachable && node.error.isNullOrBlank() -> Pill(tr("Sin datos"), Tone.NEUTRAL)
+                    !node.reachable -> Pill(tr("No responde"), Tone.DANGER)
+                    else -> Pill(tr("Responde"), Tone.SUCCESS)
+                }
+                if (node.updateAvailable) {
+                    Pill(tr("Actualización a {0}", node.latestVersion), Tone.ACCENT)
+                }
             }
-            if (node.updateAvailable) {
-                Pill(tr("Actualización a {0}", node.latestVersion), Tone.ACCENT)
-            }
-            Spacer(Modifier.weight(1f))
             TextButton(
                 onClick = { viewModel.checkFleetNode(node.id) },
                 enabled = !state.checkingAll && state.checkingId == null && !state.batch.running,
@@ -481,12 +484,25 @@ private fun DiscoveryCard(
         }
         state.discovered.forEach { peer ->
             Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // La version va bajo la direccion y "Adoptar" baja de linea si no
+            // cabe: en una sola fila la IP con el puerto se partia en dos.
+            AdaptiveRow(
+                trailing = {
+                    if (state.canManage) {
+                        TextButton(
+                            onClick = { adopting = peer },
+                            enabled = state.adopting == null,
+                        ) {
+                            if (state.adopting == peer.id) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text(tr("Adoptar"))
+                            }
+                        }
+                    }
+                },
             ) {
-                Column(Modifier.weight(1f)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         peer.name.ifBlank { peer.id },
                         style = MaterialTheme.typography.bodyMedium,
@@ -501,20 +517,8 @@ private fun DiscoveryCard(
                         style = MonoStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-                if (peer.version.isNotBlank()) {
-                    Pill(peer.version, Tone.NEUTRAL)
-                }
-                if (state.canManage) {
-                    TextButton(
-                        onClick = { adopting = peer },
-                        enabled = state.adopting == null,
-                    ) {
-                        if (state.adopting == peer.id) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                        } else {
-                            Text(tr("Adoptar"))
-                        }
+                    if (peer.version.isNotBlank()) {
+                        Pill(peer.version, Tone.NEUTRAL)
                     }
                 }
             }

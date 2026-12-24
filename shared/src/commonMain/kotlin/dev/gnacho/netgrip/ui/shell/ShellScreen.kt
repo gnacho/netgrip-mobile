@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
@@ -321,8 +322,9 @@ private fun ShellContent(
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            // Sin hueco extra entre botones: el IconButton ya trae su margen de
+            // 48 dp y en pantallas estrechas ese sitio es del titulo.
             if (showMenu) {
                 IconButton(onClick = onMenu) {
                     Icon(
@@ -332,16 +334,24 @@ private fun ShellContent(
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
+                Spacer(Modifier.width(4.dp))
             } else {
                 Spacer(Modifier.width(8.dp))
             }
             Column(Modifier.weight(1f)) {
+                // Con pantalla estrecha o letra grande el titulo encoge antes de
+                // recortarse ("Almacenamiento", "Acceso remoto").
+                val titleStyle = MaterialTheme.typography.headlineSmall
                 Text(
                     tab.label,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = titleStyle,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(
+                        minFontSize = titleStyle.fontSize * 0.5f,
+                        maxFontSize = titleStyle.fontSize,
+                    ),
                 )
             }
             IconButton(onClick = onRefresh) {

@@ -41,6 +41,7 @@ import dev.gnacho.netgrip.domain.storage.StorageRules
 import dev.gnacho.netgrip.domain.disk.DiskRules
 import dev.gnacho.netgrip.presentation.ShellViewModel
 import dev.gnacho.netgrip.presentation.StorageState
+import dev.gnacho.netgrip.ui.common.AdaptiveRow
 import dev.gnacho.netgrip.ui.common.Banner
 import dev.gnacho.netgrip.ui.common.EmptyStateView
 import dev.gnacho.netgrip.ui.common.ErrorBox
@@ -50,6 +51,7 @@ import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.PercentBar
 import dev.gnacho.netgrip.ui.common.CardDivider
 import dev.gnacho.netgrip.ui.common.Pill
+import dev.gnacho.netgrip.ui.common.PillRow
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.i18n.tr
@@ -189,11 +191,7 @@ private fun StorageDeviceCard(device: StorageDeviceDto, state: StorageState, vie
             else -> Tone.NEUTRAL
         },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        PillRow {
             when {
                 StorageRules.canUnmount(device) ->
                     Pill(tr("Montado en {0}", device.mountPoint), Tone.SUCCESS)
@@ -386,12 +384,20 @@ private fun DiskCard(state: StorageState, viewModel: ShellViewModel) {
                 CardDivider()
                 Spacer(Modifier.size(10.dp))
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            AdaptiveRow(
+                trailing = {
+                    if (DiskRules.canClean(consumer)) {
+                        OutlinedButton(
+                            onClick = { viewModel.cleanDisk(consumer.id) },
+                            enabled = state.cleaning == null,
+                            shape = RoundedCornerShape(12.dp),
+                        ) { Text(tr("Liberar")) }
+                    } else {
+                        Pill(tr("Nada que liberar"), Tone.NEUTRAL)
+                    }
+                },
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column {
                     Text(
                         consumerName(consumer.id),
                         style = MaterialTheme.typography.bodyMedium,
@@ -413,15 +419,6 @@ private fun DiskCard(state: StorageState, viewModel: ShellViewModel) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-                if (DiskRules.canClean(consumer)) {
-                    OutlinedButton(
-                        onClick = { viewModel.cleanDisk(consumer.id) },
-                        enabled = state.cleaning == null,
-                        shape = RoundedCornerShape(12.dp),
-                    ) { Text(tr("Liberar")) }
-                } else {
-                    Pill(tr("Nada que liberar"), Tone.NEUTRAL)
                 }
             }
         }

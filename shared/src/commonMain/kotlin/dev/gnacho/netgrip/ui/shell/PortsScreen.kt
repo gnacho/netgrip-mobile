@@ -36,6 +36,7 @@ import dev.gnacho.netgrip.ui.common.MeterBar
 import dev.gnacho.netgrip.ui.common.NetGripCard
 import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
+import dev.gnacho.netgrip.ui.common.PillRow
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.common.content
 import dev.gnacho.netgrip.ui.theme.MonoStyle
@@ -186,13 +187,15 @@ private fun PortTile(port: EthPortDto, modifier: Modifier = Modifier) {
                     style = MonoStyle,
                     fontWeight = FontWeight.SemiBold,
                 )
-                if (port.wan) Pill(tr("WAN"), Tone.VIOLET, dot = false)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // WAN va con el estado y no junto al nombre: en media pantalla
+            // estrecha el nombre del puerto se partia en dos lineas.
+            PillRow {
                 Pill(
                     if (port.up) tr("Enlace") else tr("Sin enlace"),
                     tone,
                 )
+                if (port.wan) Pill(tr("WAN"), Tone.VIOLET, dot = false)
             }
             Text(
                 if (port.up) Formats.speed(port.speedMbps) else tr("Sin cable"),

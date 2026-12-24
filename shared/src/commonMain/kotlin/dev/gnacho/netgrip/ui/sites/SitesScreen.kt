@@ -464,39 +464,42 @@ private fun NetworkCard(
         Row(
             modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             IconTile(
                 NetGripIcons.Network,
                 if (selected) Tone.ACCENT else Tone.NEUTRAL,
                 size = 40,
             )
-            Column(Modifier.weight(1f)) {
+            Spacer(Modifier.width(12.dp))
+            // La pill va bajo el nombre: en la fila, junto a los dos botones,
+            // dejaba al nombre sin sitio en pantallas estrechas.
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     network.name,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     if (network.devices.size == 1) tr("1 dispositivo") else tr("{0} dispositivos", network.devices.size),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 if (network.note.isNotBlank()) {
                     Text(
                         network.note,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (selected) {
+                    Spacer(Modifier.height(2.dp))
+                    Pill(tr("Actual"), Tone.SUCCESS)
+                }
             }
-            if (selected) Pill(tr("Actual"), Tone.SUCCESS)
             IconButton(onClick = onRename) {
                 Icon(
                     NetGripIcons.Pencil,
@@ -558,7 +561,7 @@ private fun DeviceCard(
                     device.url,
                     style = MonoStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (issue != null) {
@@ -577,8 +580,6 @@ private fun DeviceCard(
                             pairIssueText(issue),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
