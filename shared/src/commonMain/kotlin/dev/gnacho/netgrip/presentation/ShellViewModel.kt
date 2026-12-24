@@ -87,6 +87,7 @@ import dev.gnacho.netgrip.domain.clients.ClientReservationRules
 import dev.gnacho.netgrip.domain.clients.ClientWriteCheck
 import dev.gnacho.netgrip.domain.clients.MacAddress
 import dev.gnacho.netgrip.domain.clients.ReservationAction
+import dev.gnacho.netgrip.domain.errors.ServerErrorText
 import dev.gnacho.netgrip.domain.fleet.FleetRules
 import dev.gnacho.netgrip.domain.format.nowEpochSeconds
 import dev.gnacho.netgrip.domain.settings.PreferenceRules
@@ -102,6 +103,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import dev.gnacho.netgrip.i18n.tr
 
 /** Estado de la pestana Panel. */
@@ -436,8 +440,13 @@ data class SettingsState(
  */
 class ShellViewModel(
     private val api: NetGripApi,
-    /** Reloj en segundos epoch; los tests lo fijan para la cuenta atras. */
+    /**
+     * Reloj en segundos epoch. Solo se usa para la cuenta atras cuando el
+     * router no manda cabecera Date; los tests lo fijan.
+     */
     private val now: () -> Long = ::nowEpochSeconds,
+    /** Reloj monotono de la cuenta atras; los tests lo sustituyen. */
+    private val timeSource: TimeSource = TimeSource.Monotonic,
 ) : ViewModel() {
 
     private val _panel = MutableStateFlow(PanelState())
@@ -505,6 +514,9 @@ class ShellViewModel(
     private var storageJob: Job? = null
     private var settingsJob: Job? = null
     private var confirmJob: Job? = null
+
+    /** Plazo de la ventana abierta en el reloj monotono, fijado en [pendingAt]. */
+    private var confirmDeadline: TimeMark? = null
 
     fun ensurePanel() {
         if (_panel.value.loaded || panelJob?.isActive == true) return
@@ -1016,16 +1028,29 @@ class ShellViewModel(
         _wifi.update { it.copy(busy = false, actionMessage = message, actionError = error) }
     }
 
-    private fun pendingAt(id: String, expires: Long, origin: ConfirmOrigin): PendingConfirm =
-        PendingConfirm(
+    /**
+     * [expires] va en el reloj del router. Se pasa a un plazo relativo con
+     * la hora del router (cabecera Date) o, si no la manda, con la del movil,
+     * y desde ahi se cuenta con el reloj monotono: un movil con la hora mal
+     * no adelanta ni retrasa la tarjeta.
+     */
+    private fun pendingAt(id: String, expires: Long, origin: ConfirmOrigin): PendingConfirm {
+        val serverNow = api.serverClock?.nowEpochSeconds() ?: now()
+        val deadline = timeSource.markNow() + (expires - serverNow).coerceAtLeast(0).seconds
+        confirmDeadline = deadline
+        return PendingConfirm(
             id = id,
             expires = expires,
-            secondsLeft = secondsLeft(expires),
+            secondsLeft = secondsLeft(deadline),
             origin = origin,
         )
+    }
 
-    private fun secondsLeft(expires: Long): Int =
-        (expires - now()).coerceAtLeast(0).toInt()
+    /** Segundos que faltan, redondeando hacia arriba para no ensenar uno menos. */
+    private fun secondsLeft(deadline: TimeMark): Int {
+        val millis = (-deadline.elapsedNow()).inWholeMilliseconds
+        return ((millis + 999) / 1_000).coerceAtLeast(0).toInt()
+    }
 
     /**
      * Cuenta atras de la ventana. Al llegar a cero el router ya revirtio, asi
@@ -1037,7 +1062,7 @@ class ShellViewModel(
             while (true) {
                 delay(1_000)
                 val pending = _confirm.value ?: return@launch
-                val left = secondsLeft(pending.expires)
+                val left = confirmDeadline?.let { secondsLeft(it) } ?: 0
                 if (left <= 0) {
                     _confirm.value = null
                     val readError = reloadAfterConfirm(pending.origin)
@@ -3210,8 +3235,7 @@ class ShellViewModel(
         is ApiResult.RateLimited -> result.retryAfterSeconds
             ?.let { tr("El router limita las peticiones. Reintenta en {0} s", it) }
             ?: tr("El router limita las peticiones")
-        is ApiResult.HttpError -> result.message?.takeIf { it.isNotBlank() }
-            ?: tr("El router respondió con error HTTP {0}", result.code)
+        is ApiResult.HttpError -> ServerErrorText.describe(result)
         ApiResult.Unreachable -> tr("No se puede alcanzar el router")
         is ApiResult.CertificateChanged -> tr("El certificado de {0} ha cambiado", result.host)
         is ApiResult.CertificateUnsupported -> result.message

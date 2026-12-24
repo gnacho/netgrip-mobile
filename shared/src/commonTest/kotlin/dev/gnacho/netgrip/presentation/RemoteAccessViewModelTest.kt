@@ -23,6 +23,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -225,7 +227,13 @@ class RemoteAccessViewModelTest {
 
     private class Probe(val scope: TestScope) {
         val calls = mutableListOf<Call>()
+        /** Reloj monotono de la cuenta atras: avanza con [clock]. */
+        val ticks = TestTimeSource()
         var clock = 1_000L
+            set(value) {
+                ticks += (value - field).seconds
+                field = value
+            }
 
         fun pump() {
             repeat(12) {
@@ -287,7 +295,7 @@ class RemoteAccessViewModelTest {
                     else -> respond("", HttpStatusCode.NotFound)
                 }
             }
-            val viewModel = ShellViewModel(api = NetGripApi(MockEngine(config), REMOTE_BASE), now = { probe.clock })
+            val viewModel = ShellViewModel(api = NetGripApi(MockEngine(config), REMOTE_BASE), now = { probe.clock }, timeSource = probe.ticks)
             try {
                 block(probe, viewModel)
             } finally {

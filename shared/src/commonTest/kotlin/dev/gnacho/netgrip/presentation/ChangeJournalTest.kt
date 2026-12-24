@@ -25,6 +25,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -200,7 +202,13 @@ class ChangeJournalTest {
         val calls = mutableListOf<Call>()
 
         /** Reloj que ve el ViewModel, en segundos: el test lo adelanta a mano. */
+        /** Reloj monotono de la cuenta atras: avanza con [clock]. */
+        val ticks = TestTimeSource()
         var clock = 1_000L
+            set(value) {
+                ticks += (value - field).seconds
+                field = value
+            }
 
         @OptIn(ExperimentalCoroutinesApi::class)
         fun pump() {
@@ -251,7 +259,7 @@ class ChangeJournalTest {
                     else -> respond("{}", HttpStatusCode.OK, json)
                 }
             }
-            val viewModel = ShellViewModel(api = NetGripApi(MockEngine(config), BASE), now = { probe.clock })
+            val viewModel = ShellViewModel(api = NetGripApi(MockEngine(config), BASE), now = { probe.clock }, timeSource = probe.ticks)
             try {
                 block(probe, viewModel)
             } finally {

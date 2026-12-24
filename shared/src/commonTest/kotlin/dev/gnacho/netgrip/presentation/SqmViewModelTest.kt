@@ -90,7 +90,7 @@ class SqmViewModelTest {
         viewModel.applySqm(true, "90000", "30000", "")
         probe.pump()
 
-        assertEquals("sqm reload failed", viewModel.sqm.value.actionError)
+        assertEquals("sqm reload failed (el router deshizo el cambio)", viewModel.sqm.value.actionError)
         assertFalse(viewModel.sqm.value.applying)
         assertTrue(
             probe.calls.count { it.path == "/api/sqm" && it.method == "GET" } > readsBefore,

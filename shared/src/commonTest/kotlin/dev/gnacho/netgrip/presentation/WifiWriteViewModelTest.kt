@@ -12,6 +12,8 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.http.toHttpDate
+import io.ktor.util.date.GMTDate
 import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.cancel
@@ -24,6 +26,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -130,14 +134,17 @@ class WifiWriteViewModelTest {
     }
 
     @Test
-    fun elErrorDelRouterLlegaTalCualYNoSePintaElCambio() = runWifiTest(httpError = """{"error":"wifi healthcheck failed, rolled back"}""") { probe, viewModel ->
+    fun elErrorDelRouterLlegaTalCualYNoSePintaElCambio() = runWifiTest(httpError = """{"status":"rolled_back","rolled_back":true,"state":{},"error":"wifi healthcheck failed, rolled back"}""") { probe, viewModel ->
         viewModel.loadWifi()
         probe.pump()
 
         viewModel.applyWifi(WifiEditRequest(section = "default_radio0", ssid = "casa-nueva", confirm = true))
         probe.pump()
 
-        assertEquals("wifi healthcheck failed, rolled back", viewModel.wifi.value.actionError)
+        assertEquals(
+            "El WiFi no superó la comprobación tras el cambio (el router deshizo el cambio)",
+            viewModel.wifi.value.actionError,
+        )
         assertNull(viewModel.confirmWindow.value)
         assertFalse(viewModel.wifi.value.busy)
         assertEquals("casa", viewModel.wifi.value.interfaces.single().ssid)
@@ -165,6 +172,60 @@ class WifiWriteViewModelTest {
         assertEquals("abc", viewModel.confirmWindow.value?.id)
     }
 
+    @Test
+    fun conElRelojDelRouterDesfasadoLaCuentaAtrasUsaSuHora() = runWifiTest(routerClock = 1_800_000_000L) { probe, viewModel ->
+        // El movil cree que son las 1000 y el router va decadas por delante:
+        // con expires - now() del movil la tarjeta duraria anos.
+        viewModel.loadWifi()
+        probe.pump()
+        viewModel.applyWifi(WifiEditRequest(section = "default_radio0", ssid = "casa-nueva", confirm = true))
+        probe.pump()
+        assertEquals(120, viewModel.confirmWindow.value?.secondsLeft)
+
+        probe.ticks += 119.seconds
+        probe.schedulerAdvance(1_000)
+        probe.pump()
+        assertEquals(1, viewModel.confirmWindow.value?.secondsLeft)
+
+        probe.ticks += 1.seconds
+        probe.schedulerAdvance(1_000)
+        probe.pump()
+        assertNull(viewModel.confirmWindow.value)
+        assertEquals(
+            "El router deshizo el cambio al no confirmarse a tiempo",
+            viewModel.wifi.value.actionError,
+        )
+    }
+
+    @Test
+    fun conElRelojDelRouterAtrasadoLaTarjetaNoSeCierraAntesDeTiempo() = runWifiTest(routerClock = 500L) { probe, viewModel ->
+        // El router va 500 s por detras del movil: con el reloj del movil la
+        // ventana ya habria caducado al abrirse.
+        viewModel.loadWifi()
+        probe.pump()
+        viewModel.applyWifi(WifiEditRequest(section = "default_radio0", ssid = "casa-nueva", confirm = true))
+        probe.pump()
+
+        assertEquals(120, viewModel.confirmWindow.value?.secondsLeft)
+        probe.schedulerAdvance(1_000)
+        probe.pump()
+        assertEquals("abc", viewModel.confirmWindow.value?.id)
+    }
+
+    @Test
+    fun sinCabeceraDateLaCuentaAtrasSigueAlRelojMonotono() = runWifiTest { probe, viewModel ->
+        viewModel.loadWifi()
+        probe.pump()
+        viewModel.applyWifi(WifiEditRequest(section = "default_radio0", ssid = "casa-nueva", confirm = true))
+        probe.pump()
+
+        // La hora de pared del movil no cuenta una vez abierta la ventana.
+        probe.ticks += 30.seconds
+        probe.schedulerAdvance(1_000)
+        probe.pump()
+        assertEquals(90, viewModel.confirmWindow.value?.secondsLeft)
+    }
+
     // ── helpers ────────────────────────────────────────────────────────────
 
     private class Call(val path: String, val method: String, val body: String)
@@ -172,7 +233,13 @@ class WifiWriteViewModelTest {
     private class Probe(val scheduler: TestScope) {
         val requests = mutableListOf<String>()
         val calls = mutableListOf<Call>()
+        /** Reloj monotono de la cuenta atras: avanza con [clock]. */
+        val ticks = TestTimeSource()
         var clock = 1_000L
+            set(value) {
+                ticks += (value - field).seconds
+                field = value
+            }
 
         fun pump() {
             repeat(12) {
@@ -191,6 +258,7 @@ class WifiWriteViewModelTest {
         httpError: String? = null,
         confirmWindow: Boolean = true,
         pendingOnLoad: Boolean = false,
+        routerClock: Long? = null,
         block: suspend TestScope.(Probe, ShellViewModel) -> Unit,
     ) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -204,7 +272,17 @@ class WifiWriteViewModelTest {
                 val body = request.body.toByteArray().decodeToString()
                 probe.requests += path
                 probe.calls += Call(path, method, body)
-                val json = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                // Con [routerClock] el router va a su hora y la dice en Date;
+                // sin el, no manda Date y comparte la hora del movil.
+                val routerNow = routerClock ?: probe.clock
+                val json = if (routerClock == null) {
+                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                } else {
+                    headersOf(
+                        HttpHeaders.ContentType to listOf(ContentType.Application.Json.toString()),
+                        HttpHeaders.Date to listOf(GMTDate(routerClock * 1_000).toHttpDate()),
+                    )
+                }
                 when {
                     path == "/api/wifi" && method == "GET" -> respond(WIFI_JSON, HttpStatusCode.OK, json)
                     path == "/api/wireless" -> respond(WIRELESS_JSON, HttpStatusCode.OK, json)
@@ -212,7 +290,7 @@ class WifiWriteViewModelTest {
                     path == "/api/config/confirm" && method == "GET" ->
                         if (pendingOnLoad) {
                             respond(
-                                """{"pending":true,"id":"abc","expires":${probe.clock + 120}}""",
+                                """{"pending":true,"id":"abc","expires":${routerNow + 120}}""",
                                 HttpStatusCode.OK,
                                 json,
                             )
@@ -225,7 +303,7 @@ class WifiWriteViewModelTest {
                         val window = if (rolledBack || !confirmWindow) {
                             ""
                         } else {
-                            ""","confirm":{"id":"abc","expires":${probe.clock + 120}}"""
+                            ""","confirm":{"id":"abc","expires":${routerNow + 120}}"""
                         }
                         respond(
                             """{"status":"applied","rolled_back":$rolledBack,"state":{}""" + window + "}",
@@ -237,7 +315,7 @@ class WifiWriteViewModelTest {
                         val window = if (!confirmWindow) {
                             ""
                         } else {
-                            ""","confirm":{"id":"abc","expires":${probe.clock + 120}}"""
+                            ""","confirm":{"id":"abc","expires":${routerNow + 120}}"""
                         }
                         respond(
                             """{"status":"applied","state":{"name":"radio0"}""" + window + "}",
@@ -253,6 +331,7 @@ class WifiWriteViewModelTest {
             val viewModel = ShellViewModel(
                 api = NetGripApi(MockEngine(config), WIFI_BASE),
                 now = { probe.clock },
+                timeSource = probe.ticks,
             )
             try {
                 block(probe, viewModel)
