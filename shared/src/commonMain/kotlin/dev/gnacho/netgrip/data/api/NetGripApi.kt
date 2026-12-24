@@ -106,6 +106,8 @@ import dev.gnacho.netgrip.data.dto.SelfUpdateScheduleRequest
 import dev.gnacho.netgrip.data.dto.SelfUpdateStatusDto
 import dev.gnacho.netgrip.data.dto.SystemDto
 import dev.gnacho.netgrip.data.dto.UpdateCheckDto
+import dev.gnacho.netgrip.data.dto.UpgradeStatusDto
+import dev.gnacho.netgrip.data.dto.VersionDto
 import dev.gnacho.netgrip.data.dto.UpdateStartDto
 import dev.gnacho.netgrip.data.dto.WanDto
 import dev.gnacho.netgrip.data.dto.ConfirmIdRequest
@@ -771,6 +773,14 @@ class NetGripApi(
      */
     suspend fun startFirmwareUpdate(): ApiResult<UpdateStartDto> =
         postJson("/api/update", EmptyRequest(confirm = true)) { json.decodeFromJsonElement(it) }
+
+    /** GET /api/update/status: si owut sigue trabajando y por donde va. */
+    suspend fun firmwareUpgradeStatus(): ApiResult<UpgradeStatusDto> =
+        getData("/api/update/status") { json.decodeFromJsonElement(it) }
+
+    /** GET /api/version: version del panel que responde ahora mismo. */
+    suspend fun version(): ApiResult<VersionDto> =
+        getData("/api/version") { json.decodeFromJsonElement(it) }
 
     /** GET /api/selfupdate/status: fase y progreso del panel. */
     suspend fun selfUpdateStatus(): ApiResult<SelfUpdateStatusDto> =

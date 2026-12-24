@@ -70,6 +70,8 @@ import dev.gnacho.netgrip.data.dto.WireGuardDto
 import dev.gnacho.netgrip.data.dto.SelfUpdateScheduleDto
 import dev.gnacho.netgrip.data.dto.SelfUpdateScheduleRequest
 import dev.gnacho.netgrip.data.dto.UpdateCheckDto
+import dev.gnacho.netgrip.data.dto.SelfUpdateStatusDto
+import dev.gnacho.netgrip.data.dto.UpgradeProgressDto
 import dev.gnacho.netgrip.data.dto.WanDto
 import dev.gnacho.netgrip.data.dto.ConfirmWindowDto
 import dev.gnacho.netgrip.data.dto.RadioEditRequest
@@ -323,7 +325,18 @@ data class FleetState(
     val rebootRows: List<FleetActionRowDto> = emptyList(),
     /** Comparativa del WiFi de los nodos. Nula en un panel que no la sirve. */
     val wifiDrift: FleetWifiDriftDto? = null,
-)
+    /**
+     * Si este router puede actualizar, reiniciar o adoptar en la flota. Solo
+     * el gateway puede: en un miembro el panel responde 403 a esas acciones.
+     */
+    val canManage: Boolean = true,
+    /** Id del gateway que gestiona la flota, vacio si no se sabe. */
+    val managedBy: String = "",
+) {
+    /** Nombre del gateway si esta en la lista; si no, su id tal cual. */
+    val managerLabel: String
+        get() = nodes.firstOrNull { it.id == managedBy }?.name?.takeIf { it.isNotBlank() } ?: managedBy
+}
 
 /** Estado de la pestana Almacenamiento: discos del router. */
 data class StorageState(
@@ -406,6 +419,11 @@ data class SettingsState(
     val actionError: String? = null,
     /** El router acepto el reinicio y se esta esperando a que vuelva. */
     val rebooting: Boolean = false,
+    /**
+     * Por donde va una actualizacion de firmware o del panel, segun el
+     * propio router. Nulo fuera de una actualizacion.
+     */
+    val updateProgress: String? = null,
 )
 
 /**
@@ -1492,7 +1510,11 @@ class ShellViewModel(
                 val discovery = async { api.fleetDiscoveryConfig() }
                 val drift = async { api.fleetWifiDrift() }
                 when (val result = fleet.await()) {
-                    is ApiResult.Ok -> next = next.copy(nodes = sortedFleet(result.value.nodes))
+                    is ApiResult.Ok -> next = next.copy(
+                        nodes = sortedFleet(result.value.nodes),
+                        canManage = result.value.canManage,
+                        managedBy = result.value.managedBy.trim(),
+                    )
                     else -> fail(result)
                 }
                 when (val result = peers.await()) {
@@ -1543,7 +1565,7 @@ class ShellViewModel(
      * trae una fila por nodo; no se resume en un "ok".
      */
     fun rebootFleet() {
-        if (_fleet.value.rebooting || _fleet.value.batch.running) return
+        if (!_fleet.value.canManage || _fleet.value.rebooting || _fleet.value.batch.running) return
         viewModelScope.launch {
             _fleet.update { it.copy(rebooting = true, rebootRows = emptyList(), actionMessage = null, actionError = null) }
             when (val result = api.rebootFleet()) {
@@ -1620,7 +1642,7 @@ class ShellViewModel(
         password: String,
         onAdopted: (FleetAdoptRequest) -> Unit = {},
     ) {
-        if (_fleet.value.adopting != null) return
+        if (!_fleet.value.canManage || _fleet.value.adopting != null) return
         val cleanName = name.trim()
         val address = FleetRules.hostPort(peer.address, peer.port)
         viewModelScope.launch {
@@ -1656,7 +1678,7 @@ class ShellViewModel(
      */
     fun startFleetUpdate() {
         val state = _fleet.value
-        if (state.batch.running || state.checkingAll || state.checkingId != null) return
+        if (!state.canManage || state.batch.running || state.checkingAll || state.checkingId != null) return
         viewModelScope.launch {
             _fleet.update {
                 it.copy(
@@ -2378,8 +2400,9 @@ class ShellViewModel(
 
     /**
      * POST /api/update. Antes de llamar, la UI ya comprobo que hay version
-     * nueva y que owut dice que se puede. Tras aceptar, el router se reinicia:
-     * se espera hasta 12 minutos a que vuelva.
+     * nueva y que owut dice que se puede. Tras aceptar, owut compila la imagen
+     * en el ASU, la descarga, la instala y reinicia: solo cuenta como hecho
+     * cuando el router se ha caido y ha vuelto (#98).
      */
     fun installFirmware() {
         if (_settings.value.actionBusy) return
@@ -2387,33 +2410,32 @@ class ShellViewModel(
             _settings.update { it.copy(actionBusy = true, firmwareRunning = true, actionMessage = null, actionError = null) }
             when (val result = api.startFirmwareUpdate()) {
                 is ApiResult.Ok -> {
-                    _settings.update { it.copy(rebooting = true) }
-                    when (waitForRouter(attempts = FIRMWARE_ATTEMPTS, intervalMs = 5_000L)) {
-                        BootOutcome.Back -> {
-                            _settings.update {
-                                it.copy(
-                                    rebooting = false,
-                                    firmwareRunning = false,
-                                    actionBusy = false,
-                                    actionMessage = tr("El router ha vuelto tras el firmware"),
-                                )
-                            }
+                    _settings.update {
+                        it.copy(rebooting = true, updateProgress = tr("owut está preparando la actualización."))
+                    }
+                    val outcome = watchFirmwareUpgrade()
+                    _settings.update {
+                        it.copy(rebooting = false, firmwareRunning = false, actionBusy = false, updateProgress = null)
+                    }
+                    when (outcome) {
+                        is UpdateOutcome.Back -> {
+                            _settings.update { it.copy(actionMessage = tr("El router ha vuelto tras el firmware")) }
                             loadSettings()
                         }
-                        BootOutcome.SessionLost -> {
-                            _settings.update { it.copy(rebooting = false, firmwareRunning = false, actionBusy = false) }
-                            _sessionExpired.value = true
-                        }
-                        BootOutcome.Timeout -> {
-                            _settings.update {
-                                it.copy(
-                                    rebooting = false,
-                                    firmwareRunning = false,
-                                    actionBusy = false,
-                                    actionError = tr("El router sigue sin responder. Un sysupgrade puede tardar ") +
-                                        tr("varios minutos: vuelve a entrar cuando esté listo."),
-                                )
-                            }
+                        UpdateOutcome.SessionLost -> _sessionExpired.value = true
+                        is UpdateOutcome.Failed -> _settings.update { it.copy(actionError = outcome.message) }
+                        is UpdateOutcome.Timeout -> _settings.update {
+                            it.copy(
+                                actionError = if (outcome.sawDown) {
+                                    tr("El router sigue sin responder. Un sysupgrade puede tardar ") +
+                                        tr("varios minutos: vuelve a entrar cuando esté listo.")
+                                } else {
+                                    tr(
+                                        "La actualización del firmware no ha terminado tras {0} min y el router no se ha reiniciado. Revisa su estado en el panel web.",
+                                        FIRMWARE_ATTEMPTS * FIRMWARE_INTERVAL_MS / 60_000,
+                                    )
+                                },
+                            )
                         }
                     }
                 }
@@ -2424,39 +2446,50 @@ class ShellViewModel(
         }
     }
 
-    /** POST /api/selfupdate: descarga y reinicia el panel, sin tocar el router. */
+    /**
+     * POST /api/selfupdate: descarga y reinicia el panel, sin tocar el router.
+     * El panel sigue respondiendo mientras descarga, asi que solo cuenta como
+     * hecho cuando /api/version da otra version, o cuando el proceso se ha
+     * reiniciado y el panel no puede decir su version (#98).
+     */
     fun updateNetGrip() {
         if (_settings.value.actionBusy) return
         viewModelScope.launch {
             _settings.update { it.copy(actionBusy = true, selfUpdateRunning = true, actionMessage = null, actionError = null) }
+            val before = (api.version() as? ApiResult.Ok)?.value?.version?.trim()?.takeIf { it.isNotBlank() }
             when (val result = api.startSelfUpdate()) {
                 is ApiResult.Ok -> {
-                    _settings.update { it.copy(rebooting = true) }
-                    when (waitForRouter(attempts = SELF_UPDATE_ATTEMPTS, intervalMs = 2_000L)) {
-                        BootOutcome.Back -> {
+                    _settings.update {
+                        it.copy(rebooting = true, updateProgress = tr("Descargando la nueva versión del panel."))
+                    }
+                    val outcome = watchSelfUpdate(before)
+                    _settings.update {
+                        it.copy(rebooting = false, selfUpdateRunning = false, actionBusy = false, updateProgress = null)
+                    }
+                    when (outcome) {
+                        is UpdateOutcome.Back -> {
                             _settings.update {
                                 it.copy(
-                                    rebooting = false,
-                                    selfUpdateRunning = false,
-                                    actionBusy = false,
-                                    actionMessage = tr("El panel se ha actualizado y ha vuelto"),
+                                    actionMessage = outcome.version?.let { version ->
+                                        tr("El panel se ha actualizado a la {0}", version)
+                                    } ?: tr("El panel se ha actualizado y ha vuelto"),
                                 )
                             }
                             loadSettings()
                         }
-                        BootOutcome.SessionLost -> {
-                            _settings.update { it.copy(rebooting = false, selfUpdateRunning = false, actionBusy = false) }
-                            _sessionExpired.value = true
-                        }
-                        BootOutcome.Timeout -> {
-                            _settings.update {
-                                it.copy(
-                                    rebooting = false,
-                                    selfUpdateRunning = false,
-                                    actionBusy = false,
-                                    actionError = tr("El panel no ha vuelto todavía. Comprueba la conexión con el router."),
-                                )
-                            }
+                        UpdateOutcome.SessionLost -> _sessionExpired.value = true
+                        is UpdateOutcome.Failed -> _settings.update { it.copy(actionError = outcome.message) }
+                        is UpdateOutcome.Timeout -> _settings.update {
+                            it.copy(
+                                actionError = if (outcome.sawDown) {
+                                    tr("El panel no ha vuelto todavía. Comprueba la conexión con el router.")
+                                } else {
+                                    tr(
+                                        "La actualización del panel no ha terminado tras {0} min. Revisa su estado en el panel web.",
+                                        SELF_UPDATE_ATTEMPTS * SELF_UPDATE_INTERVAL_MS / 60_000,
+                                    )
+                                },
+                            )
                         }
                     }
                 }
@@ -2465,6 +2498,148 @@ class ShellViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * Sigue un sysupgrade hasta el final, como el panel web (upgradeWatch.ts).
+     * Mientras owut trabaja el router responde a todo, asi que una respuesta
+     * de /api/me no dice nada: se da por hecho cuando el router deja de
+     * responder dos sondeos seguidos (un corte suelto no cuenta) y vuelve.
+     * /api/update/status da la fase de owut y su error; un panel sin ese
+     * endpoint solo cuenta el reinicio.
+     */
+    private suspend fun watchFirmwareUpgrade(): UpdateOutcome {
+        var sawDown = false
+        var failures = 0
+        var exitedAt = -1
+        for (poll in 0 until FIRMWARE_ATTEMPTS) {
+            delay(FIRMWARE_INTERVAL_MS)
+            when (api.me()) {
+                is ApiResult.Ok -> failures = 0
+                ApiResult.Unauthorized -> return UpdateOutcome.SessionLost
+                else -> {
+                    failures += 1
+                    if (failures >= 2 && !sawDown) {
+                        sawDown = true
+                        publishUpdateProgress(tr("El router se está reiniciando con el firmware nuevo."))
+                    }
+                    continue
+                }
+            }
+            if (sawDown) return UpdateOutcome.Back(null)
+            val status = when (val result = api.firmwareUpgradeStatus()) {
+                is ApiResult.Ok -> result.value
+                ApiResult.Unauthorized -> return UpdateOutcome.SessionLost
+                else -> null
+            } ?: continue
+            when {
+                status.upgradeStarted -> {
+                    exitedAt = -1
+                    publishUpdateProgress(firmwarePhaseText(status.progress))
+                }
+                status.upgradeError.isNotBlank() -> return UpdateOutcome.Failed(status.upgradeError)
+                else -> {
+                    // owut acabo bien: el reinicio esta al caer. Se le da un
+                    // margen; si no llega, se comprueba si la version cambio.
+                    if (exitedAt < 0) exitedAt = poll
+                    publishUpdateProgress(tr("Instalando la imagen y reiniciando."))
+                    if (poll - exitedAt >= FIRMWARE_REBOOT_GRACE_POLLS) {
+                        val check = api.updateCheck()
+                        return if (check is ApiResult.Ok && !check.value.available) {
+                            UpdateOutcome.Back(null)
+                        } else {
+                            UpdateOutcome.Failed(
+                                tr("La actualización no llegó a reiniciar el router. Revisa el registro de owut en /tmp/netgrip.upgrade.log."),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return UpdateOutcome.Timeout(sawDown)
+    }
+
+    /**
+     * Sigue la actualizacion del panel. Hecho cuando /api/version da una
+     * version distinta de [before], o cuando el proceso se ha reiniciado (se
+     * cayo, o paso de "restarting" a "idle") sin que se sepa su version. Si
+     * vuelve con la misma version, la actualizacion no se aplico.
+     */
+    private suspend fun watchSelfUpdate(before: String?): UpdateOutcome {
+        var sawDown = false
+        var sawRestarting = false
+        repeat(SELF_UPDATE_ATTEMPTS) {
+            delay(SELF_UPDATE_INTERVAL_MS)
+            val status = when (val result = api.selfUpdateStatus()) {
+                is ApiResult.Ok -> result.value
+                ApiResult.Unauthorized -> return UpdateOutcome.SessionLost
+                else -> {
+                    if (!sawDown) {
+                        sawDown = true
+                        publishUpdateProgress(tr("Reiniciando el panel."))
+                    }
+                    return@repeat
+                }
+            }
+            if (status.phase == "error") {
+                return UpdateOutcome.Failed(status.message.ifBlank { tr("No se pudo aplicar la actualización del panel.") })
+            }
+            // Un 404 es un panel sin /api/version: entonces solo cuenta el reinicio.
+            val running = when (val result = api.version()) {
+                is ApiResult.Ok -> result.value.version.trim().takeIf { it.isNotBlank() }
+                ApiResult.Unauthorized -> return UpdateOutcome.SessionLost
+                is ApiResult.HttpError -> if (result.code == 404) null else return@repeat
+                else -> return@repeat
+            }
+            if (before != null && running != null && running != before) return UpdateOutcome.Back(running)
+            when (status.phase) {
+                "restarting" -> sawRestarting = true
+                "idle" -> if (sawRestarting) sawDown = true
+            }
+            selfUpdatePhaseText(status)?.let { publishUpdateProgress(it) }
+            val inFlight = status.phase == "downloading" || status.phase == "installing" || status.phase == "restarting"
+            if (sawDown && !inFlight) {
+                if (before == null || running == null) return UpdateOutcome.Back(running)
+                return UpdateOutcome.Failed(
+                    tr("El panel ha vuelto pero sigue en la versión {0}: la actualización no se aplicó.", running),
+                )
+            }
+        }
+        return UpdateOutcome.Timeout(sawDown)
+    }
+
+    private fun publishUpdateProgress(text: String) {
+        _settings.update { it.copy(updateProgress = text) }
+    }
+
+    /** Fase de owut con el texto del panel web (update.phase*). */
+    private fun firmwarePhaseText(progress: UpgradeProgressDto?): String = when (progress?.phase) {
+        "queued" -> when {
+            progress.queueAhead < 0 -> tr("Esperando en la cola de compilación del servidor de OpenWrt.")
+            progress.queueAhead == 1 -> tr("Esperando en la cola de compilación: hay 1 imagen por delante.")
+            else -> tr("Esperando en la cola de compilación: hay {0} imágenes por delante.", progress.queueAhead)
+        }
+        "building" -> if (progress.builderStatus.isBlank()) {
+            tr("Compilando la imagen en el servidor de OpenWrt.")
+        } else {
+            tr("Compilando la imagen en el servidor de OpenWrt ({0}).", progress.builderStatus)
+        }
+        "built" -> tr("Imagen compilada. Descargándola.")
+        "downloaded" -> tr("Imagen descargada. A punto de instalarla.")
+        "installing" -> tr("Instalando la imagen y reiniciando.")
+        "build-failed" -> tr("El servidor de OpenWrt no pudo compilar la imagen.")
+        else -> tr("owut está preparando la actualización.")
+    }
+
+    private fun selfUpdatePhaseText(status: SelfUpdateStatusDto): String? = when (status.phase) {
+        "downloading" -> if (status.progress > 0) {
+            tr("Descargando la nueva versión del panel ({0} %).", status.progress)
+        } else {
+            tr("Descargando la nueva versión del panel.")
+        }
+        "installing" -> tr("Instalando la nueva versión del panel.")
+        "restarting" -> tr("Reiniciando el panel.")
+        else -> null
     }
 
     /**
@@ -3047,6 +3222,16 @@ class ShellViewModel(
 
     private enum class BootOutcome { Back, SessionLost, Timeout }
 
+    /** Final de una actualizacion de firmware o del panel. */
+    private sealed interface UpdateOutcome {
+        /** Ha vuelto actualizado; [version] si el panel la dice. */
+        data class Back(val version: String?) : UpdateOutcome
+        data object SessionLost : UpdateOutcome
+        data class Failed(val message: String) : UpdateOutcome
+        /** Se agoto el tiempo; [sawDown] dice si llego a caerse. */
+        data class Timeout(val sawDown: Boolean) : UpdateOutcome
+    }
+
     /** Resultado de esperar la version nueva de un router tras actualizarlo. */
     private sealed interface FleetUpdateOutcome {
         data class Updated(val detail: String) : FleetUpdateOutcome
@@ -3161,11 +3346,19 @@ class ShellViewModel(
         const val REBOOT_ATTEMPTS = 60
         const val REBOOT_INTERVAL_MS = 3_000L
 
-        /** Un sysupgrade puede tardar: 12 minutos de margen. */
-        const val FIRMWARE_ATTEMPTS = 144
+        /**
+         * Un sysupgrade con owut puede pasar mucho rato en la cola del ASU:
+         * 30 minutos de margen, sondeando cada 5 s.
+         */
+        const val FIRMWARE_ATTEMPTS = 360
+        const val FIRMWARE_INTERVAL_MS = 5_000L
 
-        /** El panel se reinicia en segundos. */
-        const val SELF_UPDATE_ATTEMPTS = 90
+        /** Tras acabar owut, un minuto de margen para que llegue el reinicio. */
+        const val FIRMWARE_REBOOT_GRACE_POLLS = 12
+
+        /** Descarga con reintentos y reinicio del panel: 10 minutos cada 2 s. */
+        const val SELF_UPDATE_ATTEMPTS = 300
+        const val SELF_UPDATE_INTERVAL_MS = 2_000L
 
         /** Tras actualizar un peer, se le comprueba cada 10 s hasta 5 min. */
         const val UPDATE_POLL_MS = 10_000L

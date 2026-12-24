@@ -26,6 +26,34 @@ data class UpdateStartDto(
     @SerialName("reboot_pending") val rebootPending: Boolean = false,
 )
 
+/**
+ * GET /api/update/status: lectura barata que el panel sondea mientras owut
+ * trabaja. [upgradeStarted] es que owut sigue vivo; [upgradeError] el fallo
+ * del ultimo intento. Los dos a cero tras lanzarlo es que owut acabo bien y
+ * el reinicio esta al caer. Se borra con el reinicio (vive en /tmp).
+ */
+@Serializable
+data class UpgradeStatusDto(
+    @SerialName("upgrade_started") val upgradeStarted: Boolean = false,
+    @SerialName("upgrade_error") val upgradeError: String = "",
+    val progress: UpgradeProgressDto? = null,
+)
+
+/** Donde esta owut: cola del ASU, compilando, descargando o instalando. */
+@Serializable
+data class UpgradeProgressDto(
+    val phase: String = "",
+    /** Imagenes por delante en la cola; negativo es que no se sabe. */
+    @SerialName("queue_ahead") val queueAhead: Int = -1,
+    @SerialName("builder_status") val builderStatus: String = "",
+)
+
+/** GET /api/version: version del proceso que responde. */
+@Serializable
+data class VersionDto(
+    val version: String = "",
+)
+
 /** GET /api/selfupdate/status: progreso de la actualizacion del panel. */
 @Serializable
 data class SelfUpdateStatusDto(

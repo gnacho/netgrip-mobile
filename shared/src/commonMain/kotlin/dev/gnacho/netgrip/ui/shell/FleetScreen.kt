@@ -190,6 +190,15 @@ private fun SummaryCard(
             }
         }
         Spacer(Modifier.height(8.dp))
+        if (!state.canManage) {
+            // Un miembro ve la flota pero no la cambia: el panel responderia 403.
+            Text(
+                FleetRules.readOnlyNote(state.managerLabel),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@NetGripCard
+        }
         if (state.batch.running) {
             OutlinedButton(
                 onClick = viewModel::cancelFleetUpdate,
@@ -496,20 +505,22 @@ private fun DiscoveryCard(
                 if (peer.version.isNotBlank()) {
                     Pill(peer.version, Tone.NEUTRAL)
                 }
-                TextButton(
-                    onClick = { adopting = peer },
-                    enabled = state.adopting == null,
-                ) {
-                    if (state.adopting == peer.id) {
-                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text(tr("Adoptar"))
+                if (state.canManage) {
+                    TextButton(
+                        onClick = { adopting = peer },
+                        enabled = state.adopting == null,
+                    ) {
+                        if (state.adopting == peer.id) {
+                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text(tr("Adoptar"))
+                        }
                     }
                 }
             }
         }
     }
-    adopting?.let { peer ->
+    adopting?.takeIf { state.canManage }?.let { peer ->
         AdoptDialog(
             peer = peer,
             networks = networks,

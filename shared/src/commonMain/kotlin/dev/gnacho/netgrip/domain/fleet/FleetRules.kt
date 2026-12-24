@@ -72,4 +72,15 @@ object FleetRules {
     /** Los que si entrarian en un lote, en el orden de la lista. */
     fun updateCandidates(nodes: List<FleetNodeDto>): List<FleetNodeDto> =
         nodes.filter { skipReason(it) == null }
+
+    /**
+     * Aviso de un miembro que no gestiona la flota, con el texto del panel
+     * web (fleet.readOnlyNote). Sin gateway conocido se omite el parentesis.
+     */
+    fun readOnlyNote(manager: String): String =
+        if (manager.isBlank()) {
+            tr("Esta flota la gestiona el gateway. Aquí ves a todos los miembros, pero solo el gateway puede añadir, quitar o cambiarlos.")
+        } else {
+            tr("Esta flota la gestiona el gateway ({0}). Aquí ves a todos los miembros, pero solo el gateway puede añadir, quitar o cambiarlos.", manager)
+        }
 }

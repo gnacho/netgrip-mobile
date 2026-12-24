@@ -37,6 +37,31 @@ class FleetDtoParsingTest {
     }
 
     @Test
+    fun aPanelWithoutCanManageIsAssumedToManageTheFleet() {
+        // Paneles antiguos no mandan can_manage ni managed_by.
+        val fleet = json.decodeFromString<FleetDto>("""{"nodes":[]}""")
+        assertTrue(fleet.canManage)
+        assertEquals("", fleet.managedBy)
+    }
+
+    @Test
+    fun aMemberReadsCanManageAndItsGateway() {
+        val fleet = json.decodeFromString<FleetDto>(
+            """{"nodes":[{"id":"gw","name":"rt1","address":"192.168.1.1"}],
+               "can_manage":false,"managed_by":"gw"}""",
+        )
+        assertEquals(false, fleet.canManage)
+        assertEquals("gw", fleet.managedBy)
+    }
+
+    @Test
+    fun aGatewayWithAnEmptyManagedByParses() {
+        val fleet = json.decodeFromString<FleetDto>("""{"nodes":[],"can_manage":true,"managed_by":""}""")
+        assertTrue(fleet.canManage)
+        assertEquals("", fleet.managedBy)
+    }
+
+    @Test
     fun nodesWithOnlyTheEssentialsParse() {
         val fleet = json.decodeFromString<FleetDto>("""{"nodes":[{"id":"a","name":"A","address":"h"}]}""")
         assertEquals(1, fleet.nodes.size)
