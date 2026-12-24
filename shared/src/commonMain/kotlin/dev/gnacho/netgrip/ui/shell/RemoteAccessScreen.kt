@@ -62,6 +62,7 @@ import dev.gnacho.netgrip.i18n.tr
 @Composable
 fun RemoteAccessScreen(viewModel: ShellViewModel) {
     val state by viewModel.remote.collectAsState()
+    val confirmWindow by viewModel.confirmWindow.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { viewModel.ensureRemote() }
 
@@ -87,6 +88,18 @@ fun RemoteAccessScreen(viewModel: ShellViewModel) {
                 state.error?.let { message ->
                     item { Banner(message, Tone.DANGER) }
                 }
+                // El router solo tiene una ventana abierta; se ensena aqui
+                // tambien para que el permiso recien cambiado se pueda
+                // confirmar sin salir de la pantalla.
+                confirmWindow?.let { pending ->
+                    item {
+                        PendingConfirmCard(
+                            pending = pending,
+                            onKeep = viewModel::keepPendingChanges,
+                            onRevert = viewModel::revertPendingChanges,
+                        )
+                    }
+                }
                 item { RecommendationCard() }
                 item {
                     TailscaleCard(
@@ -107,7 +120,7 @@ fun RemoteAccessScreen(viewModel: ShellViewModel) {
                 item {
                     ExposureCard(
                         exposure = state.exposure,
-                        busy = state.busy,
+                        busy = state.busy || confirmWindow != null,
                         onChange = viewModel::setRemoteAccess,
                     )
                 }

@@ -1,5 +1,7 @@
 package dev.gnacho.netgrip.domain.traffic
 
+import dev.gnacho.netgrip.data.dto.ClientLimitDto
+import dev.gnacho.netgrip.data.dto.ClientLimitEntryDto
 import dev.gnacho.netgrip.i18n.I18n
 import dev.gnacho.netgrip.i18n.Lang
 import kotlin.math.roundToLong
@@ -14,11 +16,30 @@ enum class DataUnit(val label: String, val bytes: Long) {
 /**
  * Reglas de las politicas por dispositivo: cuota, velocidad y horario.
  *
- * El servidor valida lo mismo (internal/modules/quota.go, nftqos.go y
+ * El servidor valida lo mismo (internal/modules/quota.go, client_limits.go y
  * parental.go), pero la app comprueba antes para no mandar una escritura que
  * se va a rechazar y para explicar el motivo en el propio formulario.
  */
 object PolicyRules {
+
+    /**
+     * Fila de limite de velocidad de un dispositivo. El router identifica cada
+     * limite por la IP y guarda la MAC si se la dieron: se casa por MAC y, en
+     * filas sin MAC, por IP.
+     */
+    fun clientLimitFor(limits: List<ClientLimitDto>, mac: String, ip: String?): ClientLimitDto? =
+        limits.firstOrNull { sameClient(it.mac, it.ip, mac, ip) }
+
+    /** La lista de escritura sin la fila de este dispositivo. */
+    fun withoutClientLimit(limits: List<ClientLimitEntryDto>, mac: String, ip: String?): List<ClientLimitEntryDto> =
+        limits.filterNot { sameClient(it.mac, it.ip, mac, ip) }
+
+    private fun sameClient(rowMac: String, rowIp: String, mac: String, ip: String?): Boolean =
+        if (rowMac.isNotBlank()) {
+            rowMac.equals(mac, ignoreCase = true)
+        } else {
+            !ip.isNullOrBlank() && rowIp == ip
+        }
 
     /** Dias de la semana como los numera Go: 0 es domingo. */
     val WEEK_DAYS: List<Pair<Int, String>>

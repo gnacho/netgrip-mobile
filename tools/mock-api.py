@@ -100,7 +100,9 @@ ESTADO = {
     "snapshot_seq": 1,
     # Politicas por dispositivo: cuota, velocidad y horario.
     "quotas": {},
-    "qos": {},
+    # Limites de velocidad: lista como /api/client-limits, en Mbit/s.
+    "qos": [],
+    "tc_installed": True,
     "parental": {},
     # Flota: routers gestionados por el panel y peers anunciados sin adoptar.
     "fleet": [
@@ -385,6 +387,17 @@ class Handler(BaseHTTPRequestHandler):
             "latest_version": "0.82.0", "update_available": False,
         }
 
+    def _client_limits_probe(self):
+        """GET /api/client-limits: forma de internal/modules/client_limits.go."""
+        tc = ESTADO["tc_installed"]
+        return {
+            "applicable": True,
+            "tc_installed": tc,
+            "offload_bypasses": False,
+            "bridge": "br-lan",
+            "limits": [dict(row, active=tc) for row in ESTADO["qos"]],
+        }
+
     def _quotas_probe(self):
         """GET /api/quotas: intencion guardada + consumo de ejemplo."""
         usage = {}
@@ -559,8 +572,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/quotas":
             self._send(200, self._quotas_probe())
             return
-        if path == "/api/nftqos":
-            self._send(200, {"applicable": True, "limits": ESTADO["qos"]})
+        if path == "/api/client-limits":
+            self._send(200, self._client_limits_probe())
+            return
+        if path == "/api/wizard/job":
+            self._send(200, {"job": {"phase": "done", "total": 3, "done": 3}})
             return
         if path == "/api/parental":
             self._send(200, {"rules": ESTADO["parental"], "ts": now() * 1000})
@@ -770,8 +786,14 @@ class Handler(BaseHTTPRequestHandler):
             for key in ("ping_wan", "remote_https", "remote_ssh"):
                 if key in body:
                     base[key] = bool(body[key])
+            # Como el router (#973): pasa por la ventana de confirmacion y se
+            # revierte si no se confirma a tiempo.
+            ESTADO["snapshot"] = {"remoteaccess": BASE["/api/remoteaccess"]}
             BASE["/api/remoteaccess"] = base
-            self._send(200, {"status": "applied", "rolled_back": False, "state": base})
+            expires = now() + CONFIRM_SECS
+            ESTADO["confirm"] = {"id": "remote", "expires": expires}
+            self._send(200, {"status": "applied", "rolled_back": False, "state": base,
+                             "confirm": {"id": "remote", "expires": expires}})
             return
         if path == "/api/ddns/force":
             self._send(200, {"status": "applied", "rolled_back": False,
@@ -883,6 +905,8 @@ class Handler(BaseHTTPRequestHandler):
                 ESTADO["wifi"] = snap
             elif isinstance(snap, list) and snap and "name" in snap[0]:
                 ESTADO["radios"] = snap
+            elif isinstance(snap, dict) and "remoteaccess" in snap:
+                BASE["/api/remoteaccess"] = snap["remoteaccess"]
             ESTADO["snapshot"] = None
             self._send(200, {"status": "reverted"})
             return
@@ -901,23 +925,31 @@ class Handler(BaseHTTPRequestHandler):
             }
             self._send(200, self._quotas_probe())
             return
-        if path == "/api/nftqos":
-            mac = str(body.get("mac", "")).lower()
-            if not mac or not body.get("ip"):
-                self._send(400, {"error": "mac and ip are required"})
+        if path == "/api/client-limits":
+            # El router sustituye el conjunto entero por la lista recibida.
+            if not ESTADO["tc_installed"]:
+                self._send(500, {"status": "failed", "rolled_back": False,
+                                 "error": "tc is not installed: shaping support has to be installed first",
+                                 "state": self._client_limits_probe()})
                 return
-            down = int(body.get("download", 0))
-            up = int(body.get("upload", 0))
-            if down <= 0 and up <= 0:
-                ESTADO["qos"].pop(mac, None)
-            else:
-                ESTADO["qos"][mac] = {
-                    "mac": mac,
-                    "ip": body["ip"],
-                    "download": down,
-                    "upload": up,
-                }
-            self._send(200, {"applicable": True, "limits": ESTADO["qos"]})
+            limits = []
+            for row in body.get("limits") or []:
+                down = int(row.get("down", 0))
+                up = int(row.get("up", 0))
+                if down <= 0 and up <= 0:
+                    self._send(500, {"status": "failed", "rolled_back": False,
+                                     "error": "a limit needs at least one direction",
+                                     "state": self._client_limits_probe()})
+                    return
+                limits.append({"mac": str(row.get("mac", "")).lower(), "ip": row.get("ip", ""),
+                               "down": down, "up": up, "name": row.get("name", "")})
+            ESTADO["qos"] = limits
+            self._send(200, {"status": "applied", "rolled_back": False,
+                             "state": self._client_limits_probe()})
+            return
+        if path == "/api/client-limits/install":
+            ESTADO["tc_installed"] = True
+            self._send(200, {"job": {"phase": "updating", "total": 3, "done": 0}})
             return
         if path == "/api/parental":
             mac = str(body.get("mac", "")).lower()
@@ -1071,17 +1103,15 @@ class Handler(BaseHTTPRequestHandler):
             ESTADO["snapshots"] = [x for x in ESTADO["snapshots"] if x["id"] != sid]
             self._send(204)
             return
-        if path in ("/api/quotas", "/api/nftqos", "/api/parental"):
+        if path in ("/api/quotas", "/api/parental"):
             mac = ""
             for part in query.split("&"):
                 if part.startswith("mac="):
                     mac = urllib.parse.unquote(part[4:]).lower()
-            table = {"/api/quotas": "quotas", "/api/nftqos": "qos", "/api/parental": "parental"}[path]
+            table = {"/api/quotas": "quotas", "/api/parental": "parental"}[path]
             ESTADO[table].pop(mac, None)
             if path == "/api/quotas":
                 self._send(200, self._quotas_probe())
-            elif path == "/api/nftqos":
-                self._send(200, {"applicable": True, "limits": ESTADO["qos"]})
             else:
                 self._send(200, {"rules": ESTADO["parental"], "ts": now() * 1000})
             return

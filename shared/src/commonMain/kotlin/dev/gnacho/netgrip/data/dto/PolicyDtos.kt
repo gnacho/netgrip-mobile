@@ -45,28 +45,77 @@ data class QuotaUsageDto(
     val exceeded: Boolean = false,
 )
 
-/** GET /api/nftqos: limite de bajada y subida por dispositivo, en Mb/s. */
+/**
+ * GET /api/client-limits: limite de velocidad por dispositivo, en Mbit/s.
+ *
+ * El router lo aplica con tc, asi que [tcInstalled] a false quiere decir que
+ * hay limites guardados pero ninguno se cumple hasta instalar el soporte.
+ * [offloadBypasses] avisa de que el flow offload puede saltarse los limites.
+ * [applicable] es false cuando el equipo no es el gateway.
+ */
 @Serializable
-data class NftQoSProbeDto(
+data class ClientLimitsProbeDto(
     val applicable: Boolean = false,
-    val limits: Map<String, NftQoSLimitDto> = emptyMap(),
+    @SerialName("tc_installed") val tcInstalled: Boolean = false,
+    @SerialName("offload_bypasses") val offloadBypasses: Boolean = false,
+    val bridge: String = "",
+    val limits: List<ClientLimitDto> = emptyList(),
 )
 
+/** Un dispositivo limitado. Cero en una direccion es que esa no tiene tope. */
 @Serializable
-data class NftQoSLimitDto(
+data class ClientLimitDto(
     val mac: String = "",
+    val name: String = "",
     val ip: String = "",
-    val download: Int = 0,
-    val upload: Int = 0,
+    val down: Int = 0,
+    val up: Int = 0,
+    /** True solo si tc esta instalado y el limite se esta aplicando. */
+    val active: Boolean = false,
 )
 
-/** POST /api/nftqos. Con los dos a cero el router borra el limite. */
+/**
+ * POST /api/client-limits. El router sustituye el conjunto entero por esta
+ * lista: quitar un limite es mandar la lista sin ese dispositivo.
+ */
 @Serializable
-data class NftQoSSetRequest(
-    val mac: String,
+data class ClientLimitsSetRequest(val limits: List<ClientLimitEntryDto>)
+
+/** Fila de escritura. Cada fila necesita al menos una direccion por encima de cero. */
+@Serializable
+data class ClientLimitEntryDto(
+    val mac: String = "",
     val ip: String,
-    val download: Int,
-    val upload: Int,
+    val down: Int,
+    val up: Int,
+    val name: String = "",
+)
+
+/**
+ * Respuesta de POST /api/client-limits: estado releido y si algun comando de
+ * tc fallo ([rolledBack]), en cuyo caso el limite quedo guardado a medias.
+ */
+@Serializable
+data class ClientLimitsWriteResponse(
+    val status: String = "",
+    @SerialName("rolled_back") val rolledBack: Boolean = false,
+    val error: String? = null,
+    val state: ClientLimitsProbeDto? = null,
+)
+
+/** Respuesta de POST /api/client-limits/install y de GET /api/wizard/job. */
+@Serializable
+data class InstallJobResponse(val job: InstallJobDto = InstallJobDto())
+
+/** Progreso del trabajo de instalacion de paquetes del router. */
+@Serializable
+data class InstallJobDto(
+    /** idle | updating | installing | done | error */
+    val phase: String = "idle",
+    val total: Int = 0,
+    val done: Int = 0,
+    val current: String = "",
+    val error: String = "",
 )
 
 /**

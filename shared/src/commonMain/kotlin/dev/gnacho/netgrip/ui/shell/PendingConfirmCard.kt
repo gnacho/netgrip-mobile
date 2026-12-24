@@ -36,6 +36,9 @@ internal fun PendingConfirmCard(
 
             ConfirmOrigin.CHANGES ->
                 tr("Si el router sigue respondiendo, confirma para que el cambio deshecho no vuelva.")
+
+            ConfirmOrigin.REMOTE ->
+                tr("Si la app sigue llegando al router, confirma para conservar el permiso.")
         },
         icon = NetGripIcons.Clock,
         iconTone = Tone.WARN,

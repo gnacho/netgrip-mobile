@@ -38,6 +38,14 @@ stored by the app.
 - **WAN exposure**: each toggle opens its own dialog that states what it
   exposes, and the app sends only that field. Turning something on is painted as
   a destructive action; nothing is enabled without that confirmation.
+  Since gnacho/netgrip#973 the router applies it through its confirm window:
+  the answer carries `confirm: {id, expires}` and the firewall change is
+  reverted unless it is kept within 30 s. The app opens the shared pending
+  confirm card on this screen (origin `REMOTE`), says the permission is applied
+  but unconfirmed, keeps with `POST /api/config/confirm`, undoes with
+  `POST /api/config/confirm/rollback`, and re-reads `/api/remoteaccess` after
+  keep, undo or expiry. While the window is open the exposure toggles are
+  disabled. An answer without `confirm` (older routers) keeps the old flow.
 
 ## Gates
 
@@ -46,8 +54,9 @@ stored by the app.
 ```
 
 Host tests cover loading the five transports with one of them missing, the
-Tailscale body, one-field exposure changes, forcing DDNS, and a rolled-back
-exposure.
+Tailscale body, one-field exposure changes, forcing DDNS, a rolled-back
+exposure, and the confirm window (opened with origin `REMOTE`, kept, undone,
+blocking a second change, absent on older routers).
 
 ## Limitations
 

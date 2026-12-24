@@ -37,7 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.data.dto.ClientDto
-import dev.gnacho.netgrip.data.dto.NftQoSLimitDto
+import dev.gnacho.netgrip.data.dto.ClientLimitDto
 import dev.gnacho.netgrip.data.dto.ParentalRuleDto
 import dev.gnacho.netgrip.data.dto.QuotaDto
 import dev.gnacho.netgrip.data.dto.QuotaUsageDto
@@ -162,8 +162,12 @@ internal fun policyPills(client: ClientDto, state: PoliciesState): List<Pair<Str
         }
         pills += tr("Cuota {0} {1}", Formats.bytes(quota.limit), PolicyRules.periodLabel(quota.period).lowercase()) to tone
     }
-    state.qos?.limits?.get(mac)?.let { limit ->
-        pills += tr("Velocidad {0}/{1} Mb/s", limit.download, limit.upload) to Tone.NEUTRAL
+    state.qos?.let { qos ->
+        PolicyRules.clientLimitFor(qos.limits, mac, client.ip)?.let { limit ->
+            // Sin tc el limite esta guardado pero no se cumple: se marca.
+            pills += tr("Velocidad {0}/{1} Mb/s", limit.down, limit.up) to
+                if (limit.active) Tone.NEUTRAL else Tone.WARN
+        }
     }
     state.parental?.rules?.get(mac)?.let { rule ->
         if (rule.enabled || rule.paused) {
@@ -399,30 +403,73 @@ private fun UsageRow(usage: QuotaUsageDto) {
 
 @Composable
 private fun QosForm(device: ClientDto, mac: String, state: PoliciesState, viewModel: ShellViewModel) {
-    val existing: NftQoSLimitDto? = state.qos?.limits?.get(mac)
+    val existing: ClientLimitDto? = state.qos?.let { PolicyRules.clientLimitFor(it.limits, mac, device.ip) }
     val applicable = state.qos?.applicable ?: true
-    var download by remember(existing?.download) {
-        mutableStateOf((existing?.download ?: 0).takeIf { it > 0 }?.toString() ?: "")
+    // Sin tc el router rechaza la escritura: el formulario se bloquea y se
+    // ofrece instalar el soporte, solo al propietario.
+    val tcInstalled = state.qos?.tcInstalled ?: true
+    var download by remember(existing?.down) {
+        mutableStateOf((existing?.down ?: 0).takeIf { it > 0 }?.toString() ?: "")
     }
-    var upload by remember(existing?.upload) {
-        mutableStateOf((existing?.upload ?: 0).takeIf { it > 0 }?.toString() ?: "")
+    var upload by remember(existing?.up) {
+        mutableStateOf((existing?.up ?: 0).takeIf { it > 0 }?.toString() ?: "")
     }
     val down = download.toIntOrNull() ?: 0
     val up = upload.toIntOrNull() ?: 0
     val error = PolicyRules.validateQos(down, up)
-    val busy = state.busyMac != null
+    val installing = state.install != null
+    val busy = state.busyMac != null || installing
     val hasIp = !device.ip.isNullOrBlank()
     var confirm by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
+    var confirmInstall by remember { mutableStateOf(false) }
 
     if (!applicable) {
         Banner(tr("El router no aplica límites de velocidad: solo el equipo que hace de gateway puede."), Tone.WARN)
+    }
+    if (applicable && !tcInstalled) {
+        Banner(
+            tr("El router no tiene instalado el soporte para limitar la velocidad (tc). Hasta instalarlo, ningún límite se aplica."),
+            Tone.WARN,
+        )
+        val job = state.install
+        when {
+            job != null -> Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text(
+                    if (job.total > 0) {
+                        tr("Instalando en el router ({0} de {1})", job.done, job.total)
+                    } else {
+                        tr("Instalando en el router")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            state.readOnly -> Text(
+                tr("Solo el propietario del router puede instalarlo."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> Button(
+                onClick = { confirmInstall = true },
+                enabled = state.busyMac == null,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+            ) { Text(tr("Instalar soporte de límites")) }
+        }
+    }
+    if (state.qos?.offloadBypasses == true) {
+        Banner(tr("El flow offload está activo: el tráfico acelerado puede saltarse estos límites."), Tone.WARN)
     }
     if (!hasIp) {
         Banner(tr("El dispositivo no tiene IP ahora mismo, y el límite se aplica por IP."), Tone.WARN)
     }
     Text(
-        tr("Mb/s de bajada y de subida. Deja los dos a cero para quitarlo."),
+        tr("Mb/s de bajada y de subida. Una dirección a cero queda sin tope."),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -450,7 +497,7 @@ private fun QosForm(device: ClientDto, mac: String, state: PoliciesState, viewMo
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
             onClick = { confirm = true },
-            enabled = !busy && error == null && hasIp && applicable && (down > 0 || up > 0),
+            enabled = !busy && error == null && hasIp && applicable && tcInstalled && (down > 0 || up > 0),
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(12.dp),
         ) {
@@ -461,7 +508,7 @@ private fun QosForm(device: ClientDto, mac: String, state: PoliciesState, viewMo
             }
         }
         if (existing != null) {
-            TextButton(onClick = { confirmRemove = true }, enabled = !busy) {
+            TextButton(onClick = { confirmRemove = true }, enabled = !busy && tcInstalled) {
                 Text(tr("Quitar"))
             }
         }
@@ -483,9 +530,20 @@ private fun QosForm(device: ClientDto, mac: String, state: PoliciesState, viewMo
             body = tr("El dispositivo dejará de tener tope de velocidad. Se aplica en el router."),
             onConfirm = {
                 confirmRemove = false
-                viewModel.removeQos(mac)
+                viewModel.removeQos(device)
             },
             onDismiss = { confirmRemove = false },
+        )
+    }
+    if (confirmInstall) {
+        PolicyConfirm(
+            title = tr("Instalar soporte de límites"),
+            body = tr("El router descargará e instalará tc y los módulos de colas del kernel. Necesita salida a Internet y tarda unos minutos."),
+            onConfirm = {
+                confirmInstall = false
+                viewModel.installClientLimits()
+            },
+            onDismiss = { confirmInstall = false },
         )
     }
 }
