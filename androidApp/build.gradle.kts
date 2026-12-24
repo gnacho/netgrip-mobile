@@ -34,7 +34,12 @@ fun releaseStoreFile(): File {
 
 android {
     namespace = "dev.gnacho.netgrip"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    // Compose 1.13 exige compilar contra 37.1 (nivel menor de la API).
+    compileSdk {
+        version = release(libs.versions.android.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "dev.gnacho.netgrip"

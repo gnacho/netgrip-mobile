@@ -13,7 +13,12 @@ kotlin {
     // com.android.kotlin.multiplatform.library dentro de kotlin { android { } }
     android {
         namespace = "dev.gnacho.netgrip.shared"
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        // Compose 1.13 exige compilar contra 37.1 (nivel menor de la API).
+        compileSdk {
+            version = release(libs.versions.android.compileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+            }
+        }
         minSdk = libs.versions.android.minSdk.get().toInt()
 
         compilerOptions {

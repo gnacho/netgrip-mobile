@@ -20,6 +20,7 @@ zxing-embedded = "4.3.0"
 
 android-minSdk = "26"
 android-compileSdk = "37"
+android-compileSdkMinor = "1"
 android-targetSdk = "37"
 
 [libraries]
