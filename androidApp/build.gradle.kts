@@ -16,6 +16,20 @@ val releaseSigningPropertiesFile = System.getenv("NETGRIP_SIGNING_PROPERTIES")
 val releaseSigningProperties = Properties()
 if (releaseSigningPropertiesFile.exists()) {
     releaseSigningPropertiesFile.inputStream().use { releaseSigningProperties.load(it) }
+    // Un fichero a medias rompia la configuracion con un NPE que no decia
+    // que clave faltaba. Mejor fallar aqui con el nombre.
+    val missing = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .filter { releaseSigningProperties.getProperty(it).isNullOrBlank() }
+    if (missing.isNotEmpty()) {
+        throw GradleException("${releaseSigningPropertiesFile.path}: faltan $missing")
+    }
+}
+
+// Una ruta relativa en storeFile se resolvia contra el directorio del daemon
+// de Gradle; se resuelve contra el propio fichero de propiedades.
+fun releaseStoreFile(): File {
+    val raw = File(releaseSigningProperties.getProperty("storeFile"))
+    return if (raw.isAbsolute) raw else File(releaseSigningPropertiesFile.absoluteFile.parentFile, raw.path)
 }
 
 android {
@@ -37,7 +51,7 @@ android {
     signingConfigs {
         create("release") {
             if (releaseSigningPropertiesFile.exists()) {
-                storeFile = File(releaseSigningProperties.getProperty("storeFile"))
+                storeFile = releaseStoreFile()
                 storePassword = releaseSigningProperties.getProperty("storePassword")
                 keyAlias = releaseSigningProperties.getProperty("keyAlias")
                 keyPassword = releaseSigningProperties.getProperty("keyPassword")
@@ -47,7 +61,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 recorta el APK (11 MB sin el). kotlinx.serialization, Ktor y
+            // Compose traen sus propias reglas de consumo; las del proyecto
+            // estan en proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (releaseSigningPropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }

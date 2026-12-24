@@ -100,7 +100,7 @@ The first command runs the `commonTest` suite with Ktor MockEngine. The second b
 
 - Store the encrypted session token instead of the password by default. Android uses Android Keystore and iOS will use Keychain.
 - A 401 response marks the session as expired and returns to the login screen. A 429 response respects `Retry-After`.
-- The app does not accept every TLS certificate. Per-router certificate fingerprint support is planned for phase 2.
+- The app does not accept every TLS certificate. A self-signed certificate is accepted only after you confirm its fingerprint, which is then pinned per router: a different certificate later blocks the connection instead of being trusted silently.
 
 See [ADR 0002](docs/adr/0002-sesiones-y-secretos.md) and [ADR 0003](docs/adr/0003-tls-huella-por-router.md) for details.
 
