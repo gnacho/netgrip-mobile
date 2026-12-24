@@ -52,6 +52,7 @@ import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.common.ToggleRow
+import dev.gnacho.netgrip.domain.sites.LinkRules
 import dev.gnacho.netgrip.i18n.tr
 
 /**
@@ -212,11 +213,27 @@ private fun TailscaleCard(
                 Tone.WARN,
             )
             Spacer(Modifier.size(8.dp))
-            OutlinedButton(
-                onClick = { uriHandler.openUri(tailscale.authUrl) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-            ) { Text(tr("Abrir la página de autorización")) }
+            // Solo se abre si es HTTPS, y se ensena el host: la URL la da el
+            // router y podria apuntar a cualquier sitio.
+            val authUrl = LinkRules.tailscaleAuthUrl(tailscale.authUrl)
+            if (authUrl != null) {
+                OutlinedButton(
+                    onClick = { uriHandler.openUri(authUrl) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text(tr("Abrir la página de autorización")) }
+                Text(
+                    tr("Se abrirá {0}", LinkRules.hostOf(authUrl)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    tr("El router ha dado una dirección de autorización que no es HTTPS; NetGrip no la abre. Autoriza el equipo desde el panel web."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
         Spacer(Modifier.size(10.dp))
         if (tailscale.running) {

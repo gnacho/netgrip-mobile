@@ -145,4 +145,30 @@ class NetGripApiReadTest {
         assertIs<ApiResult.Ok<dev.gnacho.netgrip.data.dto.HistoryDto>>(result)
         assertTrue(result.value.entries.isEmpty())
     }
+
+    @Test
+    fun noSigueRedireccionesConLaSesion() = runTest {
+        // El 301 del puerto 80 hacia HTTPS: la cookie no debe viajar a otra URL.
+        val hosts = mutableListOf<String>()
+        val api = apiWith { request ->
+            hosts += request.url.host
+            if (request.url.host == "router.local") {
+                respond(
+                    content = "",
+                    status = HttpStatusCode.MovedPermanently,
+                    headers = headersOf(HttpHeaders.Location, "https://otro.example/api/board"),
+                )
+            } else {
+                respond(
+                    content = """{"hostname":"x"}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+            }
+        }
+        val result = api.board()
+        assertIs<ApiResult.HttpError>(result)
+        assertEquals(301, result.code)
+        assertEquals(listOf("router.local"), hosts)
+    }
 }

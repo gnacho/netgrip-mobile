@@ -16,8 +16,11 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- usesCleartextTraffic: NetGrip suele servirse por HTTP en la LAN.
-         Se endurecera con networkSecurityConfig y huella TLS (ADR 0003). -->
+    <!-- usesCleartextTraffic: NetGrip suele servirse por HTTP en la LAN. Lo
+         que protege la sesion no es esta bandera sino la app: la huella TLS
+         por router (ADR 0003), que nunca manda credenciales a una direccion
+         externa en HTTP y la comprobacion de identidad antes de mandarlas
+         por HTTP en la LAN. -->
     <!-- Sin copia de seguridad: las cookies, tokens y huellas van cifrados
          con una clave del Android Keystore que no viaja con la copia. Una
          restauracion traeria datos que ya no se pueden leer y la app
