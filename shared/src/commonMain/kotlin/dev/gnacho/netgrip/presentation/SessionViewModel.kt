@@ -23,6 +23,7 @@ import dev.gnacho.netgrip.domain.errors.ServerErrorText
 import dev.gnacho.netgrip.domain.fleet.FleetPairRules
 import dev.gnacho.netgrip.domain.fleet.FleetSyncRules
 import dev.gnacho.netgrip.domain.format.nowEpochSeconds
+import dev.gnacho.netgrip.domain.sites.LocalNetworkRules
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
 import dev.gnacho.netgrip.domain.sites.PairLinks
@@ -51,6 +52,9 @@ sealed interface ConnectResult {
      * permiso al usuario y, si lo da, conecta solo.
      */
     data object Unverified : ConnectResult
+
+    /** Falta el permiso de red local; el aviso lo pinta [SessionDialogs]. */
+    data object LocalNetworkDenied : ConnectResult
 }
 
 /** Aviso para mandar la sesion por HTTP a un router que no se ha podido identificar. */
@@ -76,7 +80,71 @@ class SessionViewModel(
      * plataforma.
      */
     private val identityProbe: RouterIdentityProbe = RouterIdentityProbe.Unsupported,
+    /**
+     * Comprueba el permiso de red local y lo pide si falta. Devuelve si se
+     * puede conectar. Fuera de Android 17 (y en tests e iOS) es siempre true.
+     */
+    private val ensureLocalNetwork: suspend () -> Boolean = { true },
 ) : ViewModel() {
+
+    /**
+     * La puerta del permiso la aporta la pantalla y cambia si la Activity se
+     * recrea; este ViewModel sobrevive a la recreacion y no debe quedarse con
+     * la antigua.
+     */
+    private var localNetworkGate: suspend () -> Boolean = ensureLocalNetwork
+
+    /** Respuesta al permiso dentro de la accion en curso: se pide una vez. */
+    private var localNetworkAnswer: Boolean? = null
+
+    /** Que repetir cuando el usuario pulsa Reintentar tras denegar el permiso. */
+    private var localNetworkRetry: (() -> Unit)? = null
+
+    /** Enlaza la peticion del permiso de la plataforma; null vuelve a la de serie. */
+    fun bindLocalNetworkGate(gate: (suspend () -> Boolean)?) {
+        localNetworkGate = gate ?: ensureLocalNetwork
+    }
+
+    /** Cada accion del usuario (o el arranque) puede pedir el permiso una vez. */
+    private fun beginLocalNetworkAction() {
+        localNetworkAnswer = null
+    }
+
+    /** False si [url] es de la red local y el permiso no se ha concedido. */
+    private suspend fun localNetworkAllowed(url: String): Boolean {
+        if (!LocalNetworkRules.needsPermission(url)) return true
+        localNetworkAnswer?.let { return it }
+        val granted = localNetworkGate()
+        localNetworkAnswer = granted
+        return granted
+    }
+
+    private fun denyLocalNetwork(retry: (() -> Unit)?) {
+        localNetworkRetry = retry
+        uiState = UiState.LocalNetworkDenied
+    }
+
+    /** Reintentar desde el aviso: vuelve a pedir el permiso y repite la accion. */
+    fun retryLocalNetwork() {
+        if (uiState != UiState.LocalNetworkDenied) return
+        val retry = localNetworkRetry
+        localNetworkRetry = null
+        uiState = if (loggedIn) UiState.Ready else UiState.Idle
+        beginLocalNetworkAction()
+        if (retry != null) {
+            retry()
+        } else {
+            viewModelScope.launch { localNetworkGate() }
+        }
+    }
+
+    /** Cierra el aviso del permiso sin reintentar. */
+    fun dismissLocalNetwork() {
+        if (uiState != UiState.LocalNetworkDenied) return
+        localNetworkRetry = null
+        linkPairing = false
+        uiState = if (loggedIn) UiState.Ready else UiState.Idle
+    }
 
     var uiState: UiState by mutableStateOf(UiState.Idle)
         private set
@@ -162,6 +230,7 @@ class SessionViewModel(
                 return@launch
             }
             sessionManager.moveCookie(SessionManager.DEFAULT_PROFILE, device.id)
+            beginLocalNetworkAction()
             restore(device)
         }
     }
@@ -174,7 +243,14 @@ class SessionViewModel(
         var attempted = device.url
         var blocked: Gate.Blocked? = null
         var reached = false
+        var deniedLocal = false
         for (url in SiteRules.candidateUrls(device)) {
+            // Sin permiso la direccion local ni se intenta (tampoco la sonda
+            // UDP de identidad, que es trafico de la LAN); la externa si.
+            if (!localNetworkAllowed(url)) {
+                deniedLocal = true
+                continue
+            }
             attempted = url
             when (val gate = identityGate(device, url, allowUnverified = false, knownReachable = false)) {
                 Gate.Go -> Unit
@@ -222,6 +298,18 @@ class SessionViewModel(
                     break
                 }
             }
+        }
+        // Una identidad distinta es un aviso de seguridad y manda sobre el
+        // del permiso.
+        if (deniedLocal && !reached && blocked !is Gate.Blocked.Mismatch) {
+            api = null
+            baseUrl = null
+            pendingLoginUrl = device.url
+            denyLocalNetwork {
+                val again = sites.device(device.id) ?: device
+                viewModelScope.launch { restore(again) }
+            }
+            return
         }
         // Sin cookie, 401 o ninguna direccion alcanzable: al login del router,
         // con la ultima direccion probada (la externa si la local no responde).
@@ -335,7 +423,8 @@ class SessionViewModel(
                 }
             }
             val result = switchToDevice(prompt.deviceId, allowUnverified = true)
-            if (result !is ConnectResult.Ok) {
+            // Sin permiso de red local su aviso propio ya esta en pantalla.
+            if (result !is ConnectResult.Ok && result !is ConnectResult.LocalNetworkDenied) {
                 api = null
                 baseUrl = null
                 pendingLoginUrl = sites.device(prompt.deviceId)?.url
@@ -358,6 +447,11 @@ class SessionViewModel(
         loginNotice = null
         uiState = UiState.Loading
         viewModelScope.launch {
+            beginLocalNetworkAction()
+            if (!localNetworkAllowed(cleanUrl)) {
+                denyLocalNetwork { login(baseUrl, username, password) }
+                return@launch
+            }
             when (val result = endpointProbe.probe(cleanUrl)) {
                 is EndpointProbeResult.Resolved -> performLogin(
                     request = PendingLogin(result.baseUrl, username, password),
@@ -468,6 +562,11 @@ class SessionViewModel(
         uiState = UiState.Loading
         viewModelScope.launch {
             ensureSites()
+            beginLocalNetworkAction()
+            if (!localNetworkAllowed(target.url)) {
+                denyLocalNetwork { startPair(target) }
+                return@launch
+            }
             when (val probe = endpointProbe.probe(target.url)) {
                 is EndpointProbeResult.Resolved -> performPair(target, probe.certificatePin)
                 is EndpointProbeResult.CertificateConfirmationRequired -> {
@@ -620,6 +719,10 @@ class SessionViewModel(
         ensureSites()
         val cleanUrl = SiteRules.normalizeUrl(url)
         if (cleanUrl.isBlank()) return ConnectResult.Failure(tr("Escribe la dirección del router"))
+        // Desde un dialogo con su propio error: el aviso va en linea y
+        // Reintentar es volver a pulsar Conectar.
+        beginLocalNetworkAction()
+        if (!localNetworkAllowed(cleanUrl)) return ConnectResult.Failure(localNetworkDeniedMessage)
         if (trustHost != null && trustFingerprint != null) {
             runCatching { fingerprints.save(trustHost, trustFingerprint) }
                 .onFailure { return ConnectResult.Failure(tr("No se pudo guardar la huella del certificado")) }
@@ -700,7 +803,13 @@ class SessionViewModel(
         var failure = tr("No se puede alcanzar el router")
         var blocked: Gate.Blocked? = null
         var reached = false
+        var deniedLocal = false
+        beginLocalNetworkAction()
         for (url in SiteRules.candidateUrls(device)) {
+            if (!localNetworkAllowed(url)) {
+                deniedLocal = true
+                continue
+            }
             val resolved = when (val probe = endpointProbe.probe(url)) {
                 is EndpointProbeResult.Resolved -> probe
                 is EndpointProbeResult.CertificateConfirmationRequired ->
@@ -725,7 +834,8 @@ class SessionViewModel(
             } catch (error: SelfSignedCertificatesUnsupportedException) {
                 return ConnectResult.Failure(error.message ?: tr("Certificado no soportado"))
             }
-            when (val result = sessionManager.restoreWithResult(client, device.id)) {
+            val result = sessionManager.restoreWithResult(client, device.id)
+            when (result) {
                 is ApiResult.Ok -> {
                     api = client
                     baseUrl = url
@@ -753,6 +863,12 @@ class SessionViewModel(
                 is ApiResult.Unknown -> failure = result.message ?: tr("Error desconocido")
             }
         }
+        if (deniedLocal && !reached && blocked !is Gate.Blocked.Mismatch) {
+            denyLocalNetwork {
+                viewModelScope.launch { switchToDevice(deviceId, allowUnverified = allowUnverified) }
+            }
+            return ConnectResult.LocalNetworkDenied
+        }
         if (reached) return ConnectResult.Failure(failure)
         reportBlocked(device, blocked, reached = false)
         return when (blocked) {
@@ -778,9 +894,17 @@ class SessionViewModel(
             return
         }
         viewModelScope.launch {
-            if (!trySwitchDevice(device.id)) {
-                clearSession()
-                pendingLoginUrl = device.url
+            when (switchToDevice(device.id)) {
+                ConnectResult.Ok -> Unit
+                ConnectResult.LocalNetworkDenied -> {
+                    api = null
+                    baseUrl = null
+                    pendingLoginUrl = device.url
+                }
+                else -> {
+                    clearSession()
+                    pendingLoginUrl = device.url
+                }
             }
         }
     }
@@ -1429,6 +1553,9 @@ class SessionViewModel(
     private data class PendingPair(val target: PairTarget)
 
     private companion object {
+        val localNetworkDeniedMessage: String
+            get() = localNetworkPermissionMessage()
+
         val INVALID_PAIR_LINK: String
             get() = tr("Ese enlace no es de emparejamiento. Pega el que imprime el router con netgrip pair.")
     }
@@ -1439,3 +1566,8 @@ private fun cleartextExternalMessage(url: String): String =
 
 private fun certificateChangedMessage(host: String): String =
     tr("El certificado de {0} ha cambiado. No se han enviado credenciales ni se ha iniciado sesión.", host)
+
+/** Por que no se conecta cuando falta el permiso de red local. */
+fun localNetworkPermissionMessage(): String =
+    tr("NetGrip necesita el permiso de red local para hablar con el router. ") +
+        tr("Pulsa Reintentar y acéptalo. Si ya lo denegaste, actívalo en Ajustes del sistema > Apps > NetGrip > Permisos.")

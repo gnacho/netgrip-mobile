@@ -32,7 +32,7 @@ interface AppReleaseSource {
 class GitHubReleaseSource(
     engine: HttpClientEngine,
     private val endpoint: String = LATEST_RELEASE_ENDPOINT,
-) : AppReleaseSource {
+) : AppReleaseSource, AutoCloseable {
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -47,6 +47,10 @@ class GitHubReleaseSource(
             socketTimeoutMillis = 15_000
             requestTimeoutMillis = 15_000
         }
+    }
+
+    override fun close() {
+        client.close()
     }
 
     override suspend fun latest(): AppReleaseResult = try {

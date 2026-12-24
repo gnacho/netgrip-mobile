@@ -48,6 +48,7 @@ import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
 import dev.gnacho.netgrip.presentation.ConnectResult
 import dev.gnacho.netgrip.presentation.SessionViewModel
+import dev.gnacho.netgrip.presentation.localNetworkPermissionMessage
 import dev.gnacho.netgrip.ui.common.CertificateDialog
 import dev.gnacho.netgrip.ui.common.EmptyStateView
 import dev.gnacho.netgrip.ui.common.IconTile
@@ -342,8 +343,10 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
                                         is ConnectResult.Certificate ->
                                             certificate = DeviceCertificatePrompt(device, result.host, result.fingerprint)
                                         is ConnectResult.Failure -> connecting = device
-                                        // El aviso de HTTP sin identificar lo pinta SessionDialogs.
+                                        // El aviso de HTTP sin identificar y el del permiso de red local
+                                        // los pinta SessionDialogs.
                                         ConnectResult.Unverified -> Unit
+                                        ConnectResult.LocalNetworkDenied -> Unit
                                     }
                                 }
                             },
@@ -436,8 +439,10 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
                         is ConnectResult.Certificate ->
                             certificate = DeviceCertificatePrompt(prompt.device, result.host, result.fingerprint)
                         is ConnectResult.Failure -> connecting = prompt.device
-                        // El aviso de HTTP sin identificar lo pinta SessionDialogs.
+                        // El aviso de HTTP sin identificar y el del permiso de red local
+                        // los pinta SessionDialogs.
                         ConnectResult.Unverified -> Unit
+                        ConnectResult.LocalNetworkDenied -> Unit
                     }
                 }
             },
@@ -560,6 +565,10 @@ fun DeviceLoginDialog(
                     error = result.message
                 }
                 ConnectResult.Unverified -> busy = false
+                ConnectResult.LocalNetworkDenied -> {
+                    busy = false
+                    error = localNetworkPermissionMessage()
+                }
             }
         }
     }

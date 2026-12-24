@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,7 +51,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.gnacho.netgrip.domain.panel.HealthLevel
 import dev.gnacho.netgrip.domain.panel.HealthScore
 import dev.gnacho.netgrip.domain.panel.HealthScoreCalculator
@@ -62,6 +66,7 @@ import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.i18n.Lang
 import dev.gnacho.netgrip.presentation.ShellTab
 import dev.gnacho.netgrip.presentation.ShellViewModel
+import dev.gnacho.netgrip.presentation.ShellViewModelHolder
 import dev.gnacho.netgrip.ui.common.Banner
 import dev.gnacho.netgrip.ui.common.GroupLabel
 import dev.gnacho.netgrip.ui.common.NetGripIcons
@@ -92,6 +97,8 @@ private val Navigation = listOf(
     NavEntry(ShellTab.SETTINGS, NetGripIcons.Settings, tr("Sistema")),
 )
 
+private const val FLEET_SYNC_INTERVAL_MS = 60_000L
+
 private val DrawerWidth = 252.dp
 private val RailWidth = 76.dp
 private val MaxContentWidth = 1100.dp
@@ -113,7 +120,16 @@ fun ShellScreen(
     appBuild: AppBuild = AppBuild.UNKNOWN,
 ) {
     val api = sessionViewModel.api ?: return
-    val viewModel = remember(api) { ShellViewModel(api) }
+    val holder = viewModel { ShellViewModelHolder() }
+    val viewModel = remember(api) { holder.obtain(api) }
+    // Al salir de la composicion con otra sesion (o ninguna) el ViewModel de
+    // esta deja de servir y se cierra. Volver a la lista de dispositivos con
+    // la misma sesion lo conserva.
+    DisposableEffect(api) {
+        onDispose {
+            if (sessionViewModel.api !== api) holder.release(api)
+        }
+    }
     var tab by remember { mutableStateOf(ShellTab.PANEL) }
     val panel by viewModel.panel.collectAsState()
     val sessionExpired by viewModel.sessionExpired.collectAsState()
@@ -132,15 +148,17 @@ fun ShellScreen(
     }
 
     // Un nodo anadido a la flota en el panel aparece en la app sin reiniciarla:
-    // al volver a primer plano y cada minuto mientras haya sesion.
-    LifecycleResumeEffect(Unit) {
-        sessionViewModel.syncFleet()
-        onPauseOrDispose { }
-    }
-    LaunchedEffect(sessionViewModel.loggedIn) {
-        while (sessionViewModel.loggedIn) {
-            delay(60_000)
-            sessionViewModel.syncFleet()
+    // al volver a primer plano y cada minuto mientras haya sesion. En segundo
+    // plano el bucle se para: repeatOnLifecycle lo cancela al pausar y lo
+    // relanza, con una sincronizacion inmediata, al reanudar.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, sessionViewModel.loggedIn) {
+        if (!sessionViewModel.loggedIn) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (sessionViewModel.loggedIn) {
+                sessionViewModel.syncFleet()
+                delay(FLEET_SYNC_INTERVAL_MS)
+            }
         }
     }
 

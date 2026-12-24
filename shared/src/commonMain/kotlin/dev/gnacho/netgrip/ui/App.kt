@@ -2,12 +2,14 @@ package dev.gnacho.netgrip.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.gnacho.netgrip.core.storage.SecureStorage
 import dev.gnacho.netgrip.i18n.I18n
 import dev.gnacho.netgrip.i18n.LanguageController
@@ -29,6 +31,8 @@ import dev.gnacho.netgrip.ui.theme.NetGripTheme
 import dev.gnacho.netgrip.ui.theme.SystemBars
 import dev.gnacho.netgrip.ui.theme.ThemeController
 import dev.gnacho.netgrip.ui.theme.ThemeMode
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 @Composable
 fun App(
@@ -45,13 +49,36 @@ fun App(
     /** Version instalada de la app, la dice la plataforma al arrancar. */
     appBuild: AppBuild = AppBuild.UNKNOWN,
 ) {
-    val sessionViewModel = remember {
+    // En el ViewModelStore de la plataforma (la Activity en Android): sobrevive
+    // a una recreacion y su viewModelScope se cancela al cerrarse de verdad.
+    val sessionViewModel = viewModel {
         SessionViewModel(secureStorage, identityProbe = platformRouterIdentityProbe())
+    }
+    // Antes de conectar con una direccion de la LAN la sesion pide el permiso
+    // de red local con la API de callback de la plataforma. Se enlaza aqui y
+    // no en la fabrica: el ViewModel sobrevive a la Activity que lo pide.
+    DisposableEffect(sessionViewModel, isLocalNetworkGranted, requestLocalNetworkPermission) {
+        sessionViewModel.bindLocalNetworkGate {
+            if (isLocalNetworkGranted()) {
+                true
+            } else {
+                suspendCancellableCoroutine { continuation ->
+                    requestLocalNetworkPermission { granted ->
+                        if (continuation.isActive) continuation.resume(granted)
+                    }
+                }
+            }
+        }
+        onDispose { sessionViewModel.bindLocalNetworkGate(null) }
     }
     val scope = rememberCoroutineScope()
     val themeController = remember { ThemeController(secureStorage, scope) }
     val languageController = remember { LanguageController(secureStorage, scope) }
-    LaunchedEffect(Unit) { sessionViewModel.autoRestore() }
+    // Tras una recreacion el ViewModel ya tiene las redes cargadas: no se
+    // vuelve a restaurar la sesion (podria reabrir una recien cerrada).
+    LaunchedEffect(sessionViewModel) {
+        if (!sessionViewModel.sitesLoaded) sessionViewModel.autoRestore()
+    }
     // Un enlace de emparejamiento llega por intent (o se pega en el login).
     // Se consume una vez: el enlace lleva un token y no se reutiliza. Por
     // intent no se empareja directamente: cualquier web puede abrir

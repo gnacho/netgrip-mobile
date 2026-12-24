@@ -26,6 +26,7 @@ import dev.gnacho.netgrip.domain.sites.TransportRules
 import dev.gnacho.netgrip.presentation.HttpTrustPrompt
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.UiState
+import dev.gnacho.netgrip.presentation.localNetworkPermissionMessage
 import dev.gnacho.netgrip.i18n.tr
 
 /**
@@ -64,6 +65,19 @@ fun SessionDialogs(viewModel: SessionViewModel) {
             text = { Text(message) },
             confirmButton = {
                 TextButton(onClick = viewModel::dismissTrustNotice) { Text(tr("Entendido")) }
+            },
+        )
+    }
+    if (viewModel.uiState == UiState.LocalNetworkDenied) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissLocalNetwork,
+            title = { Text(tr("Permiso de red local")) },
+            text = { Text(localNetworkPermissionMessage()) },
+            confirmButton = {
+                Button(onClick = viewModel::retryLocalNetwork) { Text(tr("Reintentar")) }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissLocalNetwork) { Text(tr("Cerrar")) }
             },
         )
     }

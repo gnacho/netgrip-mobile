@@ -278,8 +278,10 @@ fun DevicesListScreen(
                                         is ConnectResult.Certificate ->
                                             certificate = CertificatePrompt(device, result.host, result.fingerprint)
                                         is ConnectResult.Failure -> connecting = device
-                                        // El aviso de HTTP sin identificar lo pinta SessionDialogs.
+                                        // El aviso de HTTP sin identificar y el del permiso de red local
+                                        // los pinta SessionDialogs.
                                         ConnectResult.Unverified -> Unit
+                                        ConnectResult.LocalNetworkDenied -> Unit
                                     }
                                 }
                             }
@@ -378,8 +380,10 @@ fun DevicesListScreen(
                         is ConnectResult.Certificate ->
                             certificate = CertificatePrompt(prompt.device, result.host, result.fingerprint)
                         is ConnectResult.Failure -> connecting = prompt.device
-                        // El aviso de HTTP sin identificar lo pinta SessionDialogs.
+                        // El aviso de HTTP sin identificar y el del permiso de red local
+                        // los pinta SessionDialogs.
                         ConnectResult.Unverified -> Unit
+                        ConnectResult.LocalNetworkDenied -> Unit
                     }
                 }
             },

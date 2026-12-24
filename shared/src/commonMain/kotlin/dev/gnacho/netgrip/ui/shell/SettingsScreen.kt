@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -295,8 +296,12 @@ private fun AppearanceCard(
 @Composable
 private fun AppCard(build: AppBuild) {
     val uriHandler = LocalUriHandler.current
-    val viewModel = remember(build) {
-        AppUpdateViewModel(build, GitHubReleaseSource(platformEngine()))
+    // En el ViewModelStore y no con remember: la tarjeta vive en un
+    // LazyColumn y sale de la composicion al desplazarse, lo que perdia el
+    // resultado de la comprobacion y creaba otro cliente HTTP.
+    val viewModel = viewModel(key = "app-update:${build.versionName}:${build.versionCode}") {
+        val source = GitHubReleaseSource(platformEngine())
+        AppUpdateViewModel(build, source).also { it.addCloseable(source) }
     }
     val status by viewModel.status.collectAsState()
     val current = status
