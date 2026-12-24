@@ -28,6 +28,7 @@ sealed interface EndpointProbeResult {
         val host: String,
         val expectedFingerprint: String,
         val actualFingerprint: String,
+        val baseUrl: String? = null,
     ) : EndpointProbeResult
 
     data class Unsupported(val message: String) : EndpointProbeResult
@@ -84,7 +85,7 @@ class DefaultEndpointProbe(
                     return if (pin == null) {
                         EndpointProbeResult.CertificateConfirmationRequired(candidate, host, actual)
                     } else if (!fingerprintsMatch(pin.sha256, actual)) {
-                        EndpointProbeResult.CertificateChanged(host, pin.sha256, actual)
+                        EndpointProbeResult.CertificateChanged(host, pin.sha256, actual, candidate)
                     } else {
                         EndpointProbeResult.Resolved(candidate, pin)
                     }

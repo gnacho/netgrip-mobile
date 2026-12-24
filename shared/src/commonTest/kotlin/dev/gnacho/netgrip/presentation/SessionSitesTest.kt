@@ -1,5 +1,6 @@
 package dev.gnacho.netgrip.presentation
 
+import dev.gnacho.netgrip.core.network.CertificateChangedException
 import dev.gnacho.netgrip.core.network.CertificateFingerprintStore
 import dev.gnacho.netgrip.core.network.CertificatePin
 import dev.gnacho.netgrip.core.network.EndpointProbe
@@ -64,6 +65,22 @@ private class StoredPinProbe(
         } else {
             EndpointProbeResult.Resolved(baseUrl)
         }
+}
+
+/** Como un router que ha renovado su certificado: la huella guardada ya no vale. */
+private class RenewedCertificateProbe(
+    private val storage: SecureStorage,
+    private val host: String,
+    private val fingerprint: String,
+) : EndpointProbe {
+    override suspend fun probe(baseUrl: String): EndpointProbeResult {
+        val pin = CertificateFingerprintStore(storage).read(host)
+        return when {
+            pin == null -> EndpointProbeResult.CertificateConfirmationRequired(baseUrl, host, fingerprint)
+            pin.sha256 == fingerprint -> EndpointProbeResult.Resolved(baseUrl, pin)
+            else -> EndpointProbeResult.CertificateChanged(host, pin.sha256, fingerprint, baseUrl)
+        }
+    }
 }
 
 private class Factory(private val engine: MockEngine) : NetGripApiFactory {
@@ -946,5 +963,166 @@ class SessionSitesTest {
         advanceUntilIdle()
         assertIs<ConnectResult.Ok>(second)
         assertEquals(UiState.Ready, viewModel.uiState)
+    }
+
+    @Test
+    fun unCertificadoCambiadoAlConectarEnsenaLasDosHuellas() = runSitesTest {
+        val storage = MapStorage()
+        val store = CertificateFingerprintStore(storage)
+        store.save("192.168.1.1", OLD_FINGERPRINT)
+        val server = RouterServer()
+        val factory = Factory(server.engine(this))
+        val viewModel = SessionViewModel(
+            storage,
+            endpointProbe = RenewedCertificateProbe(storage, "192.168.1.1", NEW_FINGERPRINT),
+            apiFactory = factory,
+        )
+
+        val first = assertIs<ConnectResult.Certificate>(
+            viewModel.connectDevice("https://192.168.1.1", "root", "clave"),
+        )
+        assertEquals("192.168.1.1", first.host)
+        assertEquals(OLD_FINGERPRINT, first.previousFingerprint)
+        assertEquals(NEW_FINGERPRINT, first.fingerprint)
+        assertTrue(server.calls.isEmpty())
+        // Cancelar es no volver a llamar: la huella vieja sigue guardada.
+        assertEquals(OLD_FINGERPRINT, store.read("192.168.1.1")?.sha256)
+
+        val second = viewModel.connectDevice(
+            "https://192.168.1.1",
+            "root",
+            "clave",
+            trustHost = first.host,
+            trustFingerprint = first.fingerprint,
+        )
+        advanceUntilIdle()
+
+        assertIs<ConnectResult.Ok>(second)
+        assertEquals(NEW_FINGERPRINT, store.read("192.168.1.1")?.sha256)
+        assertEquals(NEW_FINGERPRINT, factory.pins.first()?.sha256)
+        assertTrue(server.calls.any { it == "POST /api/login" })
+    }
+
+    @Test
+    fun unCertificadoCambiadoAlAbrirUnRouterGuardadoSePuedeAceptar() = runSitesTest {
+        val storage = MapStorage()
+        val store = CertificateFingerprintStore(storage)
+        val url = "https://192.168.1.4:8080"
+        val ap = SavedDevice(id = SiteRules.deviceId(url), url = url, name = "rt4")
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(ap))),
+                currentNetworkId = "net-casa",
+                currentDeviceId = null,
+            ),
+        )
+        storage.save("token.device.${ap.id}", "ngt_ap")
+        store.save("192.168.1.4", OLD_FINGERPRINT)
+        val server = RouterServer()
+        val viewModel = SessionViewModel(
+            storage,
+            endpointProbe = RenewedCertificateProbe(storage, "192.168.1.4", NEW_FINGERPRINT),
+            apiFactory = Factory(server.engine(this)),
+        )
+
+        val first = assertIs<ConnectResult.Certificate>(viewModel.switchToDevice(ap.id))
+        assertEquals(OLD_FINGERPRINT, first.previousFingerprint)
+        assertEquals(NEW_FINGERPRINT, first.fingerprint)
+        assertTrue(server.calls.isEmpty())
+        assertEquals(OLD_FINGERPRINT, store.read("192.168.1.4")?.sha256)
+
+        val second = viewModel.switchToDevice(ap.id, first.host, first.fingerprint)
+        advanceUntilIdle()
+
+        assertIs<ConnectResult.Ok>(second)
+        assertEquals(UiState.Ready, viewModel.uiState)
+        assertEquals(NEW_FINGERPRINT, store.read("192.168.1.4")?.sha256)
+    }
+
+    @Test
+    fun alArrancarConElCertificadoCambiadoSePreguntaYSeRestaura() = runSitesTest {
+        val storage = MapStorage()
+        val store = CertificateFingerprintStore(storage)
+        val url = "https://192.168.1.4:8080"
+        val device = SavedDevice(id = SiteRules.deviceId(url), url = url, name = "rt4")
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(device))),
+                currentNetworkId = "net-casa",
+                currentDeviceId = device.id,
+            ),
+        )
+        storage.save("session.device.${device.id}", "__Secure-netgrip_session=session")
+        store.save("192.168.1.4", OLD_FINGERPRINT)
+        val factory = RenewedCertificateFactory(this, NEW_FINGERPRINT)
+        val viewModel = SessionViewModel(storage, endpointProbe = PassThroughProbe(), apiFactory = factory)
+
+        viewModel.autoRestore()
+        advanceUntilIdle()
+
+        val confirmation = assertIs<UiState.CertificateConfirmation>(viewModel.uiState)
+        assertEquals(OLD_FINGERPRINT, confirmation.previousFingerprint)
+        assertEquals(NEW_FINGERPRINT, confirmation.fingerprint)
+        assertNull(viewModel.api)
+
+        viewModel.confirmCertificate()
+        advanceUntilIdle()
+
+        assertEquals(UiState.Ready, viewModel.uiState)
+        assertEquals(NEW_FINGERPRINT, store.read("192.168.1.4")?.sha256)
+    }
+
+    @Test
+    fun alArrancarCancelarElCambioNoTocaLaHuella() = runSitesTest {
+        val storage = MapStorage()
+        val store = CertificateFingerprintStore(storage)
+        val url = "https://192.168.1.4:8080"
+        val device = SavedDevice(id = SiteRules.deviceId(url), url = url, name = "rt4")
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(device))),
+                currentNetworkId = "net-casa",
+                currentDeviceId = device.id,
+            ),
+        )
+        storage.save("session.device.${device.id}", "__Secure-netgrip_session=session")
+        store.save("192.168.1.4", OLD_FINGERPRINT)
+        val factory = RenewedCertificateFactory(this, NEW_FINGERPRINT)
+        val viewModel = SessionViewModel(storage, endpointProbe = PassThroughProbe(), apiFactory = factory)
+
+        viewModel.autoRestore()
+        advanceUntilIdle()
+        viewModel.cancelCertificateConfirmation()
+        advanceUntilIdle()
+
+        assertEquals(UiState.Idle, viewModel.uiState)
+        assertEquals(OLD_FINGERPRINT, store.read("192.168.1.4")?.sha256)
+        assertEquals(url, viewModel.pendingLoginUrl)
+    }
+}
+
+private val OLD_FINGERPRINT = "42".repeat(32)
+private val NEW_FINGERPRINT = "24".repeat(32)
+
+/**
+ * Cliente que, como el motor con huella, corta la conexion si la huella
+ * guardada no es la del certificado que presenta el router.
+ */
+private class RenewedCertificateFactory(
+    private val scope: TestScope,
+    private val fingerprint: String,
+) : NetGripApiFactory {
+    private val engine = RouterServer().engine(scope)
+
+    override fun create(baseUrl: String, certificatePin: CertificatePin?): NetGripApi {
+        val pin = certificatePin
+        if (pin == null || pin.sha256 == fingerprint) return NetGripApi(engine, baseUrl)
+        val config = MockEngineConfig()
+        config.dispatcher = StandardTestDispatcher(scope.testScheduler)
+        config.addHandler { throw CertificateChangedException(pin.host, pin.sha256, fingerprint) }
+        return NetGripApi(MockEngine(config), baseUrl)
     }
 }

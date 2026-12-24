@@ -49,6 +49,7 @@ import dev.gnacho.netgrip.domain.sites.SavedNetwork
 import dev.gnacho.netgrip.presentation.ConnectResult
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.localNetworkPermissionMessage
+import dev.gnacho.netgrip.ui.common.CertificateChangeDetails
 import dev.gnacho.netgrip.ui.common.CertificateDialog
 import dev.gnacho.netgrip.ui.common.EmptyStateView
 import dev.gnacho.netgrip.ui.common.IconTile
@@ -341,7 +342,7 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
                                     when (val result = viewModel.switchToDevice(device.id)) {
                                         ConnectResult.Ok -> onDismiss()
                                         is ConnectResult.Certificate ->
-                                            certificate = DeviceCertificatePrompt(device, result.host, result.fingerprint)
+                                            certificate = DeviceCertificatePrompt(device, result.host, result.fingerprint, result.previousFingerprint)
                                         is ConnectResult.Failure -> connecting = device
                                         // El aviso de HTTP sin identificar y el del permiso de red local
                                         // los pinta SessionDialogs.
@@ -430,6 +431,7 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
         CertificateDialog(
             host = prompt.host,
             fingerprint = prompt.fingerprint,
+            previousFingerprint = prompt.previousFingerprint,
             onDismiss = { certificate = null },
             onConfirm = {
                 certificate = null
@@ -437,7 +439,7 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
                     when (val result = viewModel.switchToDevice(prompt.device.id, prompt.host, prompt.fingerprint)) {
                         ConnectResult.Ok -> onDismiss()
                         is ConnectResult.Certificate ->
-                            certificate = DeviceCertificatePrompt(prompt.device, result.host, result.fingerprint)
+                            certificate = DeviceCertificatePrompt(prompt.device, result.host, result.fingerprint, result.previousFingerprint)
                         is ConnectResult.Failure -> connecting = prompt.device
                         // El aviso de HTTP sin identificar y el del permiso de red local
                         // los pinta SessionDialogs.
@@ -454,6 +456,7 @@ private data class DeviceCertificatePrompt(
     val device: SavedDevice,
     val host: String,
     val fingerprint: String,
+    val previousFingerprint: String? = null,
 )
 
 @Composable
@@ -612,6 +615,9 @@ fun DeviceLoginDialog(
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
+                } else if (certificate?.previousFingerprint != null) {
+                    val cert = certificate!!
+                    CertificateChangeDetails(cert.host, cert.previousFingerprint!!, cert.fingerprint)
                 } else {
                     val cert = certificate
                     Text(
@@ -653,7 +659,7 @@ fun DeviceLoginDialog(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
-                ) { Text(tr("Confiar y entrar")) }
+                ) { Text(if (certificate?.previousFingerprint != null) tr("Confiar en el nuevo") else tr("Confiar y entrar")) }
             }
         },
         dismissButton = {

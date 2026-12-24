@@ -80,6 +80,7 @@ class EndpointProbeTest {
         val changed = assertIs<EndpointProbeResult.CertificateChanged>(result)
         assertEquals(fingerprintA, changed.expectedFingerprint)
         assertEquals(fingerprintB, changed.actualFingerprint)
+        assertEquals(transport.calls.single().baseUrl, changed.baseUrl)
         assertEquals(1, transport.calls.size)
     }
 

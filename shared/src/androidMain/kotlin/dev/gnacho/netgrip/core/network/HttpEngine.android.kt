@@ -11,6 +11,7 @@ import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSession
 import javax.net.ssl.TrustManagerFactory
@@ -22,15 +23,18 @@ actual fun platformEngine(certificatePin: CertificatePin?): HttpClientEngine =
 
 actual fun platformEndpointProbeTransport(): EndpointProbeTransport = AndroidEndpointProbeTransport()
 
-private class AndroidEndpointProbeTransport : EndpointProbeTransport {
+internal class AndroidEndpointProbeTransport(
+    private val systemTrust: () -> X509TrustManager = ::systemTrustManager,
+) : EndpointProbeTransport {
     override suspend fun probe(
         baseUrl: String,
         certificatePin: CertificatePin?,
     ): TransportProbeResult {
         val isHttps = baseUrl.startsWith("https://", ignoreCase = true)
         val host = certificatePin?.host ?: routerHost(baseUrl) ?: return TransportProbeResult.Unreachable
+        val hostMismatch = HostMismatchRecorder()
         val engine = if (isHttps) {
-            androidEngine(certificatePin, host)
+            androidEngine(certificatePin, host, systemTrust(), hostMismatch)
         } else {
             OkHttp.create()
         }
@@ -60,26 +64,34 @@ private class AndroidEndpointProbeTransport : EndpointProbeTransport {
                 is SelfSignedCertificatesUnsupportedException -> TransportProbeResult.Unsupported(
                     SELF_SIGNED_UNSUPPORTED_MESSAGE,
                 )
-                null -> TransportProbeResult.Unreachable
+                // Cadena valida para otro nombre (Let's Encrypt de un dominio y
+                // entrada por IP): se pide la huella como con uno desconocido.
+                null -> hostMismatch.fingerprint
+                    ?.takeIf { error.hasCause<SSLPeerUnverifiedException>() }
+                    ?.let { TransportProbeResult.UnknownCertificate(it) }
+                    ?: TransportProbeResult.Unreachable
             }
         }
     }
 }
 
-private fun androidEngine(
+internal fun androidEngine(
     certificatePin: CertificatePin?,
     probeHost: String = certificatePin?.host ?: "",
+    systemTrust: X509TrustManager = systemTrustManager(),
+    hostMismatch: HostMismatchRecorder? = null,
 ): HttpClientEngine {
     val trustManager = PinningTrustManager(
         host = certificatePin?.host ?: probeHost,
         expectedFingerprint = certificatePin?.sha256,
+        systemTrustManager = systemTrust,
     )
     val sslContext = SSLContext.getInstance("TLS")
     sslContext.init(null, arrayOf(trustManager), null)
     return OkHttp.create {
         config {
             sslSocketFactory(sslContext.socketFactory, trustManager)
-            hostnameVerifier(PinningHostnameVerifier(certificatePin))
+            hostnameVerifier(PinningHostnameVerifier(certificatePin, hostMismatch))
         }
     }
 }
@@ -87,8 +99,8 @@ private fun androidEngine(
 private class PinningTrustManager(
     private val host: String,
     private val expectedFingerprint: String?,
+    private val systemTrustManager: X509TrustManager,
 ) : X509TrustManager {
-    private val systemTrustManager = systemTrustManager()
 
     override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
         systemTrustManager.checkClientTrusted(chain, authType)
@@ -125,21 +137,48 @@ private class PinningTrustManager(
     override fun getAcceptedIssuers(): Array<X509Certificate> = systemTrustManager.acceptedIssuers
 }
 
-private class PinningHostnameVerifier(private val certificatePin: CertificatePin?) : HostnameVerifier {
+/**
+ * Huella del certificado que paso la cadena del sistema pero no el nombre del
+ * host. Solo la usa la sonda, para pedir confirmacion en vez de dar el router
+ * por inalcanzable.
+ */
+internal class HostMismatchRecorder {
+    @Volatile
+    var fingerprint: String? = null
+}
+
+private class PinningHostnameVerifier(
+    private val certificatePin: CertificatePin?,
+    private val hostMismatch: HostMismatchRecorder? = null,
+) : HostnameVerifier {
     private val systemVerifier = HttpsURLConnection.getDefaultHostnameVerifier()
 
     override fun verify(hostname: String?, session: SSLSession?): Boolean {
         if (hostname == null || session == null) return false
         if (systemVerifier.verify(hostname, session)) return true
-        val pin = certificatePin ?: return false
-        if (!hostname.trim().removeSurrounding("[", "]").equals(pin.host, ignoreCase = true)) {
-            return false
-        }
         val certificate = runCatching {
             session.peerCertificates?.firstOrNull() as? X509Certificate
         }.getOrNull() ?: return false
+        val pin = certificatePin
+        if (pin == null) {
+            // Se rechaza igual; solo se apunta la huella para preguntar.
+            hostMismatch?.fingerprint = certificate.sha256Fingerprint()
+            return false
+        }
+        if (!hostname.trim().removeSurrounding("[", "]").equals(pin.host, ignoreCase = true)) {
+            return false
+        }
         return fingerprintsMatch(pin.sha256, certificate.sha256Fingerprint())
     }
+}
+
+private inline fun <reified T : Throwable> Throwable.hasCause(): Boolean {
+    var current: Throwable? = this
+    repeat(MAX_CAUSE_DEPTH) {
+        if (current is T) return true
+        current = current?.cause ?: return false
+    }
+    return false
 }
 
 private fun systemTrustManager(): X509TrustManager {
@@ -157,3 +196,4 @@ private fun X509Certificate.sha256Fingerprint(): String =
 private const val PROBE_CONNECT_TIMEOUT_MILLIS = 3_000L
 private const val PROBE_SOCKET_TIMEOUT_MILLIS = 3_000L
 private const val PROBE_REQUEST_TIMEOUT_MILLIS = 5_000L
+private const val MAX_CAUSE_DEPTH = 16

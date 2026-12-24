@@ -43,7 +43,16 @@ fun interface NetGripApiFactory {
 /** Resultado de conectar con un dispositivo desde el dialogo de acceso. */
 sealed interface ConnectResult {
     data object Ok : ConnectResult
-    data class Certificate(val host: String, val fingerprint: String) : ConnectResult
+    /**
+     * Huella a confirmar antes de seguir. Con [previousFingerprint] el host ya
+     * tenia otra guardada y el router presenta un certificado distinto: la
+     * pantalla ensena las dos y, si se acepta, la nueva sustituye a la vieja.
+     */
+    data class Certificate(
+        val host: String,
+        val fingerprint: String,
+        val previousFingerprint: String? = null,
+    ) : ConnectResult
     data class Failure(val message: String) : ConnectResult
 
     /**
@@ -200,6 +209,9 @@ class SessionViewModel(
     /** Enlace de emparejamiento esperando confirmacion de certificado. */
     private var pendingPair: PendingPair? = null
 
+    /** Dispositivo cuya sesion no se pudo restaurar porque cambio su certificado. */
+    private var pendingRestore: SavedDevice? = null
+
     /** Evita dos importaciones de flota a la vez (resumen y temporizador). */
     private var syncingFleet = false
 
@@ -282,7 +294,13 @@ class SessionViewModel(
                     return
                 }
                 is ApiResult.CertificateChanged -> {
-                    uiState = UiState.Error(certificateChangedMessage(result.host))
+                    // No se manda nada: se ensenan las dos huellas y, si el
+                    // usuario confia en la nueva, se vuelve a restaurar.
+                    api = null
+                    baseUrl = null
+                    pendingLoginUrl = device.url
+                    pendingRestore = device
+                    uiState = result.changeConfirmation()
                     return
                 }
                 is ApiResult.CertificateUnsupported -> {
@@ -462,7 +480,8 @@ class SessionViewModel(
                     uiState = UiState.CertificateConfirmation(result.host, result.fingerprint)
                 }
                 is EndpointProbeResult.CertificateChanged -> {
-                    uiState = UiState.Error(certificateChangedMessage(result.host))
+                    pendingLogin = PendingLogin(result.baseUrl ?: cleanUrl, username, password)
+                    uiState = result.changeConfirmation()
                 }
                 is EndpointProbeResult.Unsupported -> uiState = UiState.Error(result.message)
                 EndpointProbeResult.Unreachable -> uiState = UiState.RouterUnreachable
@@ -573,8 +592,10 @@ class SessionViewModel(
                     pendingPair = PendingPair(target)
                     uiState = UiState.CertificateConfirmation(probe.host, probe.fingerprint)
                 }
-                is EndpointProbeResult.CertificateChanged ->
-                    uiState = UiState.Error(certificateChangedMessage(probe.host))
+                is EndpointProbeResult.CertificateChanged -> {
+                    pendingPair = PendingPair(target)
+                    uiState = probe.changeConfirmation()
+                }
                 is EndpointProbeResult.Unsupported -> uiState = UiState.Error(probe.message)
                 EndpointProbeResult.Unreachable -> uiState = UiState.RouterUnreachable
                 EndpointProbeResult.InvalidUrl -> uiState = UiState.Error(tr("El enlace no trae una URL válida"))
@@ -618,7 +639,10 @@ class SessionViewModel(
             is ApiResult.RateLimited -> UiState.RateLimited(result.retryAfterSeconds)
             ApiResult.Unreachable -> UiState.RouterUnreachable
             is ApiResult.HttpError -> UiState.Error(ServerErrorText.describe(result, tr("Error HTTP {0}", result.code)))
-            is ApiResult.CertificateChanged -> UiState.Error(certificateChangedMessage(result.host))
+            is ApiResult.CertificateChanged -> {
+                pendingPair = PendingPair(target)
+                result.changeConfirmation()
+            }
             is ApiResult.CertificateUnsupported -> UiState.Error(result.message)
             is ApiResult.Unknown -> UiState.Error(result.message ?: tr("Error desconocido"))
         }
@@ -626,6 +650,22 @@ class SessionViewModel(
 
     fun confirmCertificate() {
         val confirmation = uiState as? UiState.CertificateConfirmation ?: return
+        pendingRestore?.let { device ->
+            pendingRestore = null
+            uiState = UiState.Loading
+            viewModelScope.launch {
+                try {
+                    fingerprints.save(confirmation.host, confirmation.fingerprint)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    uiState = UiState.Error(tr("No se pudo guardar la huella del certificado."))
+                    return@launch
+                }
+                restore(sites.device(device.id) ?: device)
+            }
+            return
+        }
         pendingPair?.let { pair ->
             uiState = UiState.Loading
             viewModelScope.launch {
@@ -661,6 +701,7 @@ class SessionViewModel(
         if (uiState is UiState.CertificateConfirmation) {
             pendingLogin = null
             pendingPair = null
+            pendingRestore = null
             linkPairing = false
             uiState = UiState.Idle
         }
@@ -697,7 +738,10 @@ class SessionViewModel(
             is ApiResult.RateLimited -> UiState.RateLimited(result.retryAfterSeconds)
             ApiResult.Unreachable -> UiState.RouterUnreachable
             is ApiResult.HttpError -> UiState.Error(ServerErrorText.describe(result, tr("Error HTTP {0}", result.code)))
-            is ApiResult.CertificateChanged -> UiState.Error(certificateChangedMessage(result.host))
+            is ApiResult.CertificateChanged -> {
+                pendingLogin = request
+                result.changeConfirmation()
+            }
             is ApiResult.CertificateUnsupported -> UiState.Error(result.message)
             is ApiResult.Unknown -> UiState.Error(result.message ?: tr("Error desconocido"))
         }
@@ -732,7 +776,7 @@ class SessionViewModel(
             is EndpointProbeResult.CertificateConfirmationRequired ->
                 return ConnectResult.Certificate(probe.host, probe.fingerprint)
             is EndpointProbeResult.CertificateChanged ->
-                return ConnectResult.Failure(tr("El certificado de {0} ha cambiado", probe.host))
+                return ConnectResult.Certificate(probe.host, probe.actualFingerprint, probe.expectedFingerprint)
             is EndpointProbeResult.Unsupported -> return ConnectResult.Failure(probe.message)
             EndpointProbeResult.Unreachable -> return ConnectResult.Failure(tr("No se puede alcanzar el router"))
             EndpointProbeResult.InvalidUrl -> return ConnectResult.Failure(tr("URL del router no válida"))
@@ -768,7 +812,8 @@ class SessionViewModel(
             )
             ApiResult.Unreachable -> ConnectResult.Failure(tr("No se puede alcanzar el router"))
             is ApiResult.HttpError -> ConnectResult.Failure(ServerErrorText.describe(result, tr("Error HTTP {0}", result.code)))
-            is ApiResult.CertificateChanged -> ConnectResult.Failure(tr("El certificado de {0} ha cambiado", result.host))
+            is ApiResult.CertificateChanged ->
+                ConnectResult.Certificate(result.host, result.actualFingerprint, result.expectedFingerprint)
             is ApiResult.CertificateUnsupported -> ConnectResult.Failure(result.message)
             is ApiResult.Unknown -> ConnectResult.Failure(result.message ?: tr("Error desconocido"))
         }
@@ -815,7 +860,7 @@ class SessionViewModel(
                 is EndpointProbeResult.CertificateConfirmationRequired ->
                     return ConnectResult.Certificate(probe.host, probe.fingerprint)
                 is EndpointProbeResult.CertificateChanged ->
-                    return ConnectResult.Failure(tr("El certificado de {0} ha cambiado", probe.host))
+                    return ConnectResult.Certificate(probe.host, probe.actualFingerprint, probe.expectedFingerprint)
                 is EndpointProbeResult.Unsupported -> return ConnectResult.Failure(probe.message)
                 EndpointProbeResult.Unreachable -> continue
                 EndpointProbeResult.InvalidUrl -> continue
@@ -858,7 +903,8 @@ class SessionViewModel(
                 ApiResult.Unauthorized -> failure = tr("La sesión guardada ya no vale")
                 is ApiResult.RateLimited -> failure = tr("El router limita los intentos")
                 is ApiResult.HttpError -> failure = ServerErrorText.describe(result, tr("Error HTTP {0}", result.code))
-                is ApiResult.CertificateChanged -> failure = tr("El certificado de {0} ha cambiado", result.host)
+                is ApiResult.CertificateChanged ->
+                    return ConnectResult.Certificate(result.host, result.actualFingerprint, result.expectedFingerprint)
                 is ApiResult.CertificateUnsupported -> failure = result.message
                 is ApiResult.Unknown -> failure = result.message ?: tr("Error desconocido")
             }
@@ -1564,8 +1610,11 @@ class SessionViewModel(
 private fun cleartextExternalMessage(url: String): String =
     tr("No se alcanza la dirección local y la externa ({0}) usa HTTP sin cifrar. NetGrip no manda la sesión por Internet en claro: configura HTTPS en el router o usa Tailscale.", url)
 
-private fun certificateChangedMessage(host: String): String =
-    tr("El certificado de {0} ha cambiado. No se han enviado credenciales ni se ha iniciado sesión.", host)
+private fun EndpointProbeResult.CertificateChanged.changeConfirmation(): UiState =
+    UiState.CertificateConfirmation(host, actualFingerprint, previousFingerprint = expectedFingerprint)
+
+private fun ApiResult.CertificateChanged.changeConfirmation(): UiState =
+    UiState.CertificateConfirmation(host, actualFingerprint, previousFingerprint = expectedFingerprint)
 
 /** Por que no se conecta cuando falta el permiso de red local. */
 fun localNetworkPermissionMessage(): String =

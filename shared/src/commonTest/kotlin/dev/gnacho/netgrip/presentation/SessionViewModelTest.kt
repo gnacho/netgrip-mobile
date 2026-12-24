@@ -47,6 +47,7 @@ private class RecordingApiFactory(private val engine: MockEngine) : NetGripApiFa
 }
 
 private val testFingerprint = "42".repeat(32)
+private val changedFingerprint = "24".repeat(32)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionViewModelTest {
@@ -116,26 +117,94 @@ class SessionViewModelTest {
     }
 
     @Test
-    fun changedCertificateBlocksCredentialsAndLogin() = runSessionTest {
+    fun changedCertificateAsksBeforeSendingCredentials() = runSessionTest {
+        val storage = SessionStorage()
+        val store = CertificateFingerprintStore(storage)
+        store.save("router.local", testFingerprint)
         val engine = successfulLoginEngine()
         val factory = RecordingApiFactory(engine)
         val viewModel = SessionViewModel(
-            storage = SessionStorage(),
+            storage = storage,
             endpointProbe = FakeEndpointProbe(
                 EndpointProbeResult.CertificateChanged(
                     host = "router.local",
                     expectedFingerprint = testFingerprint,
-                    actualFingerprint = "24".repeat(32),
+                    actualFingerprint = changedFingerprint,
+                    baseUrl = "https://router.local:8080",
                 ),
             ),
+            fingerprints = store,
             apiFactory = factory,
         )
 
         viewModel.login("http://router.local:8080", "root", "test-password")
         testScheduler.advanceUntilIdle()
 
-        val error = assertIs<UiState.Error>(viewModel.uiState)
-        assertTrue("ha cambiado" in error.message)
+        val confirmation = assertIs<UiState.CertificateConfirmation>(viewModel.uiState)
+        assertEquals("router.local", confirmation.host)
+        assertEquals(testFingerprint, confirmation.previousFingerprint)
+        assertEquals(changedFingerprint, confirmation.fingerprint)
+        assertEquals(0, factory.pins.size)
+        assertEquals(0, engine.requestHistory.size)
+        assertEquals(testFingerprint, store.read("router.local")?.sha256)
+    }
+
+    @Test
+    fun trustingTheChangedCertificateReplacesThePinAndLogsIn() = runSessionTest {
+        val storage = SessionStorage()
+        val store = CertificateFingerprintStore(storage)
+        store.save("router.local", testFingerprint)
+        val engine = successfulLoginEngine()
+        val factory = RecordingApiFactory(engine)
+        val viewModel = SessionViewModel(
+            storage = storage,
+            endpointProbe = FakeEndpointProbe(
+                EndpointProbeResult.CertificateChanged(
+                    "router.local",
+                    testFingerprint,
+                    changedFingerprint,
+                    "https://router.local:8080",
+                ),
+            ),
+            fingerprints = store,
+            apiFactory = factory,
+        )
+
+        viewModel.login("http://router.local:8080", "root", "test-password")
+        testScheduler.advanceUntilIdle()
+        viewModel.confirmCertificate()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(UiState.Ready, viewModel.uiState)
+        val pin = store.read("router.local")
+        assertEquals(changedFingerprint, pin?.sha256)
+        assertEquals<List<CertificatePin?>>(listOf(pin), factory.pins)
+        assertEquals("https://router.local:8080", SessionManager(storage).lastUrl())
+    }
+
+    @Test
+    fun cancellingTheChangedCertificateKeepsTheOldPin() = runSessionTest {
+        val storage = SessionStorage()
+        val store = CertificateFingerprintStore(storage)
+        store.save("router.local", testFingerprint)
+        val engine = successfulLoginEngine()
+        val factory = RecordingApiFactory(engine)
+        val viewModel = SessionViewModel(
+            storage = storage,
+            endpointProbe = FakeEndpointProbe(
+                EndpointProbeResult.CertificateChanged("router.local", testFingerprint, changedFingerprint),
+            ),
+            fingerprints = store,
+            apiFactory = factory,
+        )
+
+        viewModel.login("http://router.local:8080", "root", "test-password")
+        testScheduler.advanceUntilIdle()
+        viewModel.cancelCertificateConfirmation()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(UiState.Idle, viewModel.uiState)
+        assertEquals(testFingerprint, store.read("router.local")?.sha256)
         assertEquals(0, factory.pins.size)
         assertEquals(0, engine.requestHistory.size)
     }
