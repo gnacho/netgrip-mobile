@@ -3,10 +3,19 @@ package dev.gnacho.netgrip.data.dto
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** GET /api/fleet: routers que el panel conoce para gestionarlos juntos. */
+/**
+ * GET /api/fleet: routers que el panel conoce para gestionarlos juntos.
+ *
+ * [canManage] dice si este router puede cambiar la flota y actuar sobre los
+ * nodos (solo el gateway). Un panel antiguo no lo manda: entonces se asume
+ * que si, como hace el panel web. [managedBy] es el id del gateway que
+ * empujo la lista, vacio si este router no la recibio de otro.
+ */
 @Serializable
 data class FleetDto(
     val nodes: List<FleetNodeDto> = emptyList(),
+    @SerialName("can_manage") val canManage: Boolean = true,
+    @SerialName("managed_by") val managedBy: String = "",
 )
 
 /**

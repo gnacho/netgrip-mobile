@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -88,25 +89,149 @@ class SystemActionsViewModelTest {
     }
 
     @Test
-    fun elFirmwareSeConfirmaCuandoElRouterVuelve() = runSystemTest(meFailures = 1, firmware = true) { probe, viewModel ->
+    fun elFirmwareSeConfirmaCuandoElRouterSeCaeYVuelve() = runSystemTest(
+        firmware = true,
+        owutPolls = 3,
+        downPolls = 4..6,
+    ) { probe, viewModel ->
         viewModel.installFirmware()
         probe.pumpUntilIdle()
 
         val post = probe.calls.first { it.path == "/api/update" && it.method == "POST" }
         assertEquals("""{"confirm":true}""", post.body)
         assertEquals("El router ha vuelto tras el firmware", viewModel.settings.value.actionMessage)
+        assertNull(viewModel.settings.value.actionError)
+        assertFalse(viewModel.settings.value.firmwareRunning)
+        assertNull(viewModel.settings.value.updateProgress)
+        assertTrue(probe.calls.any { it.path == "/api/update/status" })
+    }
+
+    @Test
+    fun elFirmwareNoSeDaPorHechoMientrasElRouterNoSeCae() = runSystemTest(
+        firmware = true,
+        owutPolls = Int.MAX_VALUE,
+    ) { probe, viewModel ->
+        viewModel.installFirmware()
+        advanceTimeBy(60_000)
+        runCurrent()
+
+        // /api/me responde todo el rato: owut sigue en la cola del ASU.
+        assertNull(viewModel.settings.value.actionMessage)
+        assertTrue(viewModel.settings.value.rebooting)
+        assertEquals(
+            "Esperando en la cola de compilación: hay 3 imágenes por delante.",
+            viewModel.settings.value.updateProgress,
+        )
+
+        probe.pumpUntilIdle()
+        assertNull(viewModel.settings.value.actionMessage)
+        assertTrue(viewModel.settings.value.actionError?.contains("no ha terminado tras 30 min") == true)
+        assertFalse(viewModel.settings.value.rebooting)
         assertFalse(viewModel.settings.value.firmwareRunning)
     }
 
     @Test
-    fun laActualizacionDelPanelUsaSuPropioEndpointYVuelve() = runSystemTest(meFailures = 1, selfUpdate = true) { probe, viewModel ->
+    fun unCorteSueltoNoCuentaComoElReinicioDelFirmware() = runSystemTest(
+        firmware = true,
+        owutPolls = Int.MAX_VALUE,
+        downPolls = 2..2,
+    ) { probe, viewModel ->
+        viewModel.installFirmware()
+        probe.pumpUntilIdle()
+
+        assertNull(viewModel.settings.value.actionMessage)
+        assertTrue(viewModel.settings.value.actionError?.contains("no ha terminado") == true)
+    }
+
+    @Test
+    fun unFalloDeOwutSeMuestraSinFingirExito() = runSystemTest(
+        firmware = true,
+        owutPolls = 2,
+        owutError = "ASU build failed",
+    ) { probe, viewModel ->
+        viewModel.installFirmware()
+        probe.pumpUntilIdle()
+
+        assertNull(viewModel.settings.value.actionMessage)
+        assertEquals("ASU build failed", viewModel.settings.value.actionError)
+        assertFalse(viewModel.settings.value.firmwareRunning)
+    }
+
+    @Test
+    fun elPanelSeConfirmaCuandoCambiaLaVersionAunqueNoSeVeaCaer() = runSystemTest(
+        selfUpdate = true,
+        downloadPolls = 3,
+        phaseAfterDownload = "restarting",
+        versionChangeAt = 5,
+    ) { probe, viewModel ->
         viewModel.updateNetGrip()
         probe.pumpUntilIdle()
 
         val post = probe.calls.first { it.path == "/api/selfupdate" && it.method == "POST" }
         assertEquals("""{"confirm":true}""", post.body)
-        assertEquals("El panel se ha actualizado y ha vuelto", viewModel.settings.value.actionMessage)
+        assertEquals("El panel se ha actualizado a la v2", viewModel.settings.value.actionMessage)
         assertFalse(viewModel.settings.value.selfUpdateRunning)
+        assertNull(viewModel.settings.value.updateProgress)
+    }
+
+    @Test
+    fun elPanelNoSeDaPorHechoMientrasLaVersionNoCambia() = runSystemTest(
+        selfUpdate = true,
+        downloadPolls = Int.MAX_VALUE,
+    ) { probe, viewModel ->
+        viewModel.updateNetGrip()
+        advanceTimeBy(30_000)
+        runCurrent()
+
+        // El panel responde mientras descarga: eso no es haber vuelto.
+        assertNull(viewModel.settings.value.actionMessage)
+        assertTrue(viewModel.settings.value.selfUpdateRunning)
+        assertEquals("Descargando la nueva versión del panel (40 %).", viewModel.settings.value.updateProgress)
+
+        probe.pumpUntilIdle()
+        assertNull(viewModel.settings.value.actionMessage)
+        assertTrue(viewModel.settings.value.actionError?.contains("no ha terminado tras 10 min") == true)
+        assertFalse(viewModel.settings.value.selfUpdateRunning)
+    }
+
+    @Test
+    fun elPanelQueSeCaeYVuelveConVersionNuevaSeConfirma() = runSystemTest(
+        selfUpdate = true,
+        downloadPolls = 2,
+        selfDownPolls = 3..4,
+        versionChangeAt = 5,
+    ) { probe, viewModel ->
+        viewModel.updateNetGrip()
+        probe.pumpUntilIdle()
+
+        assertEquals("El panel se ha actualizado a la v2", viewModel.settings.value.actionMessage)
+        assertNull(viewModel.settings.value.actionError)
+    }
+
+    @Test
+    fun elPanelQueVuelveConLaMismaVersionNoEsExito() = runSystemTest(
+        selfUpdate = true,
+        downloadPolls = 2,
+        selfDownPolls = 3..4,
+    ) { probe, viewModel ->
+        viewModel.updateNetGrip()
+        probe.pumpUntilIdle()
+
+        assertNull(viewModel.settings.value.actionMessage)
+        assertTrue(viewModel.settings.value.actionError?.contains("sigue en la versión v1") == true)
+    }
+
+    @Test
+    fun unErrorDeLaDescargaDelPanelSeMuestraTalCual() = runSystemTest(
+        selfUpdate = true,
+        downloadPolls = 1,
+        selfError = "cannot download the release asset",
+    ) { probe, viewModel ->
+        viewModel.updateNetGrip()
+        probe.pumpUntilIdle()
+
+        assertNull(viewModel.settings.value.actionMessage)
+        assertEquals("cannot download the release asset", viewModel.settings.value.actionError)
     }
 
     @Test
@@ -148,12 +273,25 @@ class SystemActionsViewModelTest {
         firmware: Boolean = false,
         selfUpdate: Boolean = false,
         schedule: Boolean = false,
+        // Firmware: sondeos de /api/me tras lanzarlo que fallan, y cuantos
+        // de ellos ve owut aun trabajando.
+        downPolls: IntRange = IntRange.EMPTY,
+        owutPolls: Int = 0,
+        owutError: String = "",
+        // Panel: sondeos de /api/selfupdate/status descargando, fase despues,
+        // sondeos caidos y a partir de cual /api/version da la v2.
+        downloadPolls: Int = 0,
+        phaseAfterDownload: String = "idle",
+        selfDownPolls: IntRange = IntRange.EMPTY,
+        versionChangeAt: Int? = null,
+        selfError: String = "",
         block: suspend TestScope.(Probe, ShellViewModel) -> Unit,
     ) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val probe = Probe(this)
             var meCount = 0
+            var statusCount = 0
             var started = false
             var scheduleInterval = 168
             val config = MockEngineConfig()
@@ -175,6 +313,8 @@ class SystemActionsViewModelTest {
                             !started -> respond("", HttpStatusCode.NoContent)
                             unauthorizedAfterReboot -> respond("", HttpStatusCode.Unauthorized)
                             alwaysDown -> respond("", HttpStatusCode.BadGateway)
+                            firmware && meCount in downPolls -> respond("", HttpStatusCode.BadGateway)
+                            firmware -> respond("", HttpStatusCode.NoContent)
                             meCount > meFailures -> respond("", HttpStatusCode.NoContent)
                             else -> respond("", HttpStatusCode.BadGateway)
                         }
@@ -187,7 +327,42 @@ class SystemActionsViewModelTest {
                     }
                     path == "/api/selfupdate" && method == "POST" -> {
                         started = true
-                        respond("""{"phase":"restarting","progress":100}""", HttpStatusCode.OK, json)
+                        respond("""{"status":"started"}""", HttpStatusCode.OK, json)
+                    }
+                    path == "/api/update/status" -> respond(
+                        when {
+                            meCount <= owutPolls ->
+                                """{"upgrade_started":true,"progress":{"phase":"queued","queue_ahead":3}}"""
+                            owutError.isNotBlank() -> """{"upgrade_started":false,"upgrade_error":"$owutError"}"""
+                            else -> "{}"
+                        },
+                        HttpStatusCode.OK,
+                        json,
+                    )
+                    path == "/api/selfupdate/status" -> {
+                        statusCount += 1
+                        when {
+                            statusCount in selfDownPolls -> respond("", HttpStatusCode.BadGateway)
+                            selfError.isNotBlank() && statusCount > downloadPolls -> respond(
+                                """{"phase":"error","progress":0,"message":"$selfError"}""",
+                                HttpStatusCode.OK,
+                                json,
+                            )
+                            statusCount <= downloadPolls ->
+                                respond("""{"phase":"downloading","progress":40}""", HttpStatusCode.OK, json)
+                            else -> respond("""{"phase":"$phaseAfterDownload","progress":100}""", HttpStatusCode.OK, json)
+                        }
+                    }
+                    path == "/api/version" -> {
+                        val changed = started && versionChangeAt != null && statusCount >= versionChangeAt
+                        when {
+                            started && statusCount in selfDownPolls -> respond("", HttpStatusCode.BadGateway)
+                            else -> respond(
+                                """{"version":"${if (changed) "v2" else "v1"}"}""",
+                                HttpStatusCode.OK,
+                                json,
+                            )
+                        }
                     }
                     path == "/api/update" -> respond("{}", HttpStatusCode.OK, json)
                     path == "/api/selfupdate/schedule" && method == "PUT" -> {

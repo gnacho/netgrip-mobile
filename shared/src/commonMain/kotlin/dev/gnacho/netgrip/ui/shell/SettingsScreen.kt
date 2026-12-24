@@ -185,7 +185,8 @@ fun SettingsScreen(
             state.rebooting.takeIf { it }?.let { _ ->
                 item {
                     Banner(
-                        tr("El router se está reiniciando. La app espera a que vuelva; no hace falta reintentar."),
+                        state.updateProgress
+                            ?: tr("El router se está reiniciando. La app espera a que vuelva; no hace falta reintentar."),
                         Tone.WARN,
                         icon = NetGripIcons.Refresh,
                     )
@@ -1180,7 +1181,7 @@ private fun SystemActionsCard(
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 Text(
-                    tr("Reiniciando. La app espera a que el router vuelva."),
+                    state.updateProgress ?: tr("Reiniciando. La app espera a que el router vuelva."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

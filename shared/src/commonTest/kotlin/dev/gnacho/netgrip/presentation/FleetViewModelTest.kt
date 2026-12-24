@@ -22,6 +22,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -32,6 +33,14 @@ private const val FLEET_JSON = """{"nodes":[
   "current_version":"0.82.0","latest_version":"0.82.0","update_available":false},
  {"id":"alfa","name":"Alfa","address":"192.168.1.20:8080","reachable":false,
   "error":"timeout"}]}"""
+
+/** Un miembro: ve la flota que le empujo el gateway, pero no la cambia. */
+private const val MEMBER_FLEET = """{"nodes":[
+ {"id":"zeta","name":"Zeta","address":"192.168.1.30","reachable":true,
+  "current_version":"0.82.0","latest_version":"0.83.0","update_available":true},
+ {"id":"alfa","name":"Alfa","address":"192.168.1.20:8080","reachable":true,
+  "current_version":"0.82.0","latest_version":"0.83.0","update_available":true}],
+ "can_manage":false,"managed_by":"zeta"}"""
 
 private const val REBOOT_ROWS_JSON = """{"results":[
  {"id":"zeta","name":"Zeta","state":"applied"},
@@ -239,6 +248,58 @@ class FleetViewModelTest {
         assertNull(viewModel.fleet.value.wifiDrift)
         assertNull(viewModel.fleet.value.error)
         assertTrue(viewModel.fleet.value.nodes.isNotEmpty())
+    }
+
+    @Test
+    fun aGatewayPanelOffersFleetWrites() = runFleetTest { _, viewModel ->
+        viewModel.loadFleet()
+        advanceUntilIdle()
+        // Sin can_manage (panel antiguo) se asume que este router gestiona.
+        assertTrue(viewModel.fleet.value.canManage)
+        assertEquals("", viewModel.fleet.value.managedBy)
+    }
+
+    @Test
+    fun aMemberDoesNotOfferFleetWritesAndNamesItsGateway() = runFleetTest(fleet = MEMBER_FLEET) { engine, viewModel ->
+        viewModel.loadFleet()
+        advanceUntilIdle()
+        val state = viewModel.fleet.value
+        assertFalse(state.canManage)
+        assertEquals("zeta", state.managedBy)
+        // El gateway esta en la lista: se le nombra por su nombre.
+        assertEquals("Zeta", state.managerLabel)
+        assertEquals(
+            "Esta flota la gestiona el gateway (Zeta). Aquí ves a todos los miembros, " +
+                "pero solo el gateway puede añadir, quitar o cambiarlos.",
+            dev.gnacho.netgrip.domain.fleet.FleetRules.readOnlyNote(state.managerLabel),
+        )
+
+        // Ninguna escritura de flota sale hacia el panel, que daria 403.
+        viewModel.startFleetUpdate()
+        viewModel.rebootFleet()
+        viewModel.adoptFleetPeer(
+            DiscoveredPeerDto(id = "nuevo", name = "Salon", address = "192.168.1.77", port = 8080),
+            "Salon",
+            "clave",
+        )
+        advanceUntilIdle()
+        assertTrue(engine.writes.isEmpty())
+        assertFalse(viewModel.fleet.value.batch.running)
+        assertFalse(viewModel.fleet.value.rebooting)
+
+        // Comprobar si sigue disponible: el panel no lo restringe.
+        viewModel.checkFleetNode("alfa")
+        advanceUntilIdle()
+        assertEquals(listOf("/api/fleet/check"), engine.writes.map { it.path })
+    }
+
+    @Test
+    fun aGatewayUnknownByNameFallsBackToItsId() = runFleetTest(
+        fleet = """{"nodes":[],"can_manage":false,"managed_by":"rt-gw"}""",
+    ) { _, viewModel ->
+        viewModel.loadFleet()
+        advanceUntilIdle()
+        assertEquals("rt-gw", viewModel.fleet.value.managerLabel)
     }
 
     // ── helpers ────────────────────────────────────────────────────────────
