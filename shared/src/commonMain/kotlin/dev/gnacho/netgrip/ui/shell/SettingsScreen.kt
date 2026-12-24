@@ -44,8 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.core.network.platformEngine
 import dev.gnacho.netgrip.data.api.GitHubReleaseSource
@@ -96,6 +94,9 @@ import dev.gnacho.netgrip.ui.common.Pill
 import dev.gnacho.netgrip.ui.common.ToggleRow
 import dev.gnacho.netgrip.ui.common.SegmentedControl
 import dev.gnacho.netgrip.ui.common.Tone
+import dev.gnacho.netgrip.ui.common.PasswordVisibilityToggle
+import dev.gnacho.netgrip.ui.common.passwordTransformation
+import dev.gnacho.netgrip.ui.common.rememberPasswordVisible
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.ThemeMode
@@ -1280,7 +1281,9 @@ private fun PasswordDialog(
     var current by remember { mutableStateOf("") }
     var next by remember { mutableStateOf("") }
     var repeat by remember { mutableStateOf("") }
-    var show by remember { mutableStateOf(false) }
+    var showCurrent by rememberPasswordVisible()
+    var showNext by rememberPasswordVisible()
+    var showRepeat by rememberPasswordVisible()
 
     val localError = when {
         next.isNotEmpty() && next.length < 8 -> tr("La nueva contraseña necesita al menos 8 caracteres")
@@ -1306,7 +1309,8 @@ private fun PasswordDialog(
                     onValueChange = { current = it },
                     label = { Text(tr("Contraseña actual")) },
                     singleLine = true,
-                    visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                    visualTransformation = passwordTransformation(showCurrent),
+                    trailingIcon = { PasswordVisibilityToggle(showCurrent, { showCurrent = !showCurrent }) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1315,7 +1319,8 @@ private fun PasswordDialog(
                     onValueChange = { next = it },
                     label = { Text(tr("Nueva contraseña")) },
                     singleLine = true,
-                    visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                    visualTransformation = passwordTransformation(showNext),
+                    trailingIcon = { PasswordVisibilityToggle(showNext, { showNext = !showNext }) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1324,15 +1329,13 @@ private fun PasswordDialog(
                     onValueChange = { repeat = it },
                     label = { Text(tr("Repite la nueva")) },
                     singleLine = true,
-                    visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                    visualTransformation = passwordTransformation(showRepeat),
+                    trailingIcon = { PasswordVisibilityToggle(showRepeat, { showRepeat = !showRepeat }) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     isError = shownError != null,
                     supportingText = shownError?.let { { Text(it) } },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                TextButton(onClick = { show = !show }) {
-                    Text(if (show) tr("Ocultar las contraseñas") else tr("Mostrar las contraseñas"))
-                }
             }
         },
         confirmButton = {
@@ -1915,6 +1918,7 @@ private fun EmailCard(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.size(8.dp))
+        var showPassword by rememberPasswordVisible()
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
@@ -1924,7 +1928,8 @@ private fun EmailCard(
             },
             singleLine = true,
             enabled = !state.notifyBusy,
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = passwordTransformation(showPassword),
+            trailingIcon = { PasswordVisibilityToggle(showPassword, { showPassword = !showPassword }, enabled = !state.notifyBusy) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.fillMaxWidth(),
         )

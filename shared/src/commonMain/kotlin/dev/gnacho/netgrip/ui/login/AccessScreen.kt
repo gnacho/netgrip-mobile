@@ -36,12 +36,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.domain.sites.TransportRules
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.UiState
 import dev.gnacho.netgrip.i18n.tr
+import dev.gnacho.netgrip.ui.common.PasswordVisibilityToggle
+import dev.gnacho.netgrip.ui.common.passwordTransformation
+import dev.gnacho.netgrip.ui.common.rememberPasswordVisible
 
 @Composable
 fun AccessScreen(target: LoginTarget, viewModel: SessionViewModel, onBack: () -> Unit) {
@@ -130,12 +132,14 @@ fun AccessScreen(target: LoginTarget, viewModel: SessionViewModel, onBack: () ->
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             )
             Spacer(Modifier.height(14.dp))
+            var showPassword by rememberPasswordVisible()
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
                 label = { Text(tr("Contraseña")) },
                 enabled = !loading,
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = passwordTransformation(showPassword),
+                trailingIcon = { PasswordVisibilityToggle(showPassword, { showPassword = !showPassword }, enabled = !loading) },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,
                     capitalization = KeyboardCapitalization.None,

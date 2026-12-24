@@ -47,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.data.dto.GuestConfigRequest
@@ -78,6 +77,9 @@ import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
 import dev.gnacho.netgrip.ui.common.SegmentedControl
 import dev.gnacho.netgrip.ui.common.Tone
+import dev.gnacho.netgrip.ui.common.PasswordVisibilityToggle
+import dev.gnacho.netgrip.ui.common.passwordTransformation
+import dev.gnacho.netgrip.ui.common.rememberPasswordVisible
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.netGrip
 import dev.gnacho.netgrip.i18n.tr
@@ -510,6 +512,7 @@ private fun WifiEditSheet(
                 },
             )
 
+            var showKey by rememberPasswordVisible()
             OutlinedTextField(
                 value = key,
                 onValueChange = { key = it.take(63) },
@@ -518,7 +521,8 @@ private fun WifiEditSheet(
                     Text(if (current?.hasKey == true) tr("Sin cambios") else tr("Sin clave"))
                 },
                 singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = passwordTransformation(showKey),
+                trailingIcon = { PasswordVisibilityToggle(showKey, { showKey = !showKey }) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 isError = keyError != null,
                 supportingText = {
@@ -945,6 +949,7 @@ private fun GuestSheet(
                 isError = enabled && configError != null && ssid.trim().isEmpty(),
                 modifier = Modifier.fillMaxWidth(),
             )
+            var showKey by rememberPasswordVisible()
             OutlinedTextField(
                 value = key,
                 onValueChange = { key = it.take(63) },
@@ -953,7 +958,8 @@ private fun GuestSheet(
                     Text(if (keyRequired) tr("Obligatoria al activarla") else tr("Sin cambios"))
                 },
                 singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = passwordTransformation(showKey),
+                trailingIcon = { PasswordVisibilityToggle(showKey, { showKey = !showKey }) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 isError = enabled && configError?.let { it.contains("clave", true) || it.contains("key", true) } == true,
                 supportingText = {
@@ -1107,13 +1113,15 @@ private fun IoTSheet(
                 isError = enabled && configError != null && ssid.trim().isEmpty(),
                 modifier = Modifier.fillMaxWidth(),
             )
+            var showKey by rememberPasswordVisible()
             OutlinedTextField(
                 value = key,
                 onValueChange = { key = it.take(63) },
                 label = { Text(tr("Clave")) },
                 placeholder = { Text(tr("Obligatoria al activarla")) },
                 singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = passwordTransformation(showKey),
+                trailingIcon = { PasswordVisibilityToggle(showKey, { showKey = !showKey }) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 isError = enabled && configError?.let { it.contains("clave", true) || it.contains("key", true) } == true,
                 supportingText = {
