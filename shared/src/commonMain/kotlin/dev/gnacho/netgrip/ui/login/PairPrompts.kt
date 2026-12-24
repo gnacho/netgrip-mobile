@@ -28,6 +28,7 @@ import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.UiState
 import dev.gnacho.netgrip.presentation.localNetworkPermissionMessage
 import dev.gnacho.netgrip.i18n.tr
+import dev.gnacho.netgrip.ui.common.CertificateChangedDialog
 
 /**
  * Dialogos del acceso que pueden aparecer con cualquier pantalla delante:
@@ -237,6 +238,10 @@ internal fun CertificateConfirmationDialog(
     onCancel: () -> Unit,
 ) {
     val confirmation = state as? UiState.CertificateConfirmation ?: return
+    confirmation.previousFingerprint?.let { previous ->
+        CertificateChangedDialog(confirmation.host, previous, confirmation.fingerprint, onConfirm, onCancel)
+        return
+    }
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(tr("Confirmar certificado desconocido")) },

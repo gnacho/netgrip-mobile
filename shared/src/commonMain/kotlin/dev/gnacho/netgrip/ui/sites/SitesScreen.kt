@@ -276,7 +276,7 @@ fun DevicesListScreen(
                                     when (result) {
                                         ConnectResult.Ok -> onOpened()
                                         is ConnectResult.Certificate ->
-                                            certificate = CertificatePrompt(device, result.host, result.fingerprint)
+                                            certificate = CertificatePrompt(device, result.host, result.fingerprint, result.previousFingerprint)
                                         is ConnectResult.Failure -> connecting = device
                                         // El aviso de HTTP sin identificar y el del permiso de red local
                                         // los pinta SessionDialogs.
@@ -368,6 +368,7 @@ fun DevicesListScreen(
         CertificateDialog(
             host = prompt.host,
             fingerprint = prompt.fingerprint,
+            previousFingerprint = prompt.previousFingerprint,
             onDismiss = { certificate = null },
             onConfirm = {
                 certificate = null
@@ -378,7 +379,7 @@ fun DevicesListScreen(
                     when (result) {
                         ConnectResult.Ok -> onOpened()
                         is ConnectResult.Certificate ->
-                            certificate = CertificatePrompt(prompt.device, result.host, result.fingerprint)
+                            certificate = CertificatePrompt(prompt.device, result.host, result.fingerprint, result.previousFingerprint)
                         is ConnectResult.Failure -> connecting = prompt.device
                         // El aviso de HTTP sin identificar y el del permiso de red local
                         // los pinta SessionDialogs.
@@ -395,6 +396,7 @@ private data class CertificatePrompt(
     val device: SavedDevice,
     val host: String,
     val fingerprint: String,
+    val previousFingerprint: String? = null,
 )
 
 @Composable

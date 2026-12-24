@@ -37,7 +37,7 @@ On the first run after upgrading, `SiteStore.load()` reads the previous single `
 - A device always belongs to the network that contains it. Connecting from the login screen selects that network, not the one that happened to be active.
 - The first network is called "Mi red" and is not renamed automatically. The device chip shows the router hostname, so the two labels stay distinct.
 - Deleting a network removes its devices from the app only. The routers are untouched.
-- A device with a changed certificate is never contacted again automatically; the error is shown and the credential dialog asks for confirmation of the new fingerprint.
+- A device with a changed certificate is never contacted again automatically; a dialog shows the saved and the new fingerprint and only "Trust the new one" replaces the pin and retries.
 - An empty fleet accuses nobody. A panel with no fleet configured and a fleet that has just been emptied read the same, so no saved router is marked as gone from an empty answer.
 - A node is never moved onto an address that another saved router already occupies. Two devices on the same host is worse than one stale address, and that case needs a person to look at it.
 - A router with no node id that the fleet does not mention is never touched: it was added by hand and is not this sync's business.

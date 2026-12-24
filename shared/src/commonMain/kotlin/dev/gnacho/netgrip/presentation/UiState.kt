@@ -12,5 +12,13 @@ sealed interface UiState {
     /** El sistema no deja hablar con la red local: falta su permiso. */
     data object LocalNetworkDenied : UiState
     data class RateLimited(val retryAfterSeconds: Long?) : UiState
-    data class CertificateConfirmation(val host: String, val fingerprint: String) : UiState
+    /**
+     * Huella a confirmar. Con [previousFingerprint] no es un certificado
+     * nuevo sino uno que sustituye al guardado para ese host.
+     */
+    data class CertificateConfirmation(
+        val host: String,
+        val fingerprint: String,
+        val previousFingerprint: String? = null,
+    ) : UiState
 }

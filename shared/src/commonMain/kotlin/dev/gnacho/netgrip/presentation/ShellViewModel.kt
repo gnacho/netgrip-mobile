@@ -3252,7 +3252,8 @@ class ShellViewModel(
             ?: tr("El router limita las peticiones")
         is ApiResult.HttpError -> ServerErrorText.describe(result)
         ApiResult.Unreachable -> tr("No se puede alcanzar el router")
-        is ApiResult.CertificateChanged -> tr("El certificado de {0} ha cambiado", result.host)
+        is ApiResult.CertificateChanged ->
+            tr("El certificado de {0} ha cambiado. Vuelve a abrir el router para revisar la nueva huella.", result.host)
         is ApiResult.CertificateUnsupported -> result.message
         is ApiResult.Unknown -> result.message ?: tr("Error desconocido")
     }

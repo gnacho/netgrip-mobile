@@ -13,6 +13,8 @@ import java.security.KeyStore
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -59,12 +61,59 @@ class AndroidEndpointProbeTlsTest {
             second.close()
         }
     }
+
+    @Test
+    fun aCaValidCertificateForAnotherNameAsksForTheFingerprint() = runTest {
+        // Como un router con un certificado de Let's Encrypt para su dominio
+        // al que se entra por IP: la cadena es valida pero el nombre no.
+        val storage = TlsStorage()
+        val store = CertificateFingerprintStore(storage)
+        val server = temporaryHttpsServer(subjectAltName = "dns:router.example.org")
+        try {
+            server.start()
+            val transport = AndroidEndpointProbeTransport(systemTrust = { server.trustManager })
+            val unknown = DefaultEndpointProbe(storage, transport = transport).probe(server.baseUrl)
+
+            val confirmation = assertIs<EndpointProbeResult.CertificateConfirmationRequired>(unknown)
+            assertEquals("127.0.0.1", confirmation.host)
+            assertEquals(0, server.requests.get())
+
+            val pin = store.save(confirmation.host, confirmation.fingerprint)
+            val pinned = DefaultEndpointProbe(storage, transport = transport).probe(server.baseUrl)
+            assertIs<EndpointProbeResult.Resolved>(pinned)
+            assertEquals(1, server.requests.get())
+
+            val login = NetGripApi(androidEngine(pin, systemTrust = server.trustManager), server.baseUrl)
+                .login("root", "test-password")
+            assertIs<ApiResult.Unauthorized>(login)
+            assertEquals(2, server.requests.get())
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun aCaValidCertificateForAnotherNameIsRejectedWithoutPin() = runTest {
+        val server = temporaryHttpsServer(subjectAltName = "dns:router.example.org")
+        try {
+            server.start()
+            val login = NetGripApi(
+                androidEngine(null, probeHost = "127.0.0.1", systemTrust = server.trustManager),
+                server.baseUrl,
+            ).login("root", "test-password")
+            assertIs<ApiResult.Unreachable>(login)
+            assertEquals(0, server.requests.get())
+        } finally {
+            server.close()
+        }
+    }
 }
 
 private class TemporaryHttpsServer(
     private val directory: Path,
     private val server: HttpsServer,
     val requests: AtomicInteger,
+    val trustManager: X509TrustManager,
 ) {
     val baseUrl: String = "https://127.0.0.1:${server.address.port}"
 
@@ -76,11 +125,11 @@ private class TemporaryHttpsServer(
     }
 }
 
-private fun temporaryHttpsServer(): TemporaryHttpsServer {
+private fun temporaryHttpsServer(subjectAltName: String? = null): TemporaryHttpsServer {
     val directory = Files.createTempDirectory("netgrip-mobile-tls-test")
     return try {
         val keyStorePath = directory.resolve("temporary.p12")
-        generateTemporaryCertificate(directory, keyStorePath)
+        generateTemporaryCertificate(directory, keyStorePath, subjectAltName)
         val password = TEST_KEYSTORE_PASSWORD.toCharArray()
         val keyStore = KeyStore.getInstance("PKCS12")
         Files.newInputStream(keyStorePath).use { keyStore.load(it, password) }
@@ -95,32 +144,41 @@ private fun temporaryHttpsServer(): TemporaryHttpsServer {
                 params.setSSLParameters(sslContext.defaultSSLParameters)
             }
         }
-        server.createContext("/api/me") { exchange ->
-            requests.incrementAndGet()
-            exchange.sendResponseHeaders(401, -1)
-            exchange.close()
+        listOf("/api/me", "/api/login").forEach { path ->
+            server.createContext(path) { exchange ->
+                requests.incrementAndGet()
+                exchange.sendResponseHeaders(401, -1)
+                exchange.close()
+            }
         }
-        TemporaryHttpsServer(directory, server, requests)
+        // El propio certificado como raiz de confianza: hace de CA del sistema.
+        val trustFactory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        trustFactory.init(keyStore)
+        val trustManager = trustFactory.trustManagers.filterIsInstance<X509TrustManager>().first()
+        TemporaryHttpsServer(directory, server, requests, trustManager)
     } catch (error: Throwable) {
         directory.toFile().deleteRecursively()
         throw error
     }
 }
 
-private fun generateTemporaryCertificate(directory: Path, keyStorePath: Path) {
+private fun generateTemporaryCertificate(directory: Path, keyStorePath: Path, subjectAltName: String?) {
     val keytool = Path.of(System.getProperty("java.home"), "bin", "keytool").toString()
+    val extensions = subjectAltName?.let { listOf("-ext", "SAN=$it") }.orEmpty()
     val process = ProcessBuilder(
-        keytool,
-        "-genkeypair",
-        "-alias", "temporary",
-        "-keyalg", "RSA",
-        "-keysize", "2048",
-        "-validity", "1",
-        "-dname", "CN=temporary-router",
-        "-keystore", keyStorePath.toString(),
-        "-storetype", "PKCS12",
-        "-storepass", TEST_KEYSTORE_PASSWORD,
-        "-keypass", TEST_KEYSTORE_PASSWORD,
+        listOf(
+            keytool,
+            "-genkeypair",
+            "-alias", "temporary",
+            "-keyalg", "RSA",
+            "-keysize", "2048",
+            "-validity", "1",
+            "-dname", "CN=temporary-router",
+            "-keystore", keyStorePath.toString(),
+            "-storetype", "PKCS12",
+            "-storepass", TEST_KEYSTORE_PASSWORD,
+            "-keypass", TEST_KEYSTORE_PASSWORD,
+        ) + extensions,
     ).directory(directory.toFile()).redirectErrorStream(true).start()
     val output = process.inputStream.bufferedReader().use { it.readText() }
     check(process.waitFor() == 0) { "keytool failed: $output" }
