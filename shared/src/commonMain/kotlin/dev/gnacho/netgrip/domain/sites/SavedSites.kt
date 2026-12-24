@@ -70,6 +70,11 @@ data class SavedNetwork(
      * libre: no cambia como conecta la app, sirve para no tener que recordarlo.
      */
     val note: String = "",
+    /**
+     * Id del dispositivo que es el maestro de la flota de esta red, segun el
+     * ultimo GET /api/fleet. Vacio si no se sabe o la flota no tiene maestro.
+     */
+    val fleetManagerId: String = "",
 )
 
 /** Estado persistido del selector de red y dispositivo. */
@@ -114,7 +119,12 @@ data class SavedSites(
 
     fun withoutDevice(networkId: String, deviceId: String): SavedSites {
         val target = network(networkId) ?: return this
-        return withNetwork(target.copy(devices = target.devices.filterNot { it.id == deviceId }))
+        return withNetwork(
+            target.copy(
+                devices = target.devices.filterNot { it.id == deviceId },
+                fleetManagerId = target.fleetManagerId.takeIf { it != deviceId }.orEmpty(),
+            ),
+        )
             .let { if (it.currentDeviceId == deviceId) it.copy(currentDeviceId = null) else it }
     }
 }

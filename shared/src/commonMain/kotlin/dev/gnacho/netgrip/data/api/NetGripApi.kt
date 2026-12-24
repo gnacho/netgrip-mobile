@@ -34,6 +34,16 @@ import dev.gnacho.netgrip.data.dto.FleetRebootRequest
 import dev.gnacho.netgrip.data.dto.FleetNodeDto
 import dev.gnacho.netgrip.data.dto.FleetPairRequest
 import dev.gnacho.netgrip.data.dto.FleetPairResponse
+import dev.gnacho.netgrip.data.dto.FleetClaimConfirmRequest
+import dev.gnacho.netgrip.data.dto.FleetClaimDto
+import dev.gnacho.netgrip.data.dto.FleetClaimRequest
+import dev.gnacho.netgrip.data.dto.FleetHandoverDto
+import dev.gnacho.netgrip.data.dto.FleetHandoverRequest
+import dev.gnacho.netgrip.data.dto.FleetEmptyRequest
+import dev.gnacho.netgrip.data.dto.FleetLeaveDto
+import dev.gnacho.netgrip.data.dto.FleetMemberTakeoverRequest
+import dev.gnacho.netgrip.data.dto.FleetTakeoverDto
+import dev.gnacho.netgrip.data.dto.FleetTakeoverRequest
 import dev.gnacho.netgrip.data.dto.FleetPeersDto
 import dev.gnacho.netgrip.data.dto.FleetStatusResponse
 import dev.gnacho.netgrip.data.dto.EmailDto
@@ -496,22 +506,73 @@ class NetGripApi(
         }
 
     /**
-     * POST /api/fleet/pair: el gateway emite un token por nodo con la
-     * contrasena de flota que ya guarda. Solo vale con sesion de propietario.
+     * POST /api/fleet/pair: el maestro emite un token por nodo con la
+     * contrasena de flota que ya guarda. Con [role] owner hace falta el token
+     * de propietario; nunca salta el bloqueo del movil ([interactive] false
+     * por defecto): la flota se sincroniza sola cada minuto.
      */
-    suspend fun fleetPair(ids: List<String> = emptyList(), name: String = "netgrip-mobile"): ApiResult<FleetPairResponse> =
+    suspend fun fleetPair(
+        ids: List<String> = emptyList(),
+        name: String = "netgrip-mobile",
+        role: String = "owner",
+        interactive: Boolean = false,
+    ): ApiResult<FleetPairResponse> =
         postJson(
             "/api/fleet/pair",
-            // Propietario: el gateway ya lo es y guarda la contrasena de cada
-            // nodo. Con solo lectura, editar un nodo pediria contrasena.
-            FleetPairRequest(ids = ids, name = name, role = "owner"),
+            FleetPairRequest(ids = ids, name = name, role = role),
             longRunning = true,
-            // La flota se sincroniza sola cada minuto: nunca salta el bloqueo
-            // del movil por ella.
-            interactive = false,
+            interactive = interactive,
         ) {
             json.decodeFromJsonElement(it)
         }
+
+    /**
+     * POST /api/fleet/pair con role viewer y la credencial de LECTURA: el
+     * maestro acepta un token viewer aqui (netgrip#1495) y devuelve tokens
+     * viewer. No toca el token owner, asi que no pide nada. Un panel anterior
+     * contesta 403 a un viewer.
+     */
+    suspend fun fleetPairViewer(ids: List<String>, name: String): ApiResult<FleetPairResponse> =
+        postJson(
+            "/api/fleet/pair",
+            FleetPairRequest(ids = ids, name = name, role = "viewer"),
+            longRunning = true,
+            readSession = true,
+        ) {
+            json.decodeFromJsonElement(it)
+        }
+
+    /**
+     * POST /api/fleet/takeover: con el maestro caido, este router toma la
+     * gestion tras su claim. Los miembros siguen al viejo hasta que se
+     * introduce su contrasena ([fleetTakeOverMember]).
+     */
+    suspend fun fleetTakeover(code: String, confirm: String): ApiResult<FleetTakeoverDto> =
+        postJson("/api/fleet/takeover", FleetTakeoverRequest(code, confirm)) { json.decodeFromJsonElement(it) }
+
+    /** POST /api/fleet/address con password, en el maestro: toma un miembro. */
+    suspend fun fleetTakeOverMember(request: FleetMemberTakeoverRequest): ApiResult<FleetStatusResponse> =
+        postJson("/api/fleet/address", request, longRunning = true) { json.decodeFromJsonElement(it) }
+
+    /** POST /api/fleet/leave: un maestro sustituido pasa a miembro. */
+    suspend fun fleetLeave(): ApiResult<FleetLeaveDto> =
+        postJson("/api/fleet/leave", FleetEmptyRequest()) { json.decodeFromJsonElement(it) }
+
+    /** POST /api/fleet/claim: este router pide ser el maestro y da un codigo. */
+    suspend fun fleetClaim(fromAddress: String = ""): ApiResult<FleetClaimDto> =
+        postJson("/api/fleet/claim", FleetClaimRequest(fromAddress)) { json.decodeFromJsonElement(it) }
+
+    /** POST /api/fleet/claim/confirm: flota sin maestro, segundo paso en el mismo router. */
+    suspend fun fleetClaimConfirm(code: String): ApiResult<FleetStatusResponse> =
+        postJson("/api/fleet/claim/confirm", FleetClaimConfirmRequest(code)) { json.decodeFromJsonElement(it) }
+
+    /**
+     * POST /api/fleet/handover, en el maestro actual: entrega la flota al
+     * router que hizo el claim. El maestro habla con el otro router, por eso
+     * va con el plazo largo.
+     */
+    suspend fun fleetHandover(request: FleetHandoverRequest): ApiResult<FleetHandoverDto> =
+        postJson("/api/fleet/handover", request, longRunning = true) { json.decodeFromJsonElement(it) }
 
     /** GET /api/fleet/discovered: peers que se anuncian y no estan adoptados. */
     suspend fun fleetDiscovered(): ApiResult<FleetPeersDto> =
@@ -1072,12 +1133,19 @@ class NetGripApi(
         body: B,
         longRunning: Boolean = false,
         interactive: Boolean = true,
+        readSession: Boolean = false,
         crossinline decode: (JsonElement) -> T,
     ): ApiResult<T> = safeCall {
-        readOnlyRefusal<T>()?.let { return@safeCall it }
-        val auth = when (val resolved = writeAuth(interactive)) {
-            is WriteAuth.Stop -> return@safeCall resolved.result
-            is WriteAuth.Use -> resolved
+        // readSession: la unica escritura que el router acepta con la
+        // credencial de lectura (emparejar viewers de la flota).
+        val auth = if (readSession) {
+            WriteAuth.Use(null)
+        } else {
+            readOnlyRefusal<T>()?.let { return@safeCall it }
+            when (val resolved = writeAuth(interactive)) {
+                is WriteAuth.Stop -> return@safeCall resolved.result
+                is WriteAuth.Use -> resolved
+            }
         }
         val response = client.post("$baseUrl$path") {
             contentType(ContentType.Application.Json)

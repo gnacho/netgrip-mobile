@@ -338,6 +338,7 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
                         DeviceRow(
                             device = device,
                             selected = device.id == current?.id,
+                            manager = device.id == network.fleetManagerId,
                             issue = viewModel.pairIssues[device.id],
                             onSelect = {
                                 scope.launch {
@@ -465,6 +466,7 @@ private data class DeviceCertificatePrompt(
 private fun DeviceRow(
     device: SavedDevice,
     selected: Boolean,
+    manager: Boolean,
     issue: FleetPairRules.Issue?,
     onSelect: () -> Unit,
     onRemove: () -> Unit,
@@ -517,6 +519,9 @@ private fun DeviceRow(
                         )
                     }
                 }
+            }
+            if (manager) {
+                Pill(tr("Maestro"), Tone.ACCENT, dot = false)
             }
             device.role.takeIf { it.isNotBlank() }?.let { role ->
                 Pill(role.uppercase(), if (selected) Tone.ACCENT else Tone.NEUTRAL, dot = false)

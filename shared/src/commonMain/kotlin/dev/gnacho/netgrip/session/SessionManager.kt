@@ -145,6 +145,12 @@ class SessionManager(
         if (access.has(profileName)) {
             access.settle(profileName)
             api.useTokens(current, access.credentialsFor(profileName))
+            return
+        }
+        // Router de la flota que aun lee con viewer: se trata como de
+        // propietario y la primera escritura consigue su token owner.
+        if (access.isAwaitingOwner(profileName)) {
+            api.useTokens(current, access.credentialsFor(profileName))
         }
     }
 

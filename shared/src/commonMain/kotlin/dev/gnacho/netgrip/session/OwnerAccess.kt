@@ -83,6 +83,18 @@ class OwnerAccess(
     /** La pone la Activity: sin ella no se puede pedir el bloqueo. */
     var unlocker: DeviceUnlocker? = null
 
+    /**
+     * Se llama tras cada desbloqueo correcto. La app lo usa para pedir al
+     * maestro de la flota los tokens owner que faltan sin un segundo aviso.
+     */
+    var onUnlocked: (() -> Unit)? = null
+
+    /**
+     * Consigue el token owner de un router de la flota que aun lee con viewer
+     * (ver [markAwaitingOwner]). Se llama con el movil ya desbloqueado.
+     */
+    var upgrader: (suspend (deviceId: String) -> Unit)? = null
+
     private val mutex = Mutex()
     private var unlockedAt: Long? = null
 
@@ -108,6 +120,7 @@ class OwnerAccess(
 
     /** Guarda el token owner en el almacen que toque segun la proteccion. */
     suspend fun save(deviceId: String, token: String) {
+        clearAwaitingOwner(deviceId)
         if (protectionActive() && vault.save(vaultKey(deviceId), token)) {
             storage.delete(plainKey(deviceId))
             return
@@ -119,7 +132,34 @@ class OwnerAccess(
     suspend fun delete(deviceId: String) {
         storage.delete(plainKey(deviceId))
         vault.delete(vaultKey(deviceId))
+        clearAwaitingOwner(deviceId)
     }
+
+    /**
+     * Routers de una flota que entraron con un token viewer y esperan su
+     * token owner. Se consigue en el siguiente desbloqueo, o antes de la
+     * primera escritura en ese router.
+     */
+    suspend fun awaitingOwner(): Set<String> =
+        storage.read(KEY_AWAITING)?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+
+    suspend fun isAwaitingOwner(deviceId: String): Boolean = deviceId in awaitingOwner()
+
+    suspend fun markAwaitingOwner(deviceId: String) {
+        val current = awaitingOwner()
+        if (deviceId in current) return
+        storage.save(KEY_AWAITING, (current + deviceId).joinToString(","))
+    }
+
+    suspend fun clearAwaitingOwner(deviceId: String) {
+        val current = awaitingOwner()
+        if (deviceId !in current) return
+        val next = current - deviceId
+        if (next.isEmpty()) storage.delete(KEY_AWAITING) else storage.save(KEY_AWAITING, next.joinToString(","))
+    }
+
+    /** True si ahora mismo se puede usar un token owner sin pedir el bloqueo. */
+    suspend fun usableWithoutPrompt(): Boolean = !protectionActive() || unlockedRecently()
 
     /**
      * Pasa al almacen protegido un token que esta en el normal, si la
@@ -131,9 +171,29 @@ class OwnerAccess(
         if (vault.save(vaultKey(deviceId), plain)) storage.delete(plainKey(deviceId))
     }
 
-    /** Las credenciales de escritura de un router, para [NetGripApi.useTokens]. */
+    /**
+     * Las credenciales de escritura de un router, para [NetGripApi.useTokens].
+     * Si es un router de la flota sin token owner todavia, una escritura
+     * pedida por el usuario desbloquea, lo consigue a traves del maestro y
+     * escribe, en vez de fallar.
+     */
     fun credentialsFor(deviceId: String): WriteCredentials =
-        WriteCredentials { interactive -> ownerToken(deviceId, interactive) }
+        WriteCredentials { interactive ->
+            val grant = ownerToken(deviceId, interactive)
+            if (grant != WriteGrant.Missing || !interactive) return@WriteCredentials grant
+            val upgrade = upgrader ?: return@WriteCredentials grant
+            if (!isAwaitingOwner(deviceId)) return@WriteCredentials grant
+            if (protectionActive() && !unlockedRecently()) {
+                mutex.withLock { unlockGrant(requestUnlock()) }?.let { return@WriteCredentials it }
+            }
+            upgrade(deviceId)
+            when (val after = ownerToken(deviceId, interactive)) {
+                WriteGrant.Missing -> WriteGrant.Refused(
+                    tr("No se pudo conseguir el permiso de cambios de este router a través del maestro de la flota."),
+                )
+                else -> after
+            }
+        }
 
     /** La app paso a segundo plano: la proxima escritura vuelve a pedir el bloqueo. */
     fun onBackground() {
@@ -252,7 +312,10 @@ class OwnerAccess(
         } finally {
             authenticating = false
         }
-        if (result == UnlockResult.Ok) unlockedAt = nowMillis()
+        if (result == UnlockResult.Ok) {
+            unlockedAt = nowMillis()
+            onUnlocked?.invoke()
+        }
         return result
     }
 
@@ -264,6 +327,7 @@ class OwnerAccess(
         /** Cinco minutos: lo que dura el desbloqueo si la app no se cierra. */
         const val UNLOCK_WINDOW_MILLIS = 5 * 60 * 1000L
         private const val KEY_PROTECT = "auth.protect.writes"
+        private const val KEY_AWAITING = "fleet.awaiting.owner"
         private const val ON = "on"
         private const val OFF = "off"
 

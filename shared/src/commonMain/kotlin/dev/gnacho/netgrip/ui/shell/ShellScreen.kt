@@ -636,6 +636,7 @@ private fun TabContent(
                         networks = sessionViewModel.networks,
                         currentNetworkId = sessionViewModel.currentNetworkId,
                         onAdoptDevice = sessionViewModel::addAdoptedDevice,
+                        session = sessionViewModel,
                     )
                     ShellTab.SNAPSHOTS -> SnapshotsScreen(viewModel)
                     ShellTab.STORAGE -> StorageScreen(viewModel)

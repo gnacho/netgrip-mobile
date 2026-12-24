@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 
 private const val GO_ERROR_PREFIX = "{\"error\":\""
 private const val GO_ERROR_SUFFIX = "\"}"
@@ -38,7 +39,9 @@ internal fun parseHttpError(code: Int, body: String?): ApiResult.HttpError {
         val message = (element["error"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
         val rolledBack = (element["rolled_back"] as? JsonPrimitive)?.booleanOrNull
         val state = element["state"]?.takeIf { it !is JsonNull }
-        return ApiResult.HttpError(code, message, rolledBack, state)
+        val problem = (element["problem"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        val peerStatus = (element["peer_status"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
+        return ApiResult.HttpError(code, message, rolledBack, state, problem, peerStatus)
     }
     if (element != null) return ApiResult.HttpError(code)
     // El {"error":"..."} de http.Error con comillas sin escapar dentro.

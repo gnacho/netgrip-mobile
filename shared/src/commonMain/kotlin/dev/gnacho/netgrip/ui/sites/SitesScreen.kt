@@ -263,6 +263,7 @@ fun DevicesListScreen(
                     DeviceCard(
                         device = device,
                         selected = device.id == current?.id,
+                        manager = device.id == network.fleetManagerId,
                         busy = busyId == device.id,
                         issue = pairIssues[device.id],
                         onOpen = {
@@ -526,6 +527,7 @@ private fun NetworkCard(
 private fun DeviceCard(
     device: SavedDevice,
     selected: Boolean,
+    manager: Boolean,
     busy: Boolean,
     issue: FleetPairRules.Issue?,
     onOpen: () -> Unit,
@@ -555,6 +557,9 @@ private fun DeviceCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (manager) {
+                        Pill(tr("Maestro"), Tone.ACCENT, dot = false)
+                    }
                     device.role.takeIf { it.isNotBlank() }?.let { role ->
                         Pill(role.uppercase(), Tone.NEUTRAL, dot = false)
                     }

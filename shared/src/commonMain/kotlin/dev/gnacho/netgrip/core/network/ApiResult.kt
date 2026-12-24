@@ -19,6 +19,10 @@ sealed interface ApiResult<out T> {
         val message: String? = null,
         val rolledBack: Boolean? = null,
         val state: JsonElement? = null,
+        /** Causa en una palabra cuando el router la manda (traspaso de la flota). */
+        val problem: String? = null,
+        /** Lo que contesto el otro router, si el fallo vino de el. */
+        val peerStatus: Int? = null,
     ) : ApiResult<Nothing>
     data object Unreachable : ApiResult<Nothing>
     data class CertificateChanged(
