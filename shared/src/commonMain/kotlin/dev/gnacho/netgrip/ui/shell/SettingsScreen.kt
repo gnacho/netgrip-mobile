@@ -80,6 +80,7 @@ import dev.gnacho.netgrip.i18n.Lang
 import dev.gnacho.netgrip.data.dto.UpdateCheckDto
 import dev.gnacho.netgrip.presentation.AppUpdateViewModel
 import dev.gnacho.netgrip.presentation.ConnectResult
+import dev.gnacho.netgrip.presentation.DeviceAccess
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.SettingsState
 import dev.gnacho.netgrip.presentation.ShellViewModel
@@ -160,6 +161,7 @@ fun SettingsScreen(
             item { AppCard(appBuild) }
             item { DeviceCard(state.board) }
             item { AppDeviceCard(session, baseUrl) }
+            item { WriteProtectionCard(session) }
             item { ModeCard(state.mode) }
             item { AccessCard(state.access) }
             item {
@@ -1956,6 +1958,74 @@ private fun EmailCard(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f),
             ) { Text(tr("Guardar")) }
+        }
+    }
+}
+
+/**
+ * Como entra la app en el router y el interruptor de la proteccion de los
+ * cambios con el bloqueo del movil. Las lecturas no piden nada; los cambios
+ * piden la huella, la cara o el PIN del movil si la proteccion esta activa.
+ */
+@Composable
+private fun WriteProtectionCard(session: SessionViewModel) {
+    LaunchedEffect(session.api) { session.refreshAccess() }
+    val lock = session.lockAvailable
+    val protecting = session.protectionWanted && lock
+    NetGripCard(
+        eyebrow = tr("Seguridad"),
+        title = tr("Acceso de este móvil"),
+        icon = NetGripIcons.Shield,
+        iconTone = if (protecting) Tone.SUCCESS else Tone.WARN,
+    ) {
+        when (session.access) {
+            DeviceAccess.TOKENS_PROTECTED, DeviceAccess.TOKENS -> {
+                InfoRow(tr("Lectura"), tr("Lectura sin contraseña"))
+                InfoRow(
+                    tr("Cambios"),
+                    if (session.access == DeviceAccess.TOKENS_PROTECTED) {
+                        tr("Cambios protegidos con el bloqueo del móvil")
+                    } else {
+                        tr("Cambios sin pedir nada")
+                    },
+                )
+            }
+            DeviceAccess.COOKIE -> Text(
+                tr("Sesión con contraseña: el router la cierra a las 12 horas. Al volver a entrar, la app la cambia por tokens que no caducan si el router los admite."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            DeviceAccess.OWNER_TOKEN -> Text(
+                tr("Token de propietario de un enlace. Se pasará al almacén protegido en la próxima conexión."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            DeviceAccess.VIEWER -> InfoRow(tr("Lectura"), tr("Solo lectura"))
+            DeviceAccess.NONE -> Unit
+        }
+        Spacer(Modifier.size(10.dp))
+        ToggleRow(
+            title = tr("Proteger los cambios con el bloqueo del móvil (recomendado)"),
+            subtitle = if (lock) {
+                tr("Pide la huella, la cara o el PIN del móvil antes de cambiar el router. Vale 5 minutos o hasta salir de la app.")
+            } else {
+                tr("Este móvil no tiene bloqueo de pantalla, así que los cambios no piden nada. Pon un PIN, patrón o huella en los ajustes del sistema para activarla.")
+            },
+            checked = protecting,
+            onChange = session::setWriteProtection,
+            enabled = lock,
+        )
+        if (lock && !session.protectionWanted) {
+            Spacer(Modifier.size(8.dp))
+            Banner(tr("Protección apagada: cualquiera con el móvil desbloqueado puede cambiar el router."), Tone.WARN)
+        }
+        session.protectionNotice?.let { notice ->
+            Spacer(Modifier.size(8.dp))
+            Text(
+                notice,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

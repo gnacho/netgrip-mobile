@@ -111,6 +111,8 @@ class PairingViewModelTest {
                 val json = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                 when (path) {
                     "/api/whoami" -> respond("""{"role":"owner","name":"owner"}""", HttpStatusCode.OK, json)
+                    // Panel sin tokens: el owner del enlace se queda como esta.
+                    "/api/tokens" -> respond("""{"error":"not found"}""", HttpStatusCode.NotFound, json)
                     "/api/board" -> respond("""{"hostname":"casa"}""", HttpStatusCode.OK, json)
                     "/api/mode" -> respond("""{}""", HttpStatusCode.OK, json)
                     else -> {

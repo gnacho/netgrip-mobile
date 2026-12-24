@@ -1,12 +1,15 @@
 package dev.gnacho.netgrip.data.api
 
 import io.ktor.http.encodeURLParameter
+import io.ktor.http.encodeURLPathPart
 import dev.gnacho.netgrip.core.network.ApiResult
 import dev.gnacho.netgrip.core.network.CertificateChangedException
 import dev.gnacho.netgrip.core.network.SelfSignedCertificatesUnsupportedException
 import dev.gnacho.netgrip.core.network.UnknownCertificateException
 import dev.gnacho.netgrip.core.network.certificateValidationException
 import dev.gnacho.netgrip.data.dto.AccessDto
+import dev.gnacho.netgrip.data.dto.TokenCreatedDto
+import dev.gnacho.netgrip.data.dto.TokenRequest
 import dev.gnacho.netgrip.data.dto.BoardDto
 import dev.gnacho.netgrip.data.dto.ChangeJournalDto
 import dev.gnacho.netgrip.data.dto.ChangeUndoResponse
@@ -250,10 +253,65 @@ class NetGripApi(
         sessionCookie = cookie
     }
 
+    /**
+     * Token de propietario para las escrituras cuando las lecturas van con un
+     * token viewer. Null: las escrituras usan la misma sesion que las lecturas.
+     */
+    var writeCredentials: WriteCredentials? = null
+        private set
+
     /** Autentica con un token de dispositivo en vez de con cookie. */
     fun useToken(token: String) {
         bearerToken = token
         sessionCookie = null
+        writeCredentials = null
+    }
+
+    /**
+     * Lecturas con [readToken] (viewer, sin pedir nada) y escrituras con el
+     * token owner que da [writes]. El rol pasa a owner: la app puede escribir,
+     * aunque cada escritura pase antes por [writes].
+     */
+    fun useTokens(readToken: String, writes: WriteCredentials) {
+        bearerToken = readToken
+        sessionCookie = null
+        writeCredentials = writes
+        role = ROLE_OWNER
+    }
+
+    /**
+     * POST /api/tokens: emite un token de dispositivo. El texto del token
+     * solo viene en esta respuesta; el router guarda su hash.
+     */
+    suspend fun createToken(name: String, role: String): ApiResult<TokenCreatedDto> =
+        postJson("/api/tokens", TokenRequest(name = name, role = role)) { json.decodeFromJsonElement(it) }
+
+    /** DELETE /api/tokens/{name}: revoca un token de dispositivo. */
+    suspend fun deleteToken(name: String): ApiResult<Unit> = safeCall {
+        val auth = when (val resolved = writeAuth(interactive = true)) {
+            is WriteAuth.Stop -> return@safeCall resolved.result
+            is WriteAuth.Use -> resolved
+        }
+        val response = client.delete("$baseUrl/api/tokens/${name.encodeURLPathPart()}") { writeHeader(auth) }
+        when (response.status) {
+            HttpStatusCode.NoContent, HttpStatusCode.OK -> ApiResult.Ok(Unit)
+            HttpStatusCode.Unauthorized -> ApiResult.Unauthorized
+            HttpStatusCode.TooManyRequests -> ApiResult.RateLimited(retryAfter(response))
+            else -> httpError(response)
+        }
+    }
+
+    /**
+     * Cierra en el router la sesion de la cookie (POST /api/logout) y la
+     * olvida, sin tocar los tokens. Se usa tras cambiar la cookie por tokens:
+     * no se deja viva una sesion que nadie va a usar.
+     */
+    suspend fun dropCookieSession(cookie: String) {
+        if (sessionCookie == cookie) sessionCookie = null
+        safeCall {
+            client.post("$baseUrl/api/logout") { header(HttpHeaders.Cookie, cookie) }
+            ApiResult.Ok(Unit)
+        }
     }
 
     /** Quien es este cliente segun el router: owner o viewer. */
@@ -448,6 +506,9 @@ class NetGripApi(
             // nodo. Con solo lectura, editar un nodo pediria contrasena.
             FleetPairRequest(ids = ids, name = name, role = "owner"),
             longRunning = true,
+            // La flota se sincroniza sola cada minuto: nunca salta el bloqueo
+            // del movil por ella.
+            interactive = false,
         ) {
             json.decodeFromJsonElement(it)
         }
@@ -560,9 +621,13 @@ class NetGripApi(
      */
     suspend fun changePassword(current: String, next: String): ApiResult<Unit> = safeCall {
         readOnlyRefusal<Unit>()?.let { return@safeCall it }
+        val auth = when (val resolved = writeAuth(interactive = true)) {
+            is WriteAuth.Stop -> return@safeCall resolved.result
+            is WriteAuth.Use -> resolved
+        }
         val response = client.post("$baseUrl/api/password") {
             contentType(ContentType.Application.Json)
-            sessionHeader()
+            writeHeader(auth)
             setBody(PasswordChangeRequest(current, next))
         }
         when (response.status) {
@@ -657,8 +722,12 @@ class NetGripApi(
     /** DELETE /api/config/snapshot? Solo se llama con confirmacion. */
     suspend fun deleteSnapshot(id: String): ApiResult<Unit> = safeCall {
         readOnlyRefusal<Unit>()?.let { return@safeCall it }
+        val auth = when (val resolved = writeAuth(interactive = true)) {
+            is WriteAuth.Stop -> return@safeCall resolved.result
+            is WriteAuth.Use -> resolved
+        }
         val response = client.delete("$baseUrl/api/config/snapshot?id=${id.encodeURLParameter()}") {
-            sessionHeader()
+            writeHeader(auth)
         }
         when (response.status) {
             HttpStatusCode.NoContent, HttpStatusCode.OK -> ApiResult.Ok(Unit)
@@ -923,6 +992,7 @@ class NetGripApi(
         } finally {
             sessionCookie = null
             bearerToken = null
+            writeCredentials = null
             role = null
         }
         ApiResult.Ok(Unit)
@@ -946,7 +1016,11 @@ class NetGripApi(
     private suspend fun <T> deleteData(path: String, decode: (JsonElement) -> T): ApiResult<T> =
         safeCall {
             readOnlyRefusal<T>()?.let { return@safeCall it }
-            val response = client.delete("$baseUrl$path") { sessionHeader() }
+            val auth = when (val resolved = writeAuth(interactive = true)) {
+                is WriteAuth.Stop -> return@safeCall resolved.result
+                is WriteAuth.Use -> resolved
+            }
+            val response = client.delete("$baseUrl$path") { writeHeader(auth) }
             when (response.status) {
                 HttpStatusCode.OK -> ApiResult.Ok(decode(response.body<JsonElement>()))
                 HttpStatusCode.Unauthorized -> ApiResult.Unauthorized
@@ -960,6 +1034,35 @@ class NetGripApi(
         bearerToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
     }
 
+    /** Con que va una escritura: un token owner concreto o la sesion de lectura. */
+    private sealed interface WriteAuth {
+        data class Use(val ownerToken: String?) : WriteAuth
+        data class Stop(val result: ApiResult<Nothing>) : WriteAuth
+    }
+
+    /**
+     * Resuelve la credencial de una escritura. Sin [writeCredentials] (cookie,
+     * token owner de enlace sin proteger) va con la sesion de siempre.
+     */
+    private suspend fun writeAuth(interactive: Boolean): WriteAuth {
+        val provider = writeCredentials ?: return WriteAuth.Use(null)
+        return when (val grant = provider.ownerToken(interactive)) {
+            is WriteGrant.Token -> WriteAuth.Use(grant.token)
+            WriteGrant.Missing -> WriteAuth.Use(null)
+            WriteGrant.Cancelled -> WriteAuth.Stop(ApiResult.Cancelled)
+            is WriteGrant.Refused -> WriteAuth.Stop(ApiResult.Unknown(grant.message))
+        }
+    }
+
+    private fun HttpRequestBuilder.writeHeader(auth: WriteAuth.Use) {
+        val owner = auth.ownerToken
+        if (owner == null) {
+            sessionHeader()
+        } else {
+            header(HttpHeaders.Authorization, "Bearer $owner")
+        }
+    }
+
     /**
      * POST con cuerpo JSON y envelope de error. En un non-2xx se intenta
      * leer {"error":"..."} para poder mostrarlo tal cual.
@@ -968,12 +1071,17 @@ class NetGripApi(
         path: String,
         body: B,
         longRunning: Boolean = false,
+        interactive: Boolean = true,
         crossinline decode: (JsonElement) -> T,
     ): ApiResult<T> = safeCall {
         readOnlyRefusal<T>()?.let { return@safeCall it }
+        val auth = when (val resolved = writeAuth(interactive)) {
+            is WriteAuth.Stop -> return@safeCall resolved.result
+            is WriteAuth.Use -> resolved
+        }
         val response = client.post("$baseUrl$path") {
             contentType(ContentType.Application.Json)
-            sessionHeader()
+            writeHeader(auth)
             if (longRunning) {
                 timeout {
                     requestTimeoutMillis = LONG_WRITE_TIMEOUT_MILLIS
@@ -997,9 +1105,13 @@ class NetGripApi(
         crossinline decode: (JsonElement) -> T,
     ): ApiResult<T> = safeCall {
         readOnlyRefusal<T>()?.let { return@safeCall it }
+        val auth = when (val resolved = writeAuth(interactive = true)) {
+            is WriteAuth.Stop -> return@safeCall resolved.result
+            is WriteAuth.Use -> resolved
+        }
         val response = client.put("$baseUrl$path") {
             contentType(ContentType.Application.Json)
-            sessionHeader()
+            writeHeader(auth)
             setBody(body)
         }
         when (response.status) {
@@ -1062,6 +1174,8 @@ class NetGripApi(
         }
 
     companion object {
+        private const val ROLE_OWNER = "owner"
+
         /** El healthcheck de invitados e IoT sondea 75 veces, una por segundo. */
         const val LONG_WRITE_TIMEOUT_MILLIS = 100_000L
 

@@ -30,6 +30,9 @@ import dev.gnacho.netgrip.domain.sites.PairLinks
 import dev.gnacho.netgrip.domain.sites.PairTarget
 import dev.gnacho.netgrip.domain.sites.SavedSites
 import dev.gnacho.netgrip.domain.sites.SiteRules
+import dev.gnacho.netgrip.session.DeviceUnlocker
+import dev.gnacho.netgrip.session.OwnerAccess
+import dev.gnacho.netgrip.session.ProtectionChange
 import dev.gnacho.netgrip.session.SessionManager
 import dev.gnacho.netgrip.session.SiteStore
 import kotlinx.coroutines.CancellationException
@@ -67,7 +70,12 @@ data class HttpTrustPrompt(val deviceId: String, val host: String, val name: Str
  */
 class SessionViewModel(
     storage: SecureStorage,
-    private val sessionManager: SessionManager = SessionManager(storage),
+    /**
+     * Tokens de propietario por router, protegidos o no por el bloqueo del
+     * movil. La app pasa la boveda de la plataforma; por defecto no hay.
+     */
+    private val ownerAccess: OwnerAccess = OwnerAccess(storage),
+    private val sessionManager: SessionManager = SessionManager(storage, ownerAccess),
     private val endpointProbe: EndpointProbe = DefaultEndpointProbe(storage),
     private val fingerprints: CertificateFingerprintStore = CertificateFingerprintStore(storage),
     private val siteStore: SiteStore = SiteStore(storage),
@@ -274,6 +282,7 @@ class SessionViewModel(
                     baseUrl = url
                     uiState = UiState.Ready
                     pendingLoginUrl = null
+                    refreshAccess()
                     markSeen(device)
                     refreshDeviceInfo(client, device)
                     // Un nodo anadido en el panel mientras la app estaba
@@ -606,6 +615,10 @@ class SessionViewModel(
                     tokenRole = result.value.role,
                 )
                 sessionManager.onPairOk(client, target.url, target.token, device.id)
+                // Un token owner de enlace pasa al almacen protegido y las
+                // lecturas van con un viewer nuevo.
+                sessionManager.settleTokens(client, device.id)
+                refreshAccess()
                 pendingLoginUrl = null
                 forceLogin = false
                 upsertDevice(device)
@@ -621,6 +634,7 @@ class SessionViewModel(
             is ApiResult.CertificateChanged -> UiState.Error(certificateChangedMessage(result.host))
             is ApiResult.CertificateUnsupported -> UiState.Error(result.message)
             is ApiResult.Unknown -> UiState.Error(result.message ?: tr("Error desconocido"))
+            ApiResult.Cancelled -> UiState.Idle
         }
     }
 
@@ -691,6 +705,7 @@ class SessionViewModel(
                 refreshDeviceInfo(client, device, explicit = true)
                 hydrateExternal(client, device.id)
                 networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true) }
+                mintTokens(client, device.id)
                 UiState.Ready
             }
             ApiResult.Unauthorized -> UiState.Error(tr("Usuario o contraseña incorrectos"))
@@ -700,6 +715,7 @@ class SessionViewModel(
             is ApiResult.CertificateChanged -> UiState.Error(certificateChangedMessage(result.host))
             is ApiResult.CertificateUnsupported -> UiState.Error(result.message)
             is ApiResult.Unknown -> UiState.Error(result.message ?: tr("Error desconocido"))
+            ApiResult.Cancelled -> UiState.Idle
         }
     }
 
@@ -759,6 +775,7 @@ class SessionViewModel(
                 refreshDeviceInfo(client, device, explicit = true)
                 hydrateExternal(client, device.id)
                 networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true) }
+                mintTokens(client, device.id)
                 ConnectResult.Ok
             }
             ApiResult.Unauthorized -> ConnectResult.Failure(tr("Usuario o contraseña incorrectos"))
@@ -771,6 +788,7 @@ class SessionViewModel(
             is ApiResult.CertificateChanged -> ConnectResult.Failure(tr("El certificado de {0} ha cambiado", result.host))
             is ApiResult.CertificateUnsupported -> ConnectResult.Failure(result.message)
             is ApiResult.Unknown -> ConnectResult.Failure(result.message ?: tr("Error desconocido"))
+            ApiResult.Cancelled -> ConnectResult.Failure(tr("Cancelado"))
         }
     }
 
@@ -847,6 +865,7 @@ class SessionViewModel(
                         currentDeviceId = device.id,
                     )
                     persist()
+                    refreshAccess()
                     markSeen(device)
                     refreshDeviceInfo(client, device)
                     hydrateExternal(client, device.id)
@@ -861,6 +880,7 @@ class SessionViewModel(
                 is ApiResult.CertificateChanged -> failure = tr("El certificado de {0} ha cambiado", result.host)
                 is ApiResult.CertificateUnsupported -> failure = result.message
                 is ApiResult.Unknown -> failure = result.message ?: tr("Error desconocido")
+                ApiResult.Cancelled -> failure = tr("Cancelado")
             }
         }
         if (deniedLocal && !reached && blocked !is Gate.Blocked.Mismatch) {
@@ -969,11 +989,16 @@ class SessionViewModel(
     fun removeDevice(deviceId: String) {
         val network = sites.networks.firstOrNull { it.devices.any { d -> d.id == deviceId } } ?: return
         val wasCurrent = sites.currentDeviceId == deviceId
+        val client = api.takeIf { wasCurrent }
         sites = sites.withoutDevice(network.id, deviceId)
         persist()
         // Olvidar incluye las credenciales: la cookie o el token cifrados no
-        // se quedan huérfanos en el almacenamiento.
-        viewModelScope.launch { sessionManager.forgetSession(deviceId) }
+        // se quedan huérfanos en el almacenamiento. Los tokens que emitio la
+        // app se revocan antes en el router si se puede.
+        viewModelScope.launch {
+            revokeTokens(client, deviceId)
+            sessionManager.forgetSession(deviceId)
+        }
         if (!wasCurrent) return
         val next = sites.currentNetwork?.devices?.firstOrNull()
         if (next == null) {
@@ -1403,6 +1428,7 @@ class SessionViewModel(
         val device = currentDevice
         pendingLogin = null
         viewModelScope.launch {
+            device?.let { revokeTokens(client, it.id) }
             sessionManager.logout(client, device?.id ?: SessionManager.DEFAULT_PROFILE)
             api = null
             baseUrl = null
@@ -1468,6 +1494,105 @@ class SessionViewModel(
         loginNotice = null
     }
 
+    /**
+     * Tras entrar con contrasena: cambia la cookie (12 h) por tokens que no
+     * caducan. Si el router no los emite, se sigue con la cookie.
+     */
+    private suspend fun mintTokens(client: NetGripApi, deviceId: String) {
+        sessionManager.mintDeviceTokens(client, deviceId)
+        refreshAccess()
+    }
+
+    /**
+     * Revoca en el router los tokens de esta app para el dispositivo. Pide el
+     * bloqueo del movil si los cambios estan protegidos; si se cancela o no
+     * hay conexion, el dispositivo se olvida igual y se avisa.
+     */
+    private suspend fun revokeTokens(client: NetGripApi?, deviceId: String) {
+        val result = if (client != null) {
+            sessionManager.revokeDeviceTokens(client, deviceId)
+        } else if (sessionManager.hasMintedTokens(deviceId)) {
+            SessionManager.Revoke.FAILED
+        } else {
+            SessionManager.Revoke.NONE
+        }
+        if (result == SessionManager.Revoke.CANCELLED || result == SessionManager.Revoke.FAILED) {
+            siteMessage = tr("Los tokens de este móvil siguen en el router. Puedes revocarlos en el panel web, en la tarjeta Móviles emparejados.")
+        }
+    }
+
+    /** Si las escrituras piden el bloqueo del movil (lo que eligio el usuario). */
+    var protectionWanted by mutableStateOf(true)
+        private set
+
+    /** Si el movil tiene bloqueo de pantalla con el que proteger los cambios. */
+    var lockAvailable by mutableStateOf(false)
+        private set
+
+    /** Como entra la app en el router actual: lectura y cambios. */
+    var access by mutableStateOf(DeviceAccess.NONE)
+        private set
+
+    /** Aviso tras cambiar la proteccion (o por que no se pudo). */
+    var protectionNotice: String? by mutableStateOf(null)
+        private set
+
+    fun clearProtectionNotice() {
+        protectionNotice = null
+    }
+
+    /** Enlaza el dialogo de huella/PIN de la plataforma; null lo quita. */
+    fun bindUnlocker(unlocker: DeviceUnlocker?) {
+        ownerAccess.unlocker = unlocker
+    }
+
+    /** La app paso a segundo plano: el proximo cambio vuelve a pedir el bloqueo. */
+    fun onAppBackground() {
+        ownerAccess.onBackground()
+    }
+
+    /** Vuelve a leer el estado de la proteccion y del acceso actual. */
+    fun refreshAccess() {
+        viewModelScope.launch { loadAccess() }
+    }
+
+    private suspend fun loadAccess() {
+        protectionWanted = ownerAccess.protectionWanted()
+        lockAvailable = ownerAccess.lockAvailable()
+        val client = api
+        val deviceId = currentDevice?.id
+        access = when {
+            client == null || deviceId == null -> DeviceAccess.NONE
+            client.writeCredentials != null && ownerAccess.isProtected(deviceId) -> DeviceAccess.TOKENS_PROTECTED
+            client.writeCredentials != null -> DeviceAccess.TOKENS
+            client.readOnly -> DeviceAccess.VIEWER
+            client.sessionCookie != null -> DeviceAccess.COOKIE
+            else -> DeviceAccess.OWNER_TOKEN
+        }
+    }
+
+    /**
+     * Activa o apaga la proteccion de los cambios con el bloqueo del movil.
+     * Las dos direcciones piden autenticarse; los tokens de todos los routers
+     * guardados cambian de almacen.
+     */
+    fun setWriteProtection(enabled: Boolean) {
+        viewModelScope.launch {
+            val ids = sites.networks.flatMap { network -> network.devices.map { it.id } }
+            protectionNotice = when (val change = ownerAccess.setProtection(enabled, ids)) {
+                ProtectionChange.Done -> if (enabled) {
+                    tr("Los cambios vuelven a pedir el bloqueo del móvil.")
+                } else {
+                    tr("Protección apagada: cualquiera con el móvil desbloqueado puede cambiar el router.")
+                }
+                ProtectionChange.Cancelled -> null
+                ProtectionChange.NoLock -> tr("Pon un bloqueo de pantalla en el móvil para poder activarla.")
+                is ProtectionChange.Failed -> change.message
+            }
+            loadAccess()
+        }
+    }
+
     /** Carga la lista guardada la primera vez que se necesita. */
     private suspend fun ensureSites() {
         if (sites.networks.isEmpty()) {
@@ -1477,6 +1602,7 @@ class SessionViewModel(
     }
 
     private fun clearSession() {
+        access = DeviceAccess.NONE
         api = null
         baseUrl = null
         uiState = UiState.Idle
@@ -1571,3 +1697,18 @@ private fun certificateChangedMessage(host: String): String =
 fun localNetworkPermissionMessage(): String =
     tr("NetGrip necesita el permiso de red local para hablar con el router. ") +
         tr("Pulsa Reintentar y acéptalo. Si ya lo denegaste, actívalo en Ajustes del sistema > Apps > NetGrip > Permisos.")
+
+/** Con que credenciales trabaja la app contra el router actual. */
+enum class DeviceAccess {
+    NONE,
+    /** Lee con un token viewer y cambia con un owner protegido por el bloqueo. */
+    TOKENS_PROTECTED,
+    /** Lee con un token viewer y cambia con un owner sin proteger. */
+    TOKENS,
+    /** Cookie de contrasena: caduca a las 12 horas. */
+    COOKIE,
+    /** Token owner de enlace todavia sin ordenar (sin red al conectar). */
+    OWNER_TOKEN,
+    /** Token de solo lectura. */
+    VIEWER,
+}

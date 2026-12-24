@@ -28,4 +28,10 @@ sealed interface ApiResult<out T> {
     ) : ApiResult<Nothing>
     data class CertificateUnsupported(val message: String) : ApiResult<Nothing>
     data class Unknown(val message: String?) : ApiResult<Nothing>
+
+    /**
+     * La escritura no se ha enviado porque el usuario cancelo el desbloqueo
+     * con el bloqueo del movil. No es un error del router.
+     */
+    data object Cancelled : ApiResult<Nothing>
 }

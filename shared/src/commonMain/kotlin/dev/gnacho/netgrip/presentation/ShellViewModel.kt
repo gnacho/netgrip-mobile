@@ -3255,6 +3255,7 @@ class ShellViewModel(
         is ApiResult.CertificateChanged -> tr("El certificado de {0} ha cambiado", result.host)
         is ApiResult.CertificateUnsupported -> result.message
         is ApiResult.Unknown -> result.message ?: tr("Error desconocido")
+        ApiResult.Cancelled -> tr("Cambio cancelado: no se ha tocado el router")
     }
 
     private data class ActionOutcome(val message: String, val isError: Boolean)
