@@ -34,8 +34,10 @@ import dev.gnacho.netgrip.data.dto.FleetAdoptRequest
 import dev.gnacho.netgrip.data.dto.FleetNodeDto
 import dev.gnacho.netgrip.data.dto.NlbwUsageDto
 import dev.gnacho.netgrip.data.dto.NlbwmonProbeDto
-import dev.gnacho.netgrip.data.dto.NftQoSProbeDto
-import dev.gnacho.netgrip.data.dto.NftQoSSetRequest
+import dev.gnacho.netgrip.data.dto.ClientLimitEntryDto
+import dev.gnacho.netgrip.data.dto.ClientLimitsProbeDto
+import dev.gnacho.netgrip.data.dto.ClientLimitsWriteResponse
+import dev.gnacho.netgrip.data.dto.InstallJobDto
 import dev.gnacho.netgrip.data.dto.ParentalProbeDto
 import dev.gnacho.netgrip.data.dto.ParentalRuleDto
 import dev.gnacho.netgrip.data.dto.QuotaDto
@@ -88,6 +90,7 @@ import dev.gnacho.netgrip.domain.format.nowEpochSeconds
 import dev.gnacho.netgrip.domain.settings.PreferenceRules
 import dev.gnacho.netgrip.domain.settings.TimeFormError
 import dev.gnacho.netgrip.domain.settings.TimeFormResult
+import dev.gnacho.netgrip.domain.traffic.PolicyRules
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -142,7 +145,7 @@ data class PendingConfirm(
 )
 
 /** De donde salio la ventana abierta. */
-enum class ConfirmOrigin { WIFI, CHANGES }
+enum class ConfirmOrigin { WIFI, CHANGES, REMOTE }
 
 /** Estado de la pestana WiFi. */
 data class WifiTabState(
@@ -251,12 +254,16 @@ data class PoliciesState(
     val loaded: Boolean = false,
     val error: String? = null,
     val quotas: QuotaProbeDto? = null,
-    val qos: NftQoSProbeDto? = null,
+    val qos: ClientLimitsProbeDto? = null,
     val parental: ParentalProbeDto? = null,
     /** MAC del dispositivo cuya politica se esta guardando. */
     val busyMac: String? = null,
     val actionMessage: String? = null,
     val actionError: String? = null,
+    /** Sesion de solo lectura: no se ofrece instalar el soporte de limites. */
+    val readOnly: Boolean = false,
+    /** Progreso de la instalacion de tc; null si no hay ninguna en marcha. */
+    val install: InstallJobDto? = null,
 )
 
 /**
@@ -756,10 +763,20 @@ class ShellViewModel(
         _confirm.value = null
         viewModelScope.launch {
             when (val result = api.keepConfirm(pending.id)) {
-                is ApiResult.Ok -> confirmFeedback(
-                    pending.origin,
-                    message = tr("Cambios confirmados"),
-                )
+                is ApiResult.Ok -> {
+                    // El acceso remoto pinta lo que el router tiene de verdad:
+                    // tras confirmar se relee en vez de dar el cambio por hecho.
+                    val readError = if (pending.origin == ConfirmOrigin.REMOTE) {
+                        reloadAfterConfirm(pending.origin)
+                    } else {
+                        null
+                    }
+                    confirmFeedback(
+                        pending.origin,
+                        message = if (readError == null) tr("Cambios confirmados") else null,
+                        error = readError,
+                    )
+                }
                 else -> confirmFeedback(pending.origin, error = failWith(result))
             }
         }
@@ -773,6 +790,7 @@ class ShellViewModel(
         when (pending.origin) {
             ConfirmOrigin.WIFI -> _wifi.update { it.copy(busy = true) }
             ConfirmOrigin.CHANGES -> _settings.update { it.copy(actionBusy = true) }
+            ConfirmOrigin.REMOTE -> _remote.update { it.copy(busy = true) }
         }
         viewModelScope.launch {
             when (val result = api.revertConfirm(pending.id)) {
@@ -793,6 +811,7 @@ class ShellViewModel(
     private suspend fun reloadAfterConfirm(origin: ConfirmOrigin): String? = when (origin) {
         ConfirmOrigin.WIFI -> reloadWifi()
         ConfirmOrigin.CHANGES -> reloadChanges()
+        ConfirmOrigin.REMOTE -> reloadRemoteExposure()
     }
 
     private fun confirmFeedback(
@@ -805,6 +824,7 @@ class ShellViewModel(
             ConfirmOrigin.CHANGES -> _settings.update {
                 it.copy(actionBusy = false, actionMessage = message, actionError = error)
             }
+            ConfirmOrigin.REMOTE -> setRemoteFeedback(message = message, error = error)
         }
     }
 
@@ -1228,16 +1248,16 @@ class ShellViewModel(
         loadPolicies()
     }
 
-    /** GET /api/quotas, /api/nftqos y /api/parental, cada uno por su cuenta. */
+    /** GET /api/quotas, /api/client-limits y /api/parental, cada uno por su cuenta. */
     fun loadPolicies() {
         if (policiesJob?.isActive == true) return
         policiesJob = viewModelScope.launch {
             _policies.update { it.copy(loading = true, error = null) }
-            var next = _policies.value.copy(loading = false, loaded = true)
+            var next = _policies.value.copy(loading = false, loaded = true, readOnly = api.readOnly)
             var failure: String? = null
             coroutineScope {
                 val quotas = async { api.quotas() }
-                val qos = async { api.nftQos() }
+                val qos = async { api.clientLimits() }
                 val parental = async { api.parental() }
                 when (val result = quotas.await()) {
                     is ApiResult.Ok -> next = next.copy(quotas = result.value)
@@ -1278,21 +1298,119 @@ class ShellViewModel(
 
     fun removeQuota(mac: String) = runPolicyWrite(mac, tr("Cuota quitada")) { api.deleteQuota(mac) }
 
+    /**
+     * POST /api/client-limits. El router sustituye la lista entera, asi que
+     * se parte de la que tiene ahora (no de la pintada, que puede ser vieja)
+     * y solo se cambia la fila de este dispositivo. Mbit/s; cero en una
+     * direccion la deja sin tope.
+     */
     fun saveQos(device: ClientDto, download: Int, upload: Int) {
         val mac = device.mac.lowercase()
+        val ip = device.ip.orEmpty()
         runPolicyWrite(mac, tr("Velocidad guardada")) {
-            api.setNftQosLimit(
-                NftQoSSetRequest(
+            writeClientLimits { current ->
+                PolicyRules.withoutClientLimit(current, mac, ip) + ClientLimitEntryDto(
                     mac = mac,
-                    ip = device.ip.orEmpty(),
-                    download = download,
-                    upload = upload,
-                ),
-            )
+                    ip = ip,
+                    down = download,
+                    up = upload,
+                    name = device.name,
+                )
+            }
         }
     }
 
-    fun removeQos(mac: String) = runPolicyWrite(mac, tr("Velocidad liberada")) { api.deleteNftQosLimit(mac) }
+    /** Quitar un limite es mandar la lista sin ese dispositivo. */
+    fun removeQos(device: ClientDto) {
+        val mac = device.mac.lowercase()
+        runPolicyWrite(mac, tr("Velocidad liberada")) {
+            writeClientLimits { current -> PolicyRules.withoutClientLimit(current, mac, device.ip.orEmpty()) }
+        }
+    }
+
+    /**
+     * Relee la lista del router, la transforma con [edit] y la escribe. Un
+     * `rolled_back` aqui quiere decir que algun comando de tc fallo: el
+     * limite quedo guardado pero no aplicado entero, y se cuenta como fallo.
+     */
+    private suspend fun writeClientLimits(
+        edit: (List<ClientLimitEntryDto>) -> List<ClientLimitEntryDto>,
+    ): ApiResult<*> {
+        val current = when (val read = api.clientLimits()) {
+            is ApiResult.Ok -> read.value.limits.map {
+                ClientLimitEntryDto(mac = it.mac, ip = it.ip, down = it.down, up = it.up, name = it.name)
+            }
+            else -> return read
+        }
+        return when (val result = api.setClientLimits(edit(current))) {
+            is ApiResult.Ok -> partialClientLimits(result.value) ?: result
+            else -> result
+        }
+    }
+
+    private fun partialClientLimits(response: ClientLimitsWriteResponse): ApiResult<Nothing>? =
+        if (response.rolledBack || response.status == "rolled_back" || response.status == "failed") {
+            ApiResult.HttpError(
+                500,
+                response.error?.takeIf { it.isNotBlank() }
+                    ?: tr("El router guardó los límites pero no pudo aplicarlos todos"),
+            )
+        } else {
+            null
+        }
+
+    /**
+     * POST /api/client-limits/install y sondeo de GET /api/wizard/job hasta
+     * que el router acaba. Solo el propietario puede instalar; en una sesion
+     * de solo lectura no se intenta.
+     */
+    fun installClientLimits() {
+        val current = _policies.value
+        if (api.readOnly || current.install != null || current.busyMac != null) return
+        viewModelScope.launch {
+            _policies.update {
+                it.copy(install = InstallJobDto(phase = "updating"), actionMessage = null, actionError = null)
+            }
+            var job = when (val started = api.installClientLimits()) {
+                is ApiResult.Ok -> started.value.job
+                else -> {
+                    _policies.update { it.copy(install = null, actionError = failWith(started)) }
+                    return@launch
+                }
+            }
+            var polls = 0
+            while (job.phase != "done" && job.phase != "error" && polls < INSTALL_MAX_POLLS) {
+                _policies.update { it.copy(install = job) }
+                delay(INSTALL_POLL_MILLIS)
+                polls++
+                when (val status = api.installJob()) {
+                    is ApiResult.Ok -> job = status.value.job
+                    else -> {
+                        _policies.update { it.copy(install = null, actionError = failWith(status)) }
+                        return@launch
+                    }
+                }
+            }
+            when (job.phase) {
+                "done" -> {
+                    _policies.update { it.copy(install = null) }
+                    finishPolicyWrite(tr("Soporte de límites instalado"))
+                }
+                "error" -> _policies.update {
+                    it.copy(
+                        install = null,
+                        actionError = tr("No se pudo instalar el soporte de límites: {0}", job.error.ifBlank { job.phase }),
+                    )
+                }
+                else -> _policies.update {
+                    it.copy(
+                        install = null,
+                        actionError = tr("La instalación sigue en marcha en el router. Vuelve a mirar en un rato."),
+                    )
+                }
+            }
+        }
+    }
 
     fun saveParental(rule: ParentalRuleDto) =
         runPolicyWrite(rule.mac.lowercase(), tr("Horario guardado")) { api.setParentalRule(rule) }
@@ -1319,11 +1437,16 @@ class ShellViewModel(
 
     /** Relectura de las tres politicas despues de escribir. */
     private suspend fun finishPolicyWrite(message: String) {
-        var next = _policies.value.copy(busyMac = null, actionMessage = message, actionError = null)
+        var next = _policies.value.copy(
+            busyMac = null,
+            actionMessage = message,
+            actionError = null,
+            readOnly = api.readOnly,
+        )
         var readError: String? = null
         coroutineScope {
             val quotas = async { api.quotas() }
-            val qos = async { api.nftQos() }
+            val qos = async { api.clientLimits() }
             val parental = async { api.parental() }
             when (val result = quotas.await()) {
                 is ApiResult.Ok -> next = next.copy(quotas = result.value)
@@ -1993,21 +2116,63 @@ class ShellViewModel(
         }
     }
 
-    /** POST /api/remoteaccess: abre o cierra un permiso de entrada desde la WAN. */
+    /**
+     * POST /api/remoteaccess: abre o cierra un permiso de entrada desde la
+     * WAN. El router lo aplica por su ventana de confirmacion (el cambio de
+     * cortafuegos puede cortar el camino por el que entra el movil), asi que
+     * con `confirm` en la respuesta se abre la ventana y no se da el permiso
+     * por hecho hasta que el usuario lo mantiene.
+     */
     fun setRemoteAccess(req: RemoteAccessRequest) {
         if (_remote.value.busy) return
+        if (_confirm.value != null) {
+            setRemoteFeedback(error = tr("Hay un cambio sin confirmar: resuélvelo antes de hacer otro."))
+            return
+        }
         viewModelScope.launch {
             _remote.update { it.copy(busy = true, actionMessage = null, actionError = null) }
             when (val result = api.setRemoteAccess(req)) {
-                is ApiResult.Ok -> finishRemoteWrite(
-                    status = result.value.status,
-                    rolledBack = result.value.rolledBack,
-                    error = result.value.error,
-                    reload = { (api.remoteAccess() as? ApiResult.Ok)?.value?.let { _remote.update { r -> r.copy(exposure = it) } } },
-                    okMessage = tr("Permiso actualizado y verificado"),
-                )
+                is ApiResult.Ok -> {
+                    val response = result.value
+                    val failed = response.rolledBack || response.status == "rolled_back" || response.status == "failed"
+                    val id = response.confirm?.id.orEmpty()
+                    val expires = response.confirm?.expires ?: 0
+                    if (failed || id.isBlank() || expires <= 0) {
+                        finishRemoteWrite(
+                            status = response.status,
+                            rolledBack = response.rolledBack,
+                            error = response.error,
+                            reload = { reloadRemoteExposure() },
+                            okMessage = tr("Permiso actualizado y verificado"),
+                        )
+                        return@launch
+                    }
+                    val readError = reloadRemoteExposure()
+                    _confirm.value = pendingAt(id, expires, ConfirmOrigin.REMOTE)
+                    startConfirmTicker()
+                    setRemoteFeedback(
+                        message = if (readError == null) {
+                            tr("Permiso aplicado. Confírmalo antes de que el router lo deshaga.")
+                        } else {
+                            null
+                        },
+                        error = readError?.let { tr("El cambio se aplicó, pero no se pudo releer: {0}", it) },
+                    )
+                }
                 else -> setRemoteFeedback(error = failWith(result))
             }
+        }
+    }
+
+    /** Relee solo los permisos de entrada desde la WAN. */
+    private suspend fun reloadRemoteExposure(): String? = when (val result = api.remoteAccess()) {
+        is ApiResult.Ok -> {
+            _remote.update { it.copy(exposure = result.value) }
+            null
+        }
+        else -> {
+            if (result == ApiResult.Unauthorized) _sessionExpired.value = true
+            describe(result)
         }
     }
 
@@ -3005,5 +3170,9 @@ class ShellViewModel(
         /** Tras actualizar un peer, se le comprueba cada 10 s hasta 5 min. */
         const val UPDATE_POLL_MS = 10_000L
         const val UPDATE_POLLS = 30
+
+        /** Instalar tc y los modulos de colas: cada 2 s hasta 5 minutos. */
+        const val INSTALL_POLL_MILLIS = 2_000L
+        const val INSTALL_MAX_POLLS = 150
     }
 }

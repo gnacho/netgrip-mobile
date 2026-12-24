@@ -113,13 +113,18 @@ data class RemoteAccessRequest(
     @SerialName("remote_ssh") val remoteSsh: Boolean? = null,
 )
 
-/** Envoltura de las escrituras con estado releido y rollback. */
+/**
+ * Envoltura de las escrituras con estado releido y rollback. POST
+ * /api/remoteaccess pasa por la ventana de confirmacion del router y trae
+ * [confirm]: si no se confirma a tiempo, el router revierte el cortafuegos.
+ */
 @Serializable
 data class RemoteWriteResponse<T>(
     val status: String = "",
     @SerialName("rolled_back") val rolledBack: Boolean = false,
     val error: String? = null,
     val state: T? = null,
+    val confirm: ConfirmWindowDto? = null,
 )
 
 /** POST /api/tailscale. */

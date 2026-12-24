@@ -76,8 +76,11 @@ import dev.gnacho.netgrip.data.dto.DpiProbeDto
 import dev.gnacho.netgrip.data.dto.DpiTimelineDto
 import dev.gnacho.netgrip.data.dto.NlbwmonProbeDto
 import dev.gnacho.netgrip.data.dto.NlbwmonTopDto
-import dev.gnacho.netgrip.data.dto.NftQoSProbeDto
-import dev.gnacho.netgrip.data.dto.NftQoSSetRequest
+import dev.gnacho.netgrip.data.dto.ClientLimitEntryDto
+import dev.gnacho.netgrip.data.dto.ClientLimitsProbeDto
+import dev.gnacho.netgrip.data.dto.ClientLimitsSetRequest
+import dev.gnacho.netgrip.data.dto.ClientLimitsWriteResponse
+import dev.gnacho.netgrip.data.dto.InstallJobResponse
 import dev.gnacho.netgrip.data.dto.ParentalProbeDto
 import dev.gnacho.netgrip.data.dto.ParentalRuleDto
 import dev.gnacho.netgrip.data.dto.QuotaDto
@@ -846,17 +849,28 @@ class NetGripApi(
     suspend fun deleteQuota(mac: String): ApiResult<QuotaProbeDto> =
         deleteData("/api/quotas?mac=${mac.encodeURLParameter()}") { json.decodeFromJsonElement(it) }
 
-    /** GET /api/nftqos: limite de bajada y subida por dispositivo. */
-    suspend fun nftQos(): ApiResult<NftQoSProbeDto> =
-        getData("/api/nftqos") { json.decodeFromJsonElement(it) }
+    /** GET /api/client-limits: limite de bajada y subida por dispositivo. */
+    suspend fun clientLimits(): ApiResult<ClientLimitsProbeDto> =
+        getData("/api/client-limits") { json.decodeFromJsonElement(it) }
 
-    /** POST /api/nftqos: fija el limite en Mb/s (0 y 0 lo borra). */
-    suspend fun setNftQosLimit(limit: NftQoSSetRequest): ApiResult<NftQoSProbeDto> =
-        postJson("/api/nftqos", limit) { json.decodeFromJsonElement(it) }
+    /**
+     * POST /api/client-limits: sustituye el conjunto entero de limites, en
+     * Mbit/s. Un 500 trae el motivo, por ejemplo que falta tc.
+     */
+    suspend fun setClientLimits(limits: List<ClientLimitEntryDto>): ApiResult<ClientLimitsWriteResponse> =
+        postJson("/api/client-limits", ClientLimitsSetRequest(limits)) { json.decodeFromJsonElement(it) }
 
-    /** DELETE /api/nftqos: quita el limite de [mac]. */
-    suspend fun deleteNftQosLimit(mac: String): ApiResult<NftQoSProbeDto> =
-        deleteData("/api/nftqos?mac=${mac.encodeURLParameter()}") { json.decodeFromJsonElement(it) }
+    /**
+     * POST /api/client-limits/install: arranca la instalacion de tc y de los
+     * modulos de colas. Solo para el propietario; el progreso se lee de
+     * [installJob].
+     */
+    suspend fun installClientLimits(): ApiResult<InstallJobResponse> =
+        postJson("/api/client-limits/install", EmptyRequest()) { json.decodeFromJsonElement(it) }
+
+    /** GET /api/wizard/job: progreso del trabajo de instalacion de paquetes. */
+    suspend fun installJob(): ApiResult<InstallJobResponse> =
+        getData("/api/wizard/job") { json.decodeFromJsonElement(it) }
 
     /** GET /api/parental: horarios de bloqueo por dispositivo. */
     suspend fun parental(): ApiResult<ParentalProbeDto> =

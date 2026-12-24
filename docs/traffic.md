@@ -40,7 +40,7 @@ the MAC. If those two reads fail the tab still paints, with IPs and MACs.
 | Policy | Read | Write | Remove |
 |---|---|---|---|
 | Data quota | `GET /api/quotas` | `POST /api/quotas` | `DELETE /api/quotas?mac=` |
-| Bandwidth | `GET /api/nftqos` | `POST /api/nftqos` | `DELETE /api/nftqos?mac=` |
+| Bandwidth | `GET /api/client-limits` | `POST /api/client-limits` (whole list) | `POST /api/client-limits` without that device |
 | Parental schedule | `GET /api/parental` | `POST /api/parental` | `DELETE /api/parental?mac=` |
 
 - **Every write is confirmed in a dialog and re-read**: the app posts, then reads
@@ -57,9 +57,22 @@ the MAC. If those two reads fail the tab still paints, with IPs and MACs.
 - **Parental semantics** (verified in `internal/modules/parental.go`): the window
   blocks outside it, `paused` blocks immediately even with the schedule off, and
   the days are Go weekdays, Sunday being 0.
-- Both `quotas.applicable` and `nftqos.applicable` are false outside the gateway;
-  the sheet explains it and disables the buttons instead of sending a write that
-  can only fail.
+- Both `quotas.applicable` and `client-limits.applicable` are false outside the
+  gateway; the sheet explains it and disables the buttons instead of sending a
+  write that can only fail.
+- **Bandwidth limits** (verified in `internal/modules/client_limits.go`, server
+  v0.90.0, gnacho/netgrip#1194, which removed the old nftables endpoint): the
+  router shapes with `tc`, in Mbit/s, and a zero direction is uncapped. `POST`
+  replaces the whole set, so the app reads the current list right before
+  writing and only swaps the row of that device; removing a limit is posting
+  the list without it. Rows match by MAC, or by IP when the row has no MAC.
+  A `rolled_back` answer means some `tc` command failed and is shown as an error.
+- **No `tc`, no limits**: with `tc_installed: false` the limits are stored but
+  not enforced (`active: false`) and the router rejects writes. The sheet says
+  so and offers `POST /api/client-limits/install` to owners only, then polls
+  `GET /api/wizard/job` until `done` or `error`. Viewer sessions only see the
+  warning. `offload_bypasses` is shown next to the form because flow offload
+  can skip the shaping.
 - **The card lists only the devices that already have a policy**, with a count
   and a button to expand to the whole client list when a new one has to be
   created. A router can have fifty clients: listing them all pushed the DPI and
