@@ -696,7 +696,7 @@ internal val EnStrings: Map<String, String> = mapOf(
     "La clave necesita al menos 8 caracteres" to "The key needs at least 8 characters",
     "La clave no puede pasar de 63 caracteres" to "The key cannot exceed 63 characters",
     "La clave no puede quedar vacía" to "The key cannot be empty",
-    "La contraseña no se guarda. NetGrip conserva solo la cookie de sesión, cifrada." to "The password is not saved. NetGrip only keeps the session cookie, encrypted.",
+    "La contraseña no se guarda. NetGrip crea en el router un acceso de lectura y otro para cambios, y los guarda cifrados en el móvil." to "The password is not saved. NetGrip creates a read access and a change access on the router and keeps them encrypted on the phone.",
     "La contraseña no se guarda. NetGrip conserva únicamente la cookie de sesión, cifrada en el dispositivo." to "The password is not saved. NetGrip only keeps the session cookie, encrypted on the device.",
     "La copia es igual a la configuración actual: restaurarla no cambiaría nada." to "The backup matches the current configuration: restoring it would change nothing.",
     "La copia se borra del router y no se puede recuperar. La configuración actual no cambia." to "The backup is deleted from the router and cannot be recovered. The current configuration does not change.",
