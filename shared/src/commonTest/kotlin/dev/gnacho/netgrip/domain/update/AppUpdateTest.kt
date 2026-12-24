@@ -43,6 +43,22 @@ class AppUpdateTest {
     }
 
     @Test
+    fun release_candidates_compare_by_number_not_by_text() {
+        assertTrue("0.9.0-rc10" < "0.9.0-rc2")
+        assertTrue(compareAppVersions("0.9.0-rc2", "0.9.0-rc10") < 0)
+        assertTrue(compareAppVersions("0.9.0-rc10", "0.9.0") < 0)
+        assertTrue(compareAppVersions("0.9.0-rc10", "0.9.0-rc2") > 0)
+        assertTrue(isNewerVersion("v0.9.0-rc10", "0.9.0-rc2"))
+        assertFalse(isNewerVersion("0.9.0-rc2", "0.9.0-rc10"))
+        assertTrue(isNewerVersion("0.9.0", "0.9.0-rc10"))
+        assertEquals(0, compareAppVersions("0.9.0-rc.10", "0.9.0-rc10"))
+        assertEquals(0, compareAppVersions("0.9.0-rc2", "v0.9.0-rc2"))
+        // Como en semver: beta antes que rc, y un sufijo mas corto antes.
+        assertTrue(compareAppVersions("0.9.0-beta3", "0.9.0-rc1") < 0)
+        assertTrue(compareAppVersions("0.9.0-rc", "0.9.0-rc1") < 0)
+    }
+
+    @Test
     fun an_unknown_version_never_announces_an_update() {
         assertFalse(isNewerVersion("0.10.0", ""))
         assertFalse(isNewerVersion("", "0.9.0"))

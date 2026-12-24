@@ -46,7 +46,9 @@ class SessionManager(private val storage: SecureStorage) {
         api.restoreSessionCookie(cookie)
         api.role = ROLE_OWNER
         val result = api.me()
-        if (result !is ApiResult.Ok) storage.delete(cookieKey(profileName))
+        // Solo un 401 dice que la cookie ya no vale. Sin red, un timeout o un
+        // fallo de TLS no prueban nada: la cookie se conserva para reintentar.
+        if (result == ApiResult.Unauthorized) storage.delete(cookieKey(profileName))
         return result
     }
 

@@ -84,9 +84,37 @@ fun compareAppVersions(left: String, right: String): Int {
         leftPre == null && rightPre == null -> 0
         leftPre == null -> 1
         rightPre == null -> -1
-        else -> leftPre.compareTo(rightPre)
+        else -> comparePreRelease(leftPre, rightPre)
     }
 }
+
+/**
+ * Compara sufijos de pre-release por trozos: los numeros como numeros, asi
+ * que rc10 va despues de rc2. Como en semver, un trozo numerico pierde
+ * contra uno de texto y, si todo coincide, el sufijo mas corto va antes.
+ */
+private fun comparePreRelease(left: String, right: String): Int {
+    val a = preReleaseChunks(left)
+    val b = preReleaseChunks(right)
+    for (index in 0 until minOf(a.size, b.size)) {
+        val x = a[index]
+        val y = b[index]
+        val xNumber = x.toLongOrNull()
+        val yNumber = y.toLongOrNull()
+        val result = when {
+            xNumber != null && yNumber != null -> xNumber.compareTo(yNumber)
+            xNumber != null -> -1
+            yNumber != null -> 1
+            else -> x.compareTo(y)
+        }
+        if (result != 0) return result
+    }
+    return a.size.compareTo(b.size)
+}
+
+/** "rc.10" y "rc10" dan los mismos trozos: ["rc", "10"]. */
+private fun preReleaseChunks(value: String): List<String> =
+    Regex("[0-9]+|[^0-9.\\-]+").findAll(value.lowercase()).map { it.value }.toList()
 
 /**
  * True cuando [latest] es posterior a lo instalado. Una version instalada

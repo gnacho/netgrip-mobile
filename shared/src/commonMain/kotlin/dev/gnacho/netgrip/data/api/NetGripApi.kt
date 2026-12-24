@@ -143,6 +143,10 @@ import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.client.plugins.api.createClientPlugin
+import dev.gnacho.netgrip.core.network.ServerClock
+import kotlin.concurrent.Volatile
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -152,10 +156,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
-import kotlinx.serialization.json.jsonPrimitive
 import dev.gnacho.netgrip.i18n.tr
 
 /**
@@ -172,7 +173,8 @@ import dev.gnacho.netgrip.i18n.tr
  * Las escrituras se limitan a /api/clients/meta, /api/clients/block,
  * /api/clients/reserve y /api/wol (verificadas en internal/server/server.go y
  * internal/modules). Un non-2xx puede traer {"error":"..."}, que se conserva
- * en [ApiResult.HttpError.message] para mostrarlo.
+ * en [ApiResult.HttpError.message] para mostrarlo, junto con rolled_back y
+ * state cuando la escritura lleva healthcheck (ver parseHttpError).
  *
  * Los DTO viven en data/dto y son tolerantes: claves de mas se ignoran y los
  * campos opcionales del router tienen valor por defecto.
@@ -188,6 +190,14 @@ class NetGripApi(
         coerceInputValues = true
     }
 
+    /**
+     * Reloj del router segun la cabecera Date de la ultima respuesta que la
+     * trajo. Null hasta la primera; quien lo use cae al reloj del movil.
+     */
+    @Volatile
+    var serverClock: ServerClock? = null
+        private set
+
     private val client = HttpClient(engine) {
         expectSuccess = false
         // La API no redirige nunca. El unico 301 del router es el del puerto
@@ -198,6 +208,13 @@ class NetGripApi(
         install(ContentNegotiation) {
             json(json)
         }
+        install(
+            createClientPlugin("ServerDate") {
+                onResponse { response ->
+                    ServerClock.fromDateHeader(response.headers[HttpHeaders.Date])?.let { serverClock = it }
+                }
+            },
+        )
         // Las escrituras de invitados e IoT esperan a un healthcheck de hasta
         // 75 s en el router; el resto no necesita tanto.
         install(HttpTimeout) {
@@ -552,7 +569,7 @@ class NetGripApi(
             HttpStatusCode.NoContent, HttpStatusCode.OK -> ApiResult.Ok(Unit)
             HttpStatusCode.Unauthorized -> ApiResult.Unauthorized
             HttpStatusCode.TooManyRequests -> ApiResult.RateLimited(retryAfter(response))
-            else -> ApiResult.HttpError(response.status.value, errorMessage(response))
+            else -> httpError(response)
         }
     }
 
@@ -647,7 +664,7 @@ class NetGripApi(
             HttpStatusCode.NoContent, HttpStatusCode.OK -> ApiResult.Ok(Unit)
             HttpStatusCode.Unauthorized -> ApiResult.Unauthorized
             HttpStatusCode.TooManyRequests -> ApiResult.RateLimited(retryAfter(response))
-            else -> ApiResult.HttpError(response.status.value, errorMessage(response))
+            else -> httpError(response)
         }
     }
 
@@ -934,7 +951,7 @@ class NetGripApi(
                 HttpStatusCode.OK -> ApiResult.Ok(decode(response.body<JsonElement>()))
                 HttpStatusCode.Unauthorized -> ApiResult.Unauthorized
                 HttpStatusCode.TooManyRequests -> ApiResult.RateLimited(retryAfter(response))
-                else -> ApiResult.HttpError(response.status.value, errorMessage(response))
+                else -> httpError(response)
             }
         }
 
@@ -969,7 +986,7 @@ class NetGripApi(
             HttpStatusCode.OK -> ApiResult.Ok(decode(response.body<JsonElement>()))
             HttpStatusCode.Unauthorized -> ApiResult.Unauthorized
             HttpStatusCode.TooManyRequests -> ApiResult.RateLimited(retryAfter(response))
-            else -> ApiResult.HttpError(response.status.value, errorMessage(response))
+            else -> httpError(response)
         }
     }
 
@@ -989,21 +1006,26 @@ class NetGripApi(
             HttpStatusCode.OK -> ApiResult.Ok(decode(response.body<JsonElement>()))
             HttpStatusCode.Unauthorized -> ApiResult.Unauthorized
             HttpStatusCode.TooManyRequests -> ApiResult.RateLimited(retryAfter(response))
-            else -> ApiResult.HttpError(response.status.value, errorMessage(response))
+            else -> httpError(response)
         }
     }
 
-    /** Texto de {"error":"..."} del router, o null si el cuerpo no lo trae. */
-    private suspend fun errorMessage(response: HttpResponse): String? =
-        try {
-            val element = response.body<JsonElement>()
-            (element as? JsonObject)?.get("error")?.jsonPrimitive?.contentOrNull
-                ?.takeIf { it.isNotBlank() }
+    /**
+     * Error de una escritura con lo que traiga el cuerpo: el texto de
+     * {"error":"..."} y, en las escrituras con healthcheck, `rolled_back` y
+     * `state`. Se lee como texto porque algunos handlers (Telegram, ntfy)
+     * usan http.Error de Go, que manda el JSON como text/plain.
+     */
+    private suspend fun httpError(response: HttpResponse): ApiResult.HttpError {
+        val text = try {
+            response.bodyAsText()
         } catch (error: CancellationException) {
             throw error
         } catch (_: Throwable) {
             null
         }
+        return parseHttpError(response.status.value, text)
+    }
 
     private fun extractSessionCookie(response: HttpResponse): String? {
         val setCookies = response.headers.getAll(HttpHeaders.SetCookie).orEmpty()

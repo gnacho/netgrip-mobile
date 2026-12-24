@@ -1,5 +1,6 @@
 package dev.gnacho.netgrip.session
 
+import dev.gnacho.netgrip.core.network.ApiResult
 import dev.gnacho.netgrip.core.storage.SecureStorage
 import dev.gnacho.netgrip.data.api.NetGripApi
 import io.ktor.client.engine.mock.MockEngine
@@ -47,6 +48,25 @@ class SessionManagerTest {
         val api = NetGripApi(MockEngine { respond("", HttpStatusCode.Unauthorized) }, BASE)
         assertFalse(SessionManager(storage).restore(api))
         assertFalse(storage.data.containsKey("session.default"))
+    }
+
+    @Test
+    fun restoreSinRedConservaLaCookie() = runTest {
+        val storage = FakeSecureStorage()
+        storage.save("session.default", "netgrip_http_session=abc123")
+        val api = NetGripApi(MockEngine { throw kotlinx.io.IOException("sin red") }, BASE)
+        val result = SessionManager(storage).restoreWithResult(api)
+        assertEquals(ApiResult.Unreachable, result)
+        assertEquals("netgrip_http_session=abc123", storage.data["session.default"])
+    }
+
+    @Test
+    fun restoreConErrorDelRouterConservaLaCookie() = runTest {
+        val storage = FakeSecureStorage()
+        storage.save("session.default", "netgrip_http_session=abc123")
+        val api = NetGripApi(MockEngine { respond("", HttpStatusCode.BadGateway) }, BASE)
+        assertFalse(SessionManager(storage).restore(api))
+        assertEquals("netgrip_http_session=abc123", storage.data["session.default"])
     }
 
     @Test

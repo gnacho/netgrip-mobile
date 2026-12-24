@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val BASE = "https://router.local:8080"
@@ -37,6 +38,7 @@ class NetGripApiWriteTest {
         status: HttpStatusCode = HttpStatusCode.OK,
         responseBody: String = "{}",
         recorded: MutableList<Recorded>,
+        contentType: String = ContentType.Application.Json.toString(),
     ): NetGripApi {
         val engine = MockEngine { request ->
             recorded += Recorded(
@@ -48,7 +50,7 @@ class NetGripApiWriteTest {
             respond(
                 content = responseBody,
                 status = status,
-                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                headers = headersOf(HttpHeaders.ContentType, contentType),
             )
         }
         return NetGripApi(engine, BASE).also { it.restoreSessionCookie("netgrip_http_session=abc123") }
@@ -342,5 +344,98 @@ class NetGripApiWriteTest {
         val request = recorded.single()
         assertEquals("/api/leds/edit", request.path)
         assertEquals("""{"off":true}""", request.body)
+    }
+
+    @Test
+    fun unQuinientosConRollbackConservaRolledBackYState() = runTest {
+        // Forma de writeModuleResult en internal/server/server.go.
+        val recorded = mutableListOf<Recorded>()
+        val api = apiWith(
+            status = HttpStatusCode.InternalServerError,
+            responseBody = """{"status":"rolled_back","rolled_back":true,"state":{"interfaces":[]},"error":"wifi healthcheck failed, rolled back"}""",
+            recorded = recorded,
+        )
+
+        val result = api.setWifi(WifiEditRequest(section = "default_radio0", ssid = "x", confirm = true))
+
+        assertIs<ApiResult.HttpError>(result)
+        assertEquals(500, result.code)
+        assertEquals("wifi healthcheck failed, rolled back", result.message)
+        assertEquals(true, result.rolledBack)
+        assertEquals("""{"interfaces":[]}""", result.state.toString())
+    }
+
+    @Test
+    fun unQuinientosSinRollbackLoDiceYSinStateNulo() = runTest {
+        val recorded = mutableListOf<Recorded>()
+        val api = apiWith(
+            status = HttpStatusCode.InternalServerError,
+            responseBody = """{"status":"failed","rolled_back":false,"state":null,"error":"nothing to change"}""",
+            recorded = recorded,
+        )
+
+        assertEquals(
+            ApiResult.HttpError(500, "nothing to change", rolledBack = false, state = null),
+            api.setWifi(WifiEditRequest(section = "default_radio0", confirm = true)),
+        )
+    }
+
+    @Test
+    fun elErrorEnTextoPlanoDeTelegramYNtfyLlegaConSuMotivo() = runTest {
+        // http.Error de Go: el JSON va como text/plain y con salto de linea.
+        val recorded = mutableListOf<Recorded>()
+        val telegram = apiWith(
+            status = HttpStatusCode.BadRequest,
+            responseBody = "{\"error\":\"telegram not configured or disabled\"}\n",
+            recorded = recorded,
+            contentType = "text/plain; charset=utf-8",
+        )
+        assertEquals(ApiResult.HttpError(400, "telegram not configured or disabled"), telegram.testTelegram())
+
+        val ntfy = apiWith(
+            status = HttpStatusCode.BadRequest,
+            responseBody = "{\"error\":\"ntfy not configured or disabled\"}\n",
+            recorded = recorded,
+            contentType = "text/plain; charset=utf-8",
+        )
+        assertEquals(ApiResult.HttpError(400, "ntfy not configured or disabled"), ntfy.testNtfy())
+    }
+
+    @Test
+    fun unErrorDeGoConComillasSinEscaparSeLeeIgual() = runTest {
+        // telegram.go pega err.Error() dentro del JSON sin escaparlo.
+        val recorded = mutableListOf<Recorded>()
+        val api = apiWith(
+            status = HttpStatusCode.BadRequest,
+            responseBody = "{\"error\":\"Post \"https://api.telegram.org\": dial tcp: i/o timeout\"}\n",
+            recorded = recorded,
+            contentType = "text/plain; charset=utf-8",
+        )
+
+        assertEquals(
+            ApiResult.HttpError(400, "Post \"https://api.telegram.org\": dial tcp: i/o timeout"),
+            api.testTelegram(),
+        )
+    }
+
+    @Test
+    fun laCabeceraDateFijaElRelojDelRouter() = runTest {
+        val engine = MockEngine {
+            respond(
+                content = """{"pending":false}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(
+                    HttpHeaders.ContentType to listOf(ContentType.Application.Json.toString()),
+                    HttpHeaders.Date to listOf("Fri, 15 Jan 2027 08:00:00 GMT"),
+                ),
+            )
+        }
+        val api = NetGripApi(engine, BASE)
+        assertNull(api.serverClock)
+
+        api.confirmStatus()
+
+        val now = api.serverClock?.nowEpochSeconds()
+        assertTrue(now != null && now in 1_799_999_000L..1_800_000_010L, "hora del router: $now")
     }
 }

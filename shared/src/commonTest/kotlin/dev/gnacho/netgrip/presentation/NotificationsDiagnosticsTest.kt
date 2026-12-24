@@ -143,6 +143,28 @@ class NotificationsDiagnosticsTest {
     }
 
     @Test
+    fun siLaPruebaDeTelegramFallaSeVeElMotivoDelRouter() = runNotifyTest(
+        testError = """{"error":"telegram not configured or disabled"}""",
+    ) { probe, viewModel ->
+        viewModel.testTelegram()
+        probe.pump()
+
+        assertEquals("Telegram no está configurado o está desactivado", viewModel.settings.value.actionError)
+        assertFalse(viewModel.settings.value.notifyBusy)
+    }
+
+    @Test
+    fun siLaPruebaDeNtfyFallaSeVeElMotivoDelRouter() = runNotifyTest(
+        testError = """{"error":"ntfy: 403 Forbidden"}""",
+    ) { probe, viewModel ->
+        viewModel.testNtfy()
+        probe.pump()
+
+        assertEquals("ntfy: 403 Forbidden", viewModel.settings.value.actionError)
+        assertFalse(viewModel.settings.value.notifyBusy)
+    }
+
+    @Test
     fun elSelftestSeLeeConSusMotivos() = runNotifyTest { probe, viewModel ->
         viewModel.loadSelfTest()
         probe.pump()
@@ -185,6 +207,7 @@ class NotificationsDiagnosticsTest {
 
     private fun runNotifyTest(
         telegramError: String? = null,
+        testError: String? = null,
         block: suspend TestScope.(Probe, ShellViewModel) -> Unit,
     ) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -199,6 +222,14 @@ class NotificationsDiagnosticsTest {
                 probe.calls += Call(path, method, body)
                 val json = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                 when {
+                    // Las pruebas fallan como en telegram.go y ntfy.go: http.Error,
+                    // con el JSON en text/plain y salto de linea.
+                    testError != null && (path == "/api/telegram/test" || path == "/api/ntfy/test") ->
+                        respond(
+                            testError + "\n",
+                            HttpStatusCode.BadRequest,
+                            headersOf(HttpHeaders.ContentType, "text/plain; charset=utf-8"),
+                        )
                     telegramError != null && path == "/api/telegram" ->
                         respond(telegramError, HttpStatusCode.BadRequest, json)
                     path == "/api/telegram" && method == "POST" ->

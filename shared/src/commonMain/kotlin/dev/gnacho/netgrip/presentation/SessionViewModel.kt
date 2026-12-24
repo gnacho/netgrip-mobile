@@ -19,6 +19,7 @@ import dev.gnacho.netgrip.data.dto.ExternalCandidateDto
 import dev.gnacho.netgrip.discovery.RouterIdentityProbe
 import dev.gnacho.netgrip.domain.sites.IdentityAnswer
 import dev.gnacho.netgrip.domain.sites.IdentityRules
+import dev.gnacho.netgrip.domain.errors.ServerErrorText
 import dev.gnacho.netgrip.domain.fleet.FleetPairRules
 import dev.gnacho.netgrip.domain.fleet.FleetSyncRules
 import dev.gnacho.netgrip.domain.format.nowEpochSeconds
@@ -517,7 +518,7 @@ class SessionViewModel(
             ApiResult.Unauthorized -> UiState.Error(tr("El router no acepta ese token: puede haber sido revocado"))
             is ApiResult.RateLimited -> UiState.RateLimited(result.retryAfterSeconds)
             ApiResult.Unreachable -> UiState.RouterUnreachable
-            is ApiResult.HttpError -> UiState.Error(result.message ?: tr("Error HTTP {0}", result.code))
+            is ApiResult.HttpError -> UiState.Error(ServerErrorText.describe(result, tr("Error HTTP {0}", result.code)))
             is ApiResult.CertificateChanged -> UiState.Error(certificateChangedMessage(result.host))
             is ApiResult.CertificateUnsupported -> UiState.Error(result.message)
             is ApiResult.Unknown -> UiState.Error(result.message ?: tr("Error desconocido"))
@@ -596,7 +597,7 @@ class SessionViewModel(
             ApiResult.Unauthorized -> UiState.Error(tr("Usuario o contraseña incorrectos"))
             is ApiResult.RateLimited -> UiState.RateLimited(result.retryAfterSeconds)
             ApiResult.Unreachable -> UiState.RouterUnreachable
-            is ApiResult.HttpError -> UiState.Error(result.message ?: tr("Error HTTP {0}", result.code))
+            is ApiResult.HttpError -> UiState.Error(ServerErrorText.describe(result, tr("Error HTTP {0}", result.code)))
             is ApiResult.CertificateChanged -> UiState.Error(certificateChangedMessage(result.host))
             is ApiResult.CertificateUnsupported -> UiState.Error(result.message)
             is ApiResult.Unknown -> UiState.Error(result.message ?: tr("Error desconocido"))
@@ -663,7 +664,7 @@ class SessionViewModel(
                     ?: tr("El router limita los intentos"),
             )
             ApiResult.Unreachable -> ConnectResult.Failure(tr("No se puede alcanzar el router"))
-            is ApiResult.HttpError -> ConnectResult.Failure(result.message ?: tr("Error HTTP {0}", result.code))
+            is ApiResult.HttpError -> ConnectResult.Failure(ServerErrorText.describe(result, tr("Error HTTP {0}", result.code)))
             is ApiResult.CertificateChanged -> ConnectResult.Failure(tr("El certificado de {0} ha cambiado", result.host))
             is ApiResult.CertificateUnsupported -> ConnectResult.Failure(result.message)
             is ApiResult.Unknown -> ConnectResult.Failure(result.message ?: tr("Error desconocido"))
@@ -746,7 +747,7 @@ class SessionViewModel(
                 ApiResult.Unreachable -> continue
                 ApiResult.Unauthorized -> failure = tr("La sesión guardada ya no vale")
                 is ApiResult.RateLimited -> failure = tr("El router limita los intentos")
-                is ApiResult.HttpError -> failure = result.message ?: tr("Error HTTP {0}", result.code)
+                is ApiResult.HttpError -> failure = ServerErrorText.describe(result, tr("Error HTTP {0}", result.code))
                 is ApiResult.CertificateChanged -> failure = tr("El certificado de {0} ha cambiado", result.host)
                 is ApiResult.CertificateUnsupported -> failure = result.message
                 is ApiResult.Unknown -> failure = result.message ?: tr("Error desconocido")
