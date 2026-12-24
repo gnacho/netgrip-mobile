@@ -340,7 +340,7 @@ private fun ResourcesCard(system: SystemDto?) {
             }
             InfoRow(
                 tr("Memoria"),
-                tr("{0} de {1} ({2} %)", Formats.bytes(system.memory.total - system.memory.available), Formats.bytes(system.memory.total), usedPct),
+                tr("{0} de {1} ({2} %)", Formats.bytes(system.memory.total - system.memory.available), Formats.bytes(system.memory.total), usedPct).replace(" %", "\u00A0%"),
             )
             Spacer(Modifier.size(4.dp))
             MeterBar(usedPct / 100f, when (tone) {
@@ -359,7 +359,7 @@ private fun ResourcesCard(system: SystemDto?) {
             }
             InfoRow(
                 tr("Flash"),
-                tr("Libre {0} de {1} ({2} %)", Formats.kib(system.root.free), Formats.kib(system.root.total), freePct),
+                tr("Libre {0} de {1} ({2} %)", Formats.kib(system.root.free), Formats.kib(system.root.total), freePct).replace(" %", "\u00A0%"),
             )
             Spacer(Modifier.size(4.dp))
             MeterBar(1f - freePct / 100f, when (tone) {
