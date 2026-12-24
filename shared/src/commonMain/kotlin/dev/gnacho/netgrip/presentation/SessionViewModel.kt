@@ -16,6 +16,9 @@ import dev.gnacho.netgrip.core.network.platformEngine
 import dev.gnacho.netgrip.core.storage.SecureStorage
 import dev.gnacho.netgrip.data.api.NetGripApi
 import dev.gnacho.netgrip.data.dto.ExternalCandidateDto
+import dev.gnacho.netgrip.discovery.RouterIdentityProbe
+import dev.gnacho.netgrip.domain.sites.IdentityAnswer
+import dev.gnacho.netgrip.domain.sites.IdentityRules
 import dev.gnacho.netgrip.domain.fleet.FleetPairRules
 import dev.gnacho.netgrip.domain.fleet.FleetSyncRules
 import dev.gnacho.netgrip.domain.format.nowEpochSeconds
@@ -40,7 +43,17 @@ sealed interface ConnectResult {
     data object Ok : ConnectResult
     data class Certificate(val host: String, val fingerprint: String) : ConnectResult
     data class Failure(val message: String) : ConnectResult
+
+    /**
+     * No se ha podido comprobar que el equipo de esa direccion HTTP es el
+     * router guardado: el aviso de [SessionViewModel.httpTrustPrompt] pide
+     * permiso al usuario y, si lo da, conecta solo.
+     */
+    data object Unverified : ConnectResult
 }
+
+/** Aviso para mandar la sesion por HTTP a un router que no se ha podido identificar. */
+data class HttpTrustPrompt(val deviceId: String, val host: String, val name: String)
 
 /**
  * Estado de la sesion y de la lista de redes y dispositivos. La app puede
@@ -56,6 +69,12 @@ class SessionViewModel(
     private val apiFactory: NetGripApiFactory = NetGripApiFactory { baseUrl, certificatePin ->
         NetGripApi(platformEngine(certificatePin), baseUrl)
     },
+    /**
+     * Sonda de identidad antes de mandar la sesion por HTTP. Por defecto no
+     * comprueba nada (pruebas, plataformas sin UDP); la app pasa la de la
+     * plataforma.
+     */
+    private val identityProbe: RouterIdentityProbe = RouterIdentityProbe.Unsupported,
 ) : ViewModel() {
 
     var uiState: UiState by mutableStateOf(UiState.Idle)
@@ -149,10 +168,23 @@ class SessionViewModel(
     private suspend fun restore(device: SavedDevice) {
         uiState = UiState.Loading
         // Local primero. Si no responde se prueba la direccion externa con el
-        // mismo token: el router lo valida igual venga por donde venga.
+        // mismo token: el router lo valida igual venga por donde venga. Una
+        // externa en HTTP publico ni se prueba (ver SiteRules.candidateUrls).
         var attempted = device.url
+        var blocked: Gate.Blocked? = null
+        var reached = false
         for (url in SiteRules.candidateUrls(device)) {
             attempted = url
+            when (val gate = identityGate(device, url, allowUnverified = false, knownReachable = false)) {
+                Gate.Go -> Unit
+                Gate.Unreachable -> continue
+                is Gate.Blocked -> {
+                    // Se sigue con la siguiente: una externa en HTTPS no
+                    // necesita esta comprobacion.
+                    if (blocked == null || gate is Gate.Blocked.Mismatch) blocked = gate
+                    continue
+                }
+            }
             val client = try {
                 apiFactory.create(url, pinFor(url))
             } catch (error: SelfSignedCertificatesUnsupportedException) {
@@ -181,7 +213,13 @@ class SessionViewModel(
                     return
                 }
                 ApiResult.Unreachable -> continue
-                else -> break
+                else -> {
+                    // Ha contestado un router (401, sin sesion...): toca entrar
+                    // con contrasena y no hay nada mas que explicar.
+                    blocked = null
+                    reached = true
+                    break
+                }
             }
         }
         // Sin cookie, 401 o ninguna direccion alcanzable: al login del router,
@@ -190,6 +228,124 @@ class SessionViewModel(
         baseUrl = null
         pendingLoginUrl = attempted
         uiState = UiState.Idle
+        reportBlocked(device, blocked, reached)
+    }
+
+    /** Resultado de comprobar si se puede mandar la sesion a una direccion. */
+    private sealed interface Gate {
+        data object Go : Gate
+        data object Unreachable : Gate
+        sealed interface Blocked : Gate {
+            val host: String
+            data class Mismatch(override val host: String, val expected: String, val observed: String) : Blocked
+            data class Unverified(override val host: String) : Blocked
+        }
+    }
+
+    /**
+     * Antes de mandar el token o la cookie por HTTP en claro, comprueba que
+     * el equipo que contesta en esa direccion es el router guardado (#95).
+     * Con HTTPS no hace falta: la huella del certificado ya lo fija.
+     *
+     * [knownReachable] = ya se sabe que alguien contesta en [url] (la sonda
+     * HTTP sin credenciales de [switchToDevice]). Si no se sabe y la sonda de
+     * identidad no contesta, se mira sin credenciales si hay alguien: fuera
+     * de casa la local no responde y eso no merece un aviso.
+     */
+    private suspend fun identityGate(
+        device: SavedDevice,
+        url: String,
+        allowUnverified: Boolean,
+        knownReachable: Boolean,
+    ): Gate {
+        if (!IdentityRules.needsCheck(url)) return Gate.Go
+        val host = SiteRules.hostOf(url)
+        val answer = identityProbe.identify(host)
+        val expected = IdentityRules.expectedName(device)
+        return when (val verdict = IdentityRules.verdict(url, expected, answer)) {
+            IdentityRules.Verdict.NotNeeded,
+            IdentityRules.Verdict.Match,
+            IdentityRules.Verdict.Unsupported,
+            -> Gate.Go
+            is IdentityRules.Verdict.Mismatch -> Gate.Blocked.Mismatch(host, verdict.expected, verdict.observed)
+            IdentityRules.Verdict.Unverifiable -> when {
+                allowUnverified || device.allowUnverifiedHttp -> Gate.Go
+                !knownReachable && answer is IdentityAnswer.NoAnswer &&
+                    endpointProbe.probe(url) is EndpointProbeResult.Unreachable -> Gate.Unreachable
+                else -> Gate.Blocked.Unverified(host)
+            }
+        }
+    }
+
+    /**
+     * Cuenta por que no se ha mandado la sesion. Una identidad distinta y una
+     * externa en HTTP publico se explican; un equipo sin identificar pide
+     * permiso para mandarla igualmente.
+     */
+    private fun reportBlocked(device: SavedDevice, blocked: Gate.Blocked?, reached: Boolean) {
+        when (blocked) {
+            is Gate.Blocked.Mismatch -> trustNotice = mismatchMessage(blocked)
+            is Gate.Blocked.Unverified ->
+                httpTrustPrompt = HttpTrustPrompt(device.id, blocked.host, device.label)
+            null -> if (!reached) {
+                SiteRules.cleartextExternalUrl(device)?.let { trustNotice = cleartextExternalMessage(it) }
+            }
+        }
+    }
+
+    private fun mismatchMessage(blocked: Gate.Blocked.Mismatch): String =
+        tr(
+            "El equipo que contesta en {0} no es tu router «{1}»: se presenta como «{2}». No se ha enviado la sesión guardada. Si has cambiado el nombre del router, entra otra vez con la contraseña.",
+            blocked.host,
+            blocked.expected,
+            blocked.observed,
+        )
+
+    /**
+     * Aviso de seguridad de un solo uso: por que no se ha mandado la sesion
+     * guardada. Se ensena con cualquier pantalla delante.
+     */
+    var trustNotice: String? by mutableStateOf(null)
+        private set
+
+    fun dismissTrustNotice() {
+        trustNotice = null
+    }
+
+    /** Router sin identificar al que se pide permiso para mandar la sesion por HTTP. */
+    var httpTrustPrompt: HttpTrustPrompt? by mutableStateOf(null)
+        private set
+
+    /**
+     * El usuario acepta mandar la sesion a ese router aunque no se haya podido
+     * identificar. Con [always] no se vuelve a preguntar por el; una identidad
+     * distinta sigue bloqueando.
+     */
+    fun acceptHttpTrust(always: Boolean) {
+        val prompt = httpTrustPrompt ?: return
+        httpTrustPrompt = null
+        viewModelScope.launch {
+            if (always) {
+                val owner = sites.networks.firstOrNull { net -> net.devices.any { it.id == prompt.deviceId } }
+                val device = owner?.devices?.firstOrNull { it.id == prompt.deviceId }
+                if (owner != null && device != null) {
+                    sites = sites.withDevice(owner.id, device.copy(allowUnverifiedHttp = true))
+                    persist()
+                }
+            }
+            val result = switchToDevice(prompt.deviceId, allowUnverified = true)
+            if (result !is ConnectResult.Ok) {
+                api = null
+                baseUrl = null
+                pendingLoginUrl = sites.device(prompt.deviceId)?.url
+                uiState = if (result is ConnectResult.Failure) UiState.Error(result.message) else UiState.Idle
+            }
+        }
+    }
+
+    /** No se manda nada: queda la pantalla de acceso para entrar con contrasena. */
+    fun declineHttpTrust() {
+        httpTrustPrompt = null
     }
 
     fun login(baseUrl: String, username: String, password: String) {
@@ -227,10 +383,13 @@ class SessionViewModel(
     val authRole: String? get() = api?.role
 
     /**
-     * Empareja este dispositivo con un enlace `netgrip://pair?...`. El enlace
-     * trae una URL y un token con su rol; no hay contrasena que pedir ni que
-     * guardar. Mismo camino que el login para el certificado: si el router
-     * usa uno que hay que confirmar, se pide y se reanuda.
+     * Enlace `netgrip://pair?...` escaneado o pegado en la hoja de
+     * emparejamiento. El enlace trae una URL y un token con su rol; no hay
+     * contrasena que pedir ni que guardar. Como el que llega de otra app, no
+     * empareja solo: un QR pegado en la pared o un enlace copiado de un chat
+     * son igual de ajenos, asi que antes se ensena la direccion (y el aviso
+     * de HTTP publico) en [pairPrompt]. Un enlace mal formado se cuenta en la
+     * propia hoja.
      */
     fun pair(rawLink: String) {
         if (uiState == UiState.Loading) return
@@ -240,8 +399,13 @@ class SessionViewModel(
             return
         }
         linkPairing = false
-        startPair(target)
+        if (uiState is UiState.Error) uiState = UiState.Idle
+        promptFromIntent = false
+        pairPrompt = target
     }
+
+    /** El [pairPrompt] vino de otra app: sus errores van a su propio dialogo. */
+    private var promptFromIntent = false
 
     /**
      * Enlace `netgrip://pair` recibido por intent y pendiente de que el
@@ -271,6 +435,7 @@ class SessionViewModel(
             }
             return
         }
+        promptFromIntent = true
         pairPrompt = target
     }
 
@@ -279,7 +444,7 @@ class SessionViewModel(
         if (uiState == UiState.Loading) return
         val target = pairPrompt ?: return
         pairPrompt = null
-        linkPairing = true
+        linkPairing = promptFromIntent
         startPair(target)
     }
 
@@ -344,7 +509,7 @@ class SessionViewModel(
                 pendingLoginUrl = null
                 forceLogin = false
                 upsertDevice(device)
-                refreshDeviceInfo(client, device)
+                refreshDeviceInfo(client, device, explicit = true)
                 hydrateExternal(client, device.id)
                 networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true) }
                 UiState.Ready
@@ -423,7 +588,7 @@ class SessionViewModel(
                     lastSeenAt = nowEpochSeconds(),
                 )
                 upsertDevice(device)
-                refreshDeviceInfo(client, device)
+                refreshDeviceInfo(client, device, explicit = true)
                 hydrateExternal(client, device.id)
                 networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true) }
                 UiState.Ready
@@ -487,7 +652,7 @@ class SessionViewModel(
                 pendingLoginUrl = null
                 uiState = UiState.Ready
                 upsertDevice(device, networkOverride = networkId)
-                refreshDeviceInfo(client, device)
+                refreshDeviceInfo(client, device, explicit = true)
                 hydrateExternal(client, device.id)
                 networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true) }
                 ConnectResult.Ok
@@ -523,6 +688,7 @@ class SessionViewModel(
         deviceId: String,
         trustHost: String? = null,
         trustFingerprint: String? = null,
+        allowUnverified: Boolean = false,
     ): ConnectResult {
         ensureSites()
         val device = sites.device(deviceId) ?: return ConnectResult.Failure(tr("Ese dispositivo ya no está en la lista"))
@@ -531,6 +697,8 @@ class SessionViewModel(
                 .onFailure { return ConnectResult.Failure(tr("No se pudo guardar la huella del certificado")) }
         }
         var failure = tr("No se puede alcanzar el router")
+        var blocked: Gate.Blocked? = null
+        var reached = false
         for (url in SiteRules.candidateUrls(device)) {
             val resolved = when (val probe = endpointProbe.probe(url)) {
                 is EndpointProbeResult.Resolved -> probe
@@ -542,6 +710,15 @@ class SessionViewModel(
                 EndpointProbeResult.Unreachable -> continue
                 EndpointProbeResult.InvalidUrl -> continue
             }
+            when (val gate = identityGate(device, resolved.baseUrl, allowUnverified, knownReachable = true)) {
+                Gate.Go -> Unit
+                Gate.Unreachable -> continue
+                is Gate.Blocked -> {
+                    if (blocked == null || gate is Gate.Blocked.Mismatch) blocked = gate
+                    continue
+                }
+            }
+            reached = true
             val client = try {
                 apiFactory.create(resolved.baseUrl, resolved.certificatePin)
             } catch (error: SelfSignedCertificatesUnsupportedException) {
@@ -575,7 +752,15 @@ class SessionViewModel(
                 is ApiResult.Unknown -> failure = result.message ?: tr("Error desconocido")
             }
         }
-        return ConnectResult.Failure(failure)
+        if (reached) return ConnectResult.Failure(failure)
+        reportBlocked(device, blocked, reached = false)
+        return when (blocked) {
+            is Gate.Blocked.Unverified -> ConnectResult.Unverified
+            is Gate.Blocked.Mismatch -> ConnectResult.Failure(mismatchMessage(blocked))
+            null -> ConnectResult.Failure(
+                SiteRules.cleartextExternalUrl(device)?.let(::cleartextExternalMessage) ?: failure,
+            )
+        }
     }
 
     fun selectNetwork(networkId: String) {
@@ -855,10 +1040,16 @@ class SessionViewModel(
         // vez de quedarse mudo apuntando a una direccion muerta.
         FleetSyncRules.reconcile(
             devices = (state.network(network.id)?.devices ?: emptyList()).map {
-                FleetSyncRules.Device(it.id, SiteRules.hostOf(it.url), it.fleetNodeId)
+                FleetSyncRules.Device(
+                    id = it.id,
+                    host = SiteRules.hostOf(it.url),
+                    fleetNodeId = it.fleetNodeId,
+                    fromFleet = it.fromFleet,
+                    https = isHttps(it.url),
+                )
             },
             nodes = nodes.mapIndexed { index, node ->
-                FleetSyncRules.Node(node.id, SiteRules.hostOf(urls[index]))
+                FleetSyncRules.Node(node.id, SiteRules.hostOf(urls[index]), https = isHttps(urls[index]))
             },
         ).forEach { action ->
             val device = state.device(action.deviceId) ?: return@forEach
@@ -892,17 +1083,25 @@ class SessionViewModel(
                 ?.firstOrNull { it.fleetNodeId.isNotBlank() && it.fleetNodeId == node.id }
                 ?: state.deviceAtHost(network.id, host)
             if (existing != null) {
+                // El token de la flota solo rellena un hueco: nunca sustituye
+                // en silencio una sesion de propietario que ya habia (un token
+                // owner o la cookie de entrar con contrasena). Un token viewer
+                // viejo si se renueva, para poder editar.
+                val fillToken = target != null && canTakeFleetToken(existing)
                 // El nombre del panel es una etiqueta de gestion: si el
                 // router ya se presento con su hostname, no se pisa. Solo se
-                // rellena lo que falte.
+                // rellena lo que falte. La direccion externa solo la pone la
+                // flota en routers que dio de alta ella: es otro sitio al que
+                // se manda la sesion, y en uno anadido a mano lo elige el
+                // usuario.
                 val updated = existing.copy(
                     name = existing.name.ifBlank { name },
-                    externalUrl = existing.externalUrl.ifBlank { external },
-                    tokenRole = if (target != null) "owner" else existing.tokenRole,
+                    externalUrl = if (existing.fromFleet) existing.externalUrl.ifBlank { external } else existing.externalUrl,
+                    tokenRole = if (fillToken) "owner" else existing.tokenRole,
                     fleetNodeId = node.id.ifBlank { existing.fleetNodeId },
                 )
                 if (updated != existing) state = state.withDevice(network.id, updated)
-                if (target != null) sessionManager.saveDeviceToken(existing.id, target.token)
+                if (fillToken) sessionManager.saveDeviceToken(existing.id, target!!.token)
                 if (target == null && failure != null) issues[existing.id] = failure
                 return@forEachIndexed
             }
@@ -917,6 +1116,7 @@ class SessionViewModel(
                     externalUrl = external,
                     tokenRole = if (target != null) "owner" else "",
                     fleetNodeId = node.id,
+                    fromFleet = true,
                 ),
             )
             if (target != null) sessionManager.saveDeviceToken(id, target.token)
@@ -951,9 +1151,21 @@ class SessionViewModel(
             .flatMap { it.devices.asSequence() }
             .firstOrNull { SiteRules.hostOf(it.url) == host }
             ?: return false
-        val token = sessionManager.deviceToken(device.id) ?: return false
-        return token.isNotBlank() && device.tokenRole == "owner"
+        return !canTakeFleetToken(device)
     }
+
+    /**
+     * True si un token de la flota puede ocupar la sesion de [device]: no
+     * tiene ninguna, o la que tiene es un token que no es de propietario. Una
+     * cookie de entrar con contrasena cuenta como sesion de propietario.
+     */
+    private suspend fun canTakeFleetToken(device: SavedDevice): Boolean {
+        val token = sessionManager.deviceToken(device.id)
+        if (!token.isNullOrBlank()) return device.tokenRole != "owner"
+        return sessionManager.cookie(device.id).isNullOrBlank()
+    }
+
+    private fun isHttps(url: String): Boolean = url.trim().startsWith("https://", ignoreCase = true)
 
     /**
      * Refresca la flota del router conectado. Es lo que hace que un nodo
@@ -1155,15 +1367,25 @@ class SessionViewModel(
         persist()
     }
 
-    private suspend fun refreshDeviceInfo(client: NetGripApi, device: SavedDevice) {
+    /**
+     * Lee placa y modo con la sesion ya abierta. El hostname queda tambien
+     * como identidad para la sonda de HTTP (#95), pero solo se sustituye una
+     * identidad ya guardada cuando el usuario acaba de entrar a mano
+     * ([explicit]): una sesion restaurada sin poder identificar al equipo no
+     * debe poder reescribir con que se le compara.
+     */
+    private suspend fun refreshDeviceInfo(client: NetGripApi, device: SavedDevice, explicit: Boolean = false) {
         val board = (client.board() as? ApiResult.Ok)?.value
         val mode = (client.mode() as? ApiResult.Ok)?.value
         if (board == null && mode == null) return
-        val updated = device.copy(
-            name = board?.hostname?.takeIf { it.isNotBlank() } ?: device.name,
-            model = board?.model?.takeIf { it.isNotBlank() } ?: device.model,
-            role = mode?.effectiveRole ?: device.role,
+        val base = sites.device(device.id) ?: device
+        val hostname = board?.hostname?.trim()?.takeIf { it.isNotBlank() }
+        val updated = base.copy(
+            name = hostname ?: base.name,
+            model = board?.model?.takeIf { it.isNotBlank() } ?: base.model,
+            role = mode?.effectiveRole ?: base.role,
             lastSeenAt = nowEpochSeconds(),
+            identity = if (hostname != null && (explicit || base.identity.isBlank())) hostname else base.identity,
         )
         upsertDevice(updated)
     }
@@ -1210,6 +1432,9 @@ class SessionViewModel(
             get() = tr("Ese enlace no es de emparejamiento. Pega el que imprime el router con netgrip pair.")
     }
 }
+
+private fun cleartextExternalMessage(url: String): String =
+    tr("No se alcanza la dirección local y la externa ({0}) usa HTTP sin cifrar. NetGrip no manda la sesión por Internet en claro: configura HTTPS en el router o usa Tailscale.", url)
 
 private fun certificateChangedMessage(host: String): String =
     tr("El certificado de {0} ha cambiado. No se han enviado credenciales ni se ha iniciado sesión.", host)

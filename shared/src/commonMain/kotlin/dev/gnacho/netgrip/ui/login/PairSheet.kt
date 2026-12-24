@@ -62,6 +62,9 @@ fun PairSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // Escanear o pegar no empareja todavia: viewModel.pair ensena
+                // antes la direccion para confirmarla, igual que un enlace que
+                // llega de otra app.
                 QrScanButton(
                     onScanned = { scanned ->
                         link = scanned

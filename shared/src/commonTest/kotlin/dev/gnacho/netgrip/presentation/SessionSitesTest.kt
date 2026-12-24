@@ -698,6 +698,7 @@ class SessionSitesTest {
             url = "http://192.168.1.4:8080",
             name = "rt4",
             fleetNodeId = "ap",
+            fromFleet = true,
         )
         seed(
             storage,

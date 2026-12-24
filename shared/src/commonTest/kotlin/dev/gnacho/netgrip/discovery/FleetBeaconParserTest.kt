@@ -96,4 +96,17 @@ class FleetBeaconParserTest {
         assertNull(FleetBeaconParser.parse(beacon(address = "999.1.1.1"), SOURCE, NOW))
         assertNull(FleetBeaconParser.parse(beacon(address = ""), "not-an-ip", NOW))
     }
+
+    @Test
+    fun identityNameIgnoresAStaleClock() {
+        // La sonda de identidad no rechaza un router con el reloj desfasado.
+        assertEquals("Flint 2", FleetBeaconParser.parseIdentityName(beacon(ts = NOW - 86_400)))
+    }
+
+    @Test
+    fun identityNameRejectsWhatIsNotABeacon() {
+        assertNull(FleetBeaconParser.parseIdentityName(beacon(type = "netgrip-fleet-probe")))
+        assertNull(FleetBeaconParser.parseIdentityName(beacon(id = "Bad ID")))
+        assertNull(FleetBeaconParser.parseIdentityName("HTTP/1.1 200 OK"))
+    }
 }

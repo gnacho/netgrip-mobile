@@ -69,6 +69,9 @@ import dev.gnacho.netgrip.domain.advisories.ReleaseVerdict
 import dev.gnacho.netgrip.domain.changes.ChangeRules
 import dev.gnacho.netgrip.domain.format.Formats
 import dev.gnacho.netgrip.domain.sites.SavedDevice
+import dev.gnacho.netgrip.domain.sites.SiteRules
+import dev.gnacho.netgrip.domain.sites.TransportRules
+import dev.gnacho.netgrip.ui.login.CleartextExternalWarning
 import dev.gnacho.netgrip.domain.update.AppBuild
 import dev.gnacho.netgrip.domain.update.AppUpdateStatus
 import dev.gnacho.netgrip.domain.update.releaseHeadline
@@ -1640,6 +1643,9 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
             device?.externalUrl?.takeIf { it.isNotBlank() } ?: tr("Sin dirección externa"),
             mono = device?.externalUrl?.isNotBlank() == true,
         )
+        if (device != null && SiteRules.cleartextExternalUrl(device) != null) {
+            CleartextExternalWarning()
+        }
         InfoRow(tr("Permiso"), roleLabel)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill(if (role == "viewer") tr("Solo lectura") else tr("Dentro"), if (role == "viewer") Tone.WARN else Tone.SUCCESS, dot = false)
@@ -1772,6 +1778,9 @@ private fun ExternalAddressDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (TransportRules.isCleartextToRemote(SiteRules.normalizeExternalUrl(value))) {
+                    CleartextExternalWarning()
+                }
             }
         },
         confirmButton = {

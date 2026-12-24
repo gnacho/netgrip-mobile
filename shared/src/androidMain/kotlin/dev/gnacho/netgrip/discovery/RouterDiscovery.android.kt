@@ -2,6 +2,7 @@ package dev.gnacho.netgrip.discovery
 
 import android.content.Context
 import android.net.wifi.WifiManager
+import dev.gnacho.netgrip.domain.sites.IdentityAnswer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -19,6 +20,50 @@ private const val PACKET_BUFFER_BYTES = 2_048
 private val PROBE_PAYLOAD = """{"v":1,"type":"netgrip-fleet-probe"}""".toByteArray(Charsets.UTF_8)
 
 actual fun platformRouterDiscovery(): RouterDiscovery = AndroidRouterDiscovery()
+
+private const val IDENTITY_TIMEOUT_MILLIS = 1_500L
+
+actual fun platformRouterIdentityProbe(): RouterIdentityProbe = RouterIdentityProbe { host ->
+    withContext(Dispatchers.IO) { identifyHost(host) }
+}
+
+/**
+ * Manda la sonda solo a [host] y espera un beacon que venga de esa misma
+ * direccion. Cualquier fallo (nombre que no resuelve, red caida) cuenta como
+ * que no contesta: el llamador decide entonces si pide permiso.
+ */
+private fun identifyHost(host: String): IdentityAnswer {
+    val address = runCatching { InetAddress.getByName(host) }.getOrNull() ?: return IdentityAnswer.NoAnswer
+    return try {
+        DatagramSocket().use { socket ->
+            socket.send(DatagramPacket(PROBE_PAYLOAD, PROBE_PAYLOAD.size, address, DISCOVERY_PORT))
+            val bytes = ByteArray(PACKET_BUFFER_BYTES)
+            val packet = DatagramPacket(bytes, bytes.size)
+            val deadline = System.nanoTime() + IDENTITY_TIMEOUT_MILLIS * 1_000_000L
+            while (true) {
+                val remainingMillis = (deadline - System.nanoTime()) / 1_000_000L
+                if (remainingMillis <= 0) break
+                socket.soTimeout = remainingMillis.coerceAtMost(SOCKET_READ_TIMEOUT_MILLIS).toInt().coerceAtLeast(1)
+                packet.length = bytes.size
+                try {
+                    socket.receive(packet)
+                } catch (_: SocketTimeoutException) {
+                    continue
+                }
+                if (packet.address != address) continue
+                val name = FleetBeaconParser.parseIdentityName(
+                    String(packet.data, packet.offset, packet.length, Charsets.UTF_8),
+                ) ?: continue
+                return@use IdentityAnswer.Answered(name)
+            }
+            IdentityAnswer.NoAnswer
+        }
+    } catch (_: IOException) {
+        IdentityAnswer.NoAnswer
+    } catch (_: SecurityException) {
+        IdentityAnswer.NoAnswer
+    }
+}
 
 class AndroidRouterDiscovery(context: Context? = null) : RouterDiscovery {
     override val isSupported: Boolean = true
