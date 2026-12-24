@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -41,6 +42,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.data.dto.DiscoveredPeerDto
 import dev.gnacho.netgrip.data.dto.FleetNodeDto
+import dev.gnacho.netgrip.data.dto.FleetRefDto
+import dev.gnacho.netgrip.domain.fleet.FleetManagerRules
 import dev.gnacho.netgrip.domain.fleet.FleetRules
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
 import dev.gnacho.netgrip.domain.sites.SiteRules
@@ -49,6 +52,11 @@ import dev.gnacho.netgrip.presentation.FleetTaskStatus
 import dev.gnacho.netgrip.data.dto.FleetWifiDriftDto
 import dev.gnacho.netgrip.domain.fleet.WifiDriftRules
 import dev.gnacho.netgrip.domain.fleet.WifiDriftRules.Verdict
+import dev.gnacho.netgrip.presentation.DeviceAccess
+import dev.gnacho.netgrip.presentation.LeaveFleet
+import dev.gnacho.netgrip.presentation.ManagerChange
+import dev.gnacho.netgrip.presentation.MemberTakeover
+import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.ShellViewModel
 import dev.gnacho.netgrip.ui.common.Banner
 import dev.gnacho.netgrip.ui.common.EmptyStateView
@@ -81,6 +89,8 @@ fun FleetScreen(
     networks: List<SavedNetwork> = emptyList(),
     currentNetworkId: String? = null,
     onAdoptDevice: (url: String, name: String, networkId: String?) -> Unit = { _, _, _ -> },
+    /** Sesion de la app: elegir o cambiar el maestro abre otros routers. */
+    session: SessionViewModel? = null,
 ) {
     val state by viewModel.fleet.collectAsState()
     LaunchedEffect(Unit) { viewModel.ensureFleet() }
@@ -100,8 +110,14 @@ fun FleetScreen(
                 // fuera de la pantalla.
                 state.actionError?.let { message -> item { Banner(message, Tone.DANGER) } }
                 state.actionMessage?.let { message -> item { Banner(message, Tone.SUCCESS) } }
+                session?.managerNotice?.let { message -> item { Banner(message, Tone.SUCCESS) } }
                 item {
                     SummaryCard(state, summary, viewModel)
+                }
+                // Un panel sin maestro elegible (404) o una sesion de solo
+                // lectura no ven nada de esto.
+                if (session != null && state.supportsManager && session.access != DeviceAccess.VIEWER) {
+                    item { ManagerCard(state, session, viewModel) }
                 }
                 item { WifiDriftCard(state.wifiDrift) }
                 if (state.rebootRows.isNotEmpty()) {
@@ -132,7 +148,7 @@ fun FleetScreen(
                     }
                 }
                 items(state.nodes, key = { it.id }) { node ->
-                    NodeCard(node, state, viewModel)
+                    NodeCard(node, state, viewModel, session)
                 }
                 item {
                     DiscoveryCard(state, viewModel, networks, currentNetworkId, onAdoptDevice)
@@ -177,6 +193,12 @@ private fun SummaryCard(
             else -> Tone.SUCCESS
         },
     ) {
+        state.managerRef?.let { manager ->
+            PillRow {
+                Pill(tr("Maestro: {0}", FleetManagerRules.label(manager)), Tone.ACCENT)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         OutlinedButton(
             onClick = viewModel::checkAllFleet,
             enabled = !state.checkingAll && state.checkingId == null && !state.batch.running,
@@ -310,6 +332,401 @@ private fun SummaryCard(
     }
 }
 
+/**
+ * Quien gestiona la flota y como cambiarlo. Cada cambio pasa por dos
+ * confirmaciones: el router nuevo y el maestro que deja de serlo.
+ */
+@Composable
+private fun ManagerCard(state: FleetState, session: SessionViewModel, viewModel: ShellViewModel) {
+    var picking by remember { mutableStateOf(false) }
+    val manager = state.managerRef
+    val owners = session.ownerFleetNodes
+    // Solo routers en los que la app puede escribir, o conseguirlo.
+    val candidates = state.managerCandidates.filter { it.id in owners }
+    val managerWritable = manager != null && manager.id in owners
+    val superseded = state.supersededBy
+    val canChange = manager != null && superseded == null && state.managerReachable && managerWritable && candidates.isNotEmpty()
+    val canClaim = manager == null && candidates.isNotEmpty()
+    // Con el maestro caido, otro router puede tomar la gestion a la fuerza.
+    val canTakeOver = manager != null && superseded == null && !state.managerReachable && candidates.isNotEmpty()
+    var takingOver by remember { mutableStateOf(false) }
+    NetGripCard(
+        eyebrow = tr("Maestro"),
+        title = when {
+            superseded != null -> tr("Esta flota la gestiona ahora {0}", FleetManagerRules.label(superseded))
+            manager != null -> FleetManagerRules.label(manager)
+            else -> tr("La flota no tiene maestro")
+        },
+        subtitle = when {
+            superseded != null -> tr("Este router dejó de ser el maestro: aquí solo se lee.")
+            manager == null -> tr("Elige el router que gestiona la flota.")
+            manager.id == state.self?.id -> tr("Este router gestiona la flota.")
+            else -> tr("Gestiona la flota: actualizaciones, reinicios y altas.")
+        },
+        icon = NetGripIcons.Router,
+        iconTone = if (manager == null || superseded != null) Tone.WARN else Tone.ACCENT,
+    ) {
+        val reason = when {
+            superseded != null -> tr("Pásalo a miembro para que siga a {0}.", FleetManagerRules.label(superseded))
+            candidates.isEmpty() -> tr("Ningún otro router de la flota responde con permiso de cambios en la app.")
+            manager != null && !state.managerReachable -> tr("El maestro actual no responde. Otro router puede tomar la gestión.")
+            manager != null && !managerWritable -> tr("La app no tiene permiso de cambios en el maestro actual.")
+            manager != null -> tr("Se confirma dos veces: en el router nuevo y en el maestro actual.")
+            else -> tr("Se confirma dos veces en el router elegido.")
+        }
+        AdaptiveRow(
+            trailing = {
+                if (superseded != null) {
+                    OutlinedButton(
+                        onClick = session::beginLeaveFleet,
+                        enabled = session.leaveFleet == null,
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text(tr("Pasar a miembro")) }
+                } else if (canTakeOver) {
+                    OutlinedButton(
+                        onClick = {
+                            takingOver = true
+                            picking = true
+                        },
+                        enabled = session.managerChange == null,
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text(tr("Tomar la gestión (el maestro no responde)")) }
+                } else if (manager != null) {
+                    OutlinedButton(
+                        onClick = { picking = true },
+                        enabled = canChange && session.managerChange == null,
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text(tr("Cambiar maestro")) }
+                } else {
+                    Button(
+                        onClick = { picking = true },
+                        enabled = canClaim && session.managerChange == null,
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text(tr("Hacer maestro")) }
+                }
+            },
+        ) {
+            reason?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    if (picking) {
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            title = {
+                Text(
+                    when {
+                        takingOver -> tr("¿Qué router toma la gestión?")
+                        manager != null -> tr("Nuevo maestro")
+                        else -> tr("Hacer maestro")
+                    },
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    candidates.forEach { candidate ->
+                        TextButton(
+                            onClick = {
+                                picking = false
+                                if (takingOver && manager != null) {
+                                    session.beginManagerChange(candidate, manager, ManagerChange.Mode.TAKEOVER)
+                                } else {
+                                    session.beginManagerChange(candidate, manager)
+                                }
+                                takingOver = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                FleetManagerRules.label(candidate) +
+                                    if (candidate.id == state.self?.id) tr(" (este router)") else "",
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = {
+                    picking = false
+                    takingOver = false
+                }) { Text(tr("Cancelar")) }
+            },
+        )
+    }
+    session.leaveFleet?.let { leave ->
+        LeaveFleetDialog(
+            leave = leave,
+            successor = superseded?.let { FleetManagerRules.label(it) }.orEmpty(),
+            onConfirm = { session.confirmLeaveFleet { viewModel.loadFleet() } },
+            onCancel = session::cancelLeaveFleet,
+        )
+    }
+    session.managerChange?.let { change ->
+        ManagerChangeDialog(
+            change = change,
+            onConfirmTarget = { confirm -> session.confirmManagerTarget(confirm) { viewModel.loadFleet() } },
+            onConfirmSource = { password -> session.confirmManagerSource(password) { viewModel.loadFleet() } },
+            onCancel = session::cancelManagerChange,
+        )
+    }
+}
+
+/** Las dos confirmaciones del cambio de maestro, con lo que falle en cada una. */
+@Composable
+private fun ManagerChangeDialog(
+    change: ManagerChange,
+    onConfirmTarget: (confirm: String) -> Unit,
+    onConfirmSource: (selfPassword: String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    if (change.mode == ManagerChange.Mode.TAKEOVER) {
+        TakeoverDialog(change, onConfirmTarget, onCancel)
+        return
+    }
+    val target = FleetManagerRules.label(change.target)
+    val from = change.from?.let { FleetManagerRules.label(it) }
+    var password by remember(change.code) { mutableStateOf("") }
+    var showPassword by rememberPasswordVisible()
+    val first = change.step == ManagerChange.Step.TARGET
+    AlertDialog(
+        onDismissRequest = { if (!change.busy) onCancel() },
+        icon = { IconTile(NetGripIcons.Router, if (first) Tone.ACCENT else Tone.WARN) },
+        title = {
+            Text(
+                when {
+                    first -> tr("¿Hacer de {0} el maestro?", target)
+                    from != null -> tr("Y {0} dejará de ser el maestro", from)
+                    else -> tr("Confirmar: {0} será el maestro", target)
+                },
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    when {
+                        first && from != null -> tr("{0} pedirá la flota con un código de un solo uso. Después, {1} tiene que entregarla.", target, from)
+                        first -> tr("{0} pedirá un código de un solo uso para gestionar la flota.", target)
+                        from != null -> tr("{0} entrega la flota a {1}: sus routers y las contraseñas que guarda. Desde ahora las actualizaciones, reinicios y altas se hacen desde {1}.", from, target)
+                        else -> tr("Desde ahora {0} gestiona la flota: actualizaciones, reinicios y altas.", target)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (!first && from != null) {
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text(tr("Incluir la contraseña de {0}", from)) },
+                        supportingText = { Text(tr("Opcional: así {0} también podrá gestionar {1}.", target, from)) },
+                        singleLine = true,
+                        enabled = !change.busy,
+                        visualTransformation = passwordTransformation(showPassword),
+                        trailingIcon = { PasswordVisibilityToggle(showPassword, { showPassword = !showPassword }) },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            capitalization = KeyboardCapitalization.None,
+                            autoCorrectEnabled = false,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                change.error?.let { error ->
+                    Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { if (first) onConfirmTarget("") else onConfirmSource(password) },
+                enabled = !change.busy,
+            ) {
+                if (change.busy) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(
+                        when {
+                            first -> tr("Continuar")
+                            from != null -> tr("Traspasar")
+                            else -> tr("Hacer maestro")
+                        },
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel, enabled = !change.busy) { Text(tr("Cancelar")) }
+        },
+    )
+}
+
+/**
+ * Tomar la gestion con el maestro caido: aviso fuerte y el nombre del
+ * maestro viejo escrito a mano. El boton no se activa hasta que coincide.
+ */
+@Composable
+private fun TakeoverDialog(
+    change: ManagerChange,
+    onConfirm: (confirm: String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val from = change.from ?: return
+    val target = FleetManagerRules.label(change.target)
+    val old = FleetManagerRules.label(from)
+    var typed by remember(change.target.id) { mutableStateOf("") }
+    val matches = FleetManagerRules.confirmMatches(typed, from)
+    AlertDialog(
+        onDismissRequest = { if (!change.busy) onCancel() },
+        icon = { IconTile(NetGripIcons.Router, Tone.DANGER) },
+        title = { Text(tr("¿Tomar la gestión desde {0}?", target)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    tr("Úsalo solo si {0} se ha perdido o no va a volver. {1} pasa a gestionar la flota sin que {0} la entregue: las contraseñas que guardaba se quedan en él.", old, target),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    tr("Cada router seguirá a {0} cuando des su contraseña. Si {1} vuelve, se queda en solo lectura hasta pasarlo a miembro.", target, old),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    label = { Text(tr("Escribe {0} para confirmar", old)) },
+                    singleLine = true,
+                    enabled = !change.busy,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.None,
+                        autoCorrectEnabled = false,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                change.error?.let { error ->
+                    Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(typed) },
+                enabled = matches && !change.busy,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) {
+                if (change.busy) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(tr("Tomar la gestión"))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel, enabled = !change.busy) { Text(tr("Cancelar")) }
+        },
+    )
+}
+
+/** Confirmacion de "Pasar a miembro" en un maestro sustituido. */
+@Composable
+private fun LeaveFleetDialog(leave: LeaveFleet, successor: String, onConfirm: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = { if (!leave.busy) onCancel() },
+        icon = { IconTile(NetGripIcons.Router, Tone.WARN) },
+        title = { Text(tr("¿Pasar a miembro?")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    tr("Este router deja de ser el maestro y sigue a {0}, que hará sus actualizaciones y reinicios.", successor),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                leave.error?.let { error ->
+                    Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onConfirm, enabled = !leave.busy) {
+                if (leave.busy) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(tr("Pasar a miembro"))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel, enabled = !leave.busy) { Text(tr("Cancelar")) }
+        },
+    )
+}
+
+/**
+ * Dar a un miembro la contrasena root (o el permiso guardado en la app) para
+ * que siga al maestro nuevo tras tomar la gestion.
+ */
+@Composable
+private fun MemberTakeoverDialog(
+    takeover: MemberTakeover,
+    onConfirm: (password: String?) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val member = FleetManagerRules.label(takeover.member)
+    val manager = FleetManagerRules.label(takeover.manager)
+    var password by remember(takeover.member.id) { mutableStateOf("") }
+    var showPassword by rememberPasswordVisible()
+    AlertDialog(
+        onDismissRequest = { if (!takeover.busy) onCancel() },
+        icon = { IconTile(NetGripIcons.Router, Tone.WARN) },
+        title = { Text(tr("Contraseña de {0}", member)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    tr("{0} la usa una vez para que {1} lo siga. No se guarda en la app.", manager, member),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text(tr("Contraseña root de {0}", member)) },
+                    singleLine = true,
+                    enabled = !takeover.busy,
+                    visualTransformation = passwordTransformation(showPassword),
+                    trailingIcon = { PasswordVisibilityToggle(showPassword, { showPassword = !showPassword }) },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        capitalization = KeyboardCapitalization.None,
+                        autoCorrectEnabled = false,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (takeover.savedToken) {
+                    TextButton(onClick = { onConfirm(null) }, enabled = !takeover.busy) {
+                        Text(tr("Usar el permiso de cambios que guarda la app"))
+                    }
+                }
+                takeover.error?.let { error ->
+                    Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(password) }, enabled = password.isNotEmpty() && !takeover.busy) {
+                if (takeover.busy) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(tr("Enviar"))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel, enabled = !takeover.busy) { Text(tr("Cancelar")) }
+        },
+    )
+}
+
 @Composable
 private fun BatchCard(state: FleetState, viewModel: ShellViewModel) {
     val tasks = state.batch.tasks
@@ -382,7 +799,7 @@ private fun taskTone(status: FleetTaskStatus): Tone = when (status) {
 }
 
 @Composable
-private fun NodeCard(node: FleetNodeDto, state: FleetState, viewModel: ShellViewModel) {
+private fun NodeCard(node: FleetNodeDto, state: FleetState, viewModel: ShellViewModel, session: SessionViewModel?) {
     NetGripCard(
         eyebrow = if (node.name.isNotBlank()) node.name else tr("Router"),
         title = node.address.ifBlank { node.id },
@@ -411,8 +828,14 @@ private fun NodeCard(node: FleetNodeDto, state: FleetState, viewModel: ShellView
                     !node.reachable -> Pill(tr("No responde"), Tone.DANGER)
                     else -> Pill(tr("Responde"), Tone.SUCCESS)
                 }
+                if (node.manager || (node.id.isNotBlank() && node.id == state.managerId)) {
+                    Pill(tr("Maestro"), Tone.ACCENT, dot = false)
+                }
                 if (node.updateAvailable) {
                     Pill(tr("Actualización a {0}", node.latestVersion), Tone.ACCENT)
+                }
+                if (node.needsPassword) {
+                    Pill(tr("Necesita su contraseña"), Tone.WARN)
                 }
             }
             TextButton(
@@ -433,6 +856,32 @@ private fun NodeCard(node: FleetNodeDto, state: FleetState, viewModel: ShellView
                 style = MonoStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        val manager = state.managerRef
+        if (node.needsPassword && session != null && manager != null && session.access != DeviceAccess.VIEWER) {
+            Spacer(Modifier.height(4.dp))
+            AdaptiveRow(
+                trailing = {
+                    OutlinedButton(
+                        onClick = { session.beginMemberTakeover(FleetRefDto(node.id, node.name, node.address), manager) },
+                        enabled = session.memberTakeover == null,
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text(tr("Dar contraseña")) }
+                },
+            ) {
+                Text(
+                    tr("Sigue al maestro anterior hasta que des su contraseña."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            session.memberTakeover?.takeIf { it.member.id == node.id }?.let { takeover ->
+                MemberTakeoverDialog(
+                    takeover = takeover,
+                    onConfirm = { password -> session.confirmMemberTakeover(password) { viewModel.loadFleet() } },
+                    onCancel = session::cancelMemberTakeover,
+                )
+            }
         }
     }
 }

@@ -16,6 +16,27 @@ data class FleetDto(
     val nodes: List<FleetNodeDto> = emptyList(),
     @SerialName("can_manage") val canManage: Boolean = true,
     @SerialName("managed_by") val managedBy: String = "",
+    /**
+     * El maestro de la flota, null si nadie la gestiona o si el panel es
+     * anterior al maestro elegible (netgrip#1495).
+     */
+    val manager: FleetRefDto? = null,
+    /** Este mismo router. Solo lo manda un panel con maestro elegible. */
+    val self: FleetRefDto? = null,
+    /** Maestro antiguo: la flota paso a este otro router y aqui solo se lee. */
+    @SerialName("superseded_by") val supersededBy: FleetRefDto? = null,
+) {
+    /** El panel sabe elegir y traspasar el maestro (claim y handover). */
+    val supportsManager: Boolean
+        get() = self != null
+}
+
+/** Un router de la flota por su id, nombre y direccion host:puerto. */
+@Serializable
+data class FleetRefDto(
+    val id: String = "",
+    val name: String = "",
+    val address: String = "",
 )
 
 /**
@@ -34,6 +55,10 @@ data class FleetNodeDto(
     @SerialName("latest_version") val latestVersion: String = "",
     @SerialName("update_available") val updateAvailable: Boolean = false,
     val error: String? = null,
+    /** True en el nodo que gestiona la flota (lista de un miembro). */
+    val manager: Boolean = false,
+    /** El maestro no guarda la contrasena de este nodo: lee, pero no gestiona. */
+    @SerialName("needs_password") val needsPassword: Boolean = false,
 )
 
 /** POST /api/fleet/check. */
@@ -107,6 +132,77 @@ data class FleetAdoptRequest(
 data class FleetDiscoveryConfigDto(
     val enabled: Boolean,
 )
+
+/** POST /api/fleet/claim. Vacio: el maestro que diga la flota, o ninguno. */
+@Serializable
+data class FleetClaimRequest(
+    @SerialName("from_address") val fromAddress: String = "",
+)
+
+/** Codigo de un solo uso que el maestro actual tiene que presentar. */
+@Serializable
+data class FleetClaimDto(
+    val code: String = "",
+    @SerialName("expires_in") val expiresIn: Int = 0,
+    @SerialName("from_address") val fromAddress: String = "",
+)
+
+/** POST /api/fleet/claim/confirm. */
+@Serializable
+data class FleetClaimConfirmRequest(val code: String)
+
+/** POST /api/fleet/handover, en el maestro actual. */
+@Serializable
+data class FleetHandoverRequest(
+    @SerialName("to_address") val toAddress: String,
+    @SerialName("to_id") val toId: String = "",
+    val code: String,
+    @SerialName("self_password") val selfPassword: String = "",
+)
+
+@Serializable
+data class FleetHandoverDto(
+    val status: String = "",
+    val manager: FleetRefDto? = null,
+    val imported: Int = 0,
+)
+
+/**
+ * POST /api/fleet/takeover, en el router que toma la gestion cuando el
+ * maestro no responde. [confirm] es el nombre (o id) del maestro, escrito.
+ */
+@Serializable
+data class FleetTakeoverRequest(val code: String, val confirm: String)
+
+@Serializable
+data class FleetTakeoverDto(
+    val status: String = "",
+    val manager: FleetRefDto? = null,
+    val previous: FleetRefDto? = null,
+    /** Miembros que esperan su contrasena para seguir al maestro nuevo. */
+    @SerialName("needs_password") val needsPassword: Int = 0,
+)
+
+/**
+ * POST /api/fleet/address con [password]: el maestro toma un miembro tras
+ * un takeover. [password] es la contrasena root del miembro o un token owner.
+ */
+@Serializable
+data class FleetMemberTakeoverRequest(
+    val id: String,
+    val password: String,
+    val address: String = "",
+)
+
+/** POST /api/fleet/leave: {"status":"member","managed_by"} o {"status":"detached"}. */
+@Serializable
+data class FleetLeaveDto(
+    val status: String = "",
+    @SerialName("managed_by") val managedBy: String = "",
+)
+
+@Serializable
+class FleetEmptyRequest
 
 /** Respuestas de estado simples: {"status":"updating"} o {"status":"adopted"}. */
 @Serializable

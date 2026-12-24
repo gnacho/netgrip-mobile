@@ -622,9 +622,12 @@ class SessionSitesTest {
 
         val ap = assertNotNull(viewModel.sites.currentNetwork?.devices?.firstOrNull { it.url == "https://192.168.1.4" })
         assertEquals("AP salón", ap.name)
-        assertEquals("owner", ap.tokenRole)
+        // Lee con el viewer de la flota y, sin proteccion, el owner llega
+        // en el mismo paso y se guarda aparte (#121).
+        assertEquals("viewer", ap.tokenRole)
         assertEquals("ngt_ap", storage.data["token.device.${ap.id}"])
-        assertTrue(server.calls.contains("POST /api/fleet/pair"))
+        assertEquals("ngt_ap", storage.data["owner.device.${ap.id}"])
+        assertEquals(2, server.calls.count { it == "POST /api/fleet/pair" })
     }
 
     @Test
@@ -703,7 +706,8 @@ class SessionSitesTest {
             viewModel.sites.currentNetwork?.devices?.firstOrNull { SiteRules.hostOf(it.url) == "192.168.1.4" },
         )
         assertEquals(FleetPairRules.Failure.UNSUPPORTED, viewModel.pairIssues[ap.id]?.kind)
-        assertEquals(1, server.calls.count { it == "POST /api/fleet/pair" })
+        // El viewer y, como antes, el owner: una vez, no en cada tic.
+        assertEquals(2, server.calls.count { it == "POST /api/fleet/pair" })
     }
 
     @Test
@@ -863,7 +867,8 @@ class SessionSitesTest {
         val ap = assertNotNull(
             viewModel.sites.currentNetwork?.devices?.firstOrNull { SiteRules.hostOf(it.url) == "192.168.1.4" },
         )
-        assertEquals(2, server.calls.count { it == "POST /api/fleet/pair" })
+        // Viewer al importar y owner justo despues (sin proteccion).
+        assertEquals(3, server.calls.count { it == "POST /api/fleet/pair" })
         assertEquals("ngt_ap", storage.data["token.device.${ap.id}"])
         assertNull(viewModel.pairIssues[ap.id])
     }
@@ -897,9 +902,11 @@ class SessionSitesTest {
         viewModel.autoRestore()
         advanceUntilIdle()
 
+        // El viewer sigue leyendo y el owner se guarda aparte (#121).
         val updated = assertNotNull(viewModel.sites.device("dev-ap"))
-        assertEquals("owner", updated.tokenRole)
-        assertEquals("ngt_owner", storage.data["token.device.dev-ap"])
+        assertEquals("viewer", updated.tokenRole)
+        assertEquals("ngt_viejo_viewer", storage.data["token.device.dev-ap"])
+        assertEquals("ngt_owner", storage.data["owner.device.dev-ap"])
         assertTrue(server.calls.contains("POST /api/fleet/pair"))
     }
 

@@ -15,11 +15,16 @@ import dev.gnacho.netgrip.core.network.SelfSignedCertificatesUnsupportedExceptio
 import dev.gnacho.netgrip.core.network.platformEngine
 import dev.gnacho.netgrip.core.storage.SecureStorage
 import dev.gnacho.netgrip.data.api.NetGripApi
+import dev.gnacho.netgrip.data.api.WriteGrant
 import dev.gnacho.netgrip.data.dto.ExternalCandidateDto
+import dev.gnacho.netgrip.data.dto.FleetHandoverRequest
+import dev.gnacho.netgrip.data.dto.FleetMemberTakeoverRequest
+import dev.gnacho.netgrip.data.dto.FleetRefDto
 import dev.gnacho.netgrip.discovery.RouterIdentityProbe
 import dev.gnacho.netgrip.domain.sites.IdentityAnswer
 import dev.gnacho.netgrip.domain.sites.IdentityRules
 import dev.gnacho.netgrip.domain.errors.ServerErrorText
+import dev.gnacho.netgrip.domain.fleet.FleetManagerRules
 import dev.gnacho.netgrip.domain.fleet.FleetPairRules
 import dev.gnacho.netgrip.domain.fleet.FleetSyncRules
 import dev.gnacho.netgrip.domain.format.nowEpochSeconds
@@ -39,6 +44,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import dev.gnacho.netgrip.i18n.tr
 
 fun interface NetGripApiFactory {
@@ -70,6 +77,45 @@ sealed interface ConnectResult {
     /** Falta el permiso de red local; el aviso lo pinta [SessionDialogs]. */
     data object LocalNetworkDenied : ConnectResult
 }
+
+/**
+ * Cambio del maestro de la flota en dos confirmaciones: [Step.TARGET] en el
+ * router nuevo (claim) y [Step.SOURCE] en el maestro actual (handover), o en
+ * el mismo router si la flota no tiene maestro (claim/confirm).
+ */
+data class ManagerChange(
+    val target: FleetRefDto,
+    val from: FleetRefDto?,
+    val step: Step = Step.TARGET,
+    val code: String = "",
+    val busy: Boolean = false,
+    val error: String? = null,
+    val mode: Mode = if (from == null) Mode.CLAIM else Mode.HANDOVER,
+) {
+    enum class Step { TARGET, SOURCE }
+
+    /**
+     * HANDOVER: el maestro actual entrega la flota. CLAIM: flota sin maestro.
+     * TAKEOVER: el maestro no responde y el nuevo toma la gestion con el
+     * nombre del viejo escrito; los miembros lo siguen al dar su contrasena.
+     */
+    enum class Mode { HANDOVER, CLAIM, TAKEOVER }
+}
+
+/** Toma de un miembro tras un takeover. [savedToken]: la app tiene su owner. */
+data class MemberTakeover(
+    val member: FleetRefDto,
+    val manager: FleetRefDto,
+    val savedToken: Boolean,
+    val busy: Boolean = false,
+    val error: String? = null,
+)
+
+/** Confirmacion de "Pasar a miembro" en un maestro sustituido. */
+data class LeaveFleet(val busy: Boolean = false, val error: String? = null)
+
+/** Maestro de la flota en el que la app aun no tiene sesion. */
+data class ManagerOffer(val deviceId: String, val name: String, val url: String)
 
 /** Aviso para mandar la sesion por HTTP a un router que no se ha podido identificar. */
 data class HttpTrustPrompt(val deviceId: String, val host: String, val name: String)
@@ -105,6 +151,13 @@ class SessionViewModel(
      */
     private val ensureLocalNetwork: suspend () -> Boolean = { true },
 ) : ViewModel() {
+
+    init {
+        // Tras desbloquear, el owner del maestro se puede usar sin otro aviso:
+        // es el momento de conseguir los owner de la flota que faltan.
+        ownerAccess.onUnlocked = { viewModelScope.launch { upgradeFleetOwners() } }
+        ownerAccess.upgrader = { deviceId -> upgradeFleetOwners(only = setOf(deviceId), force = true) }
+    }
 
     /**
      * La puerta del permiso la aporta la pantalla y cambia si la Activity se
@@ -301,7 +354,7 @@ class SessionViewModel(
                     refreshDeviceInfo(client, device)
                     // Un nodo anadido en el panel mientras la app estaba
                     // cerrada entra aqui, con su token.
-                    networkOfDevice(device.id)?.let { importFleetInto(client, it, announce = false, retryFailed = true) }
+                    networkOfDevice(device.id)?.let { importFleetInto(client, it, announce = false, retryFailed = true, sourceId = device.id) }
                     return
                 }
                 is ApiResult.CertificateChanged -> {
@@ -647,7 +700,7 @@ class SessionViewModel(
                 upsertDevice(device)
                 refreshDeviceInfo(client, device, explicit = true)
                 hydrateExternal(client, device.id)
-                networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true) }
+                networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true, sourceId = device.id) }
                 UiState.Ready
             }
             ApiResult.Unauthorized -> UiState.Error(tr("El router no acepta ese token: puede haber sido revocado"))
@@ -747,7 +800,7 @@ class SessionViewModel(
                 upsertDevice(device)
                 refreshDeviceInfo(client, device, explicit = true)
                 hydrateExternal(client, device.id)
-                networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true) }
+                networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true, sourceId = device.id) }
                 mintTokens(client, device.id)
                 UiState.Ready
             }
@@ -826,7 +879,7 @@ class SessionViewModel(
                     upsertDevice(device, networkOverride = networkId)
                     refreshDeviceInfo(client, device, explicit = true)
                     hydrateExternal(client, device.id)
-                    networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true) }
+                    networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true, sourceId = device.id) }
                     mintTokens(client, device.id)
                 }
                 ConnectResult.Ok
@@ -1153,12 +1206,18 @@ class SessionViewModel(
      * Añade a la red indicada los routers que el panel conoce en su flota y
      * que aún no están en ninguna red. Devuelve cuántos añadió, o -1 si la
      * lectura falló. Nunca guarda credenciales de la flota.
+     *
+     * Los tokens se piden al maestro de la flota: primero viewer con la
+     * credencial de lectura (no pide el bloqueo del movil) y el owner llega
+     * despues, en el siguiente desbloqueo ([upgradeFleetOwners]). [sourceId]
+     * es el dispositivo al que pertenece [client].
      */
     private suspend fun importFleetInto(
         client: NetGripApi,
         networkId: String,
         announce: Boolean = true,
         retryFailed: Boolean = false,
+        sourceId: String? = sites.currentDeviceId,
     ): Int {
         ensureSites()
         // Conectarse a mano o pulsar "importar" es una orden del usuario, y
@@ -1167,28 +1226,115 @@ class SessionViewModel(
         if (retryFailed) {
             pairFailedAt = emptyMap()
             pairFailureKind = emptyMap()
+            upgradeFailedAt = emptyMap()
+            viewerPairUnsupported = emptySet()
         }
         val network = sites.network(networkId) ?: return 0
-        val nodes = when (val result = client.fleet()) {
-            is ApiResult.Ok -> result.value.nodes
+        val fleet = when (val result = client.fleet()) {
+            is ApiResult.Ok -> result.value
             ApiResult.Unauthorized -> {
                 onSessionExpired()
                 return -1
             }
             else -> return -1
         }
-        // Solo se piden tokens para nodos que aun no tienen uno guardado. Un
-        // nodo recien anadido a la flota entra aqui la siguiente vez. Y de
-        // esos, no se vuelve a pedir el que fallo hace poco: lo que falla aqui
-        // (una contrasena que el gateway no guarda, un router apagado) no se
+        val nodes = fleet.nodes
+        var state = sites
+        // Quien es el maestro. Si es otro router y no esta en la red, se
+        // anade por su direccion: es el unico que puede emitir tokens.
+        val managerInfo = FleetManagerRules.managerOf(fleet)
+        var managerAdded: SavedDevice? = null
+        // El propio router se reconoce por su id de flota: hace falta para
+        // elegirlo como maestro y para no confundirlo con un nodo nuevo.
+        val selfId = fleet.self?.id?.trim().orEmpty()
+        sourceId?.let { state.device(it) }?.let { source ->
+            if (selfId.isNotBlank() && source.fleetNodeId != selfId) {
+                state = state.withDevice(network.id, source.copy(fleetNodeId = selfId))
+            }
+        }
+        val managerId: String? = when (managerInfo) {
+            FleetManagerRules.Manager.Self -> sourceId
+            is FleetManagerRules.Manager.Other -> {
+                val url = managerInfo.address.takeIf { it.isNotBlank() }?.let(SiteRules::urlFromFleetAddress).orEmpty()
+                val known = state.network(network.id)?.devices?.firstOrNull {
+                    managerInfo.id.isNotBlank() && it.fleetNodeId == managerInfo.id
+                } ?: state.deviceAtHost(network.id, SiteRules.hostOf(url))
+                when {
+                    known != null -> {
+                        if (known.fleetNodeId.isBlank() && managerInfo.id.isNotBlank()) {
+                            state = state.withDevice(network.id, known.copy(fleetNodeId = managerInfo.id))
+                        }
+                        known.id
+                    }
+                    url.isNotBlank() -> {
+                        val added = SavedDevice(
+                            id = SiteRules.deviceId(url),
+                            url = url,
+                            name = managerInfo.name,
+                            fleetNodeId = managerInfo.id,
+                            fromFleet = true,
+                        )
+                        state = state.withDevice(network.id, added)
+                        managerAdded = added
+                        added.id
+                    }
+                    else -> null
+                }
+            }
+            FleetManagerRules.Manager.None -> ""
+            FleetManagerRules.Manager.Unknown -> null
+        }
+        if (managerId != null) {
+            state.network(network.id)?.takeIf { it.fleetManagerId != managerId }?.let {
+                state = state.withNetwork(it.copy(fleetManagerId = managerId))
+            }
+        }
+        // Los tokens se piden al maestro. Si es este router, o el panel no
+        // dice quien es (anterior al maestro), al router que ha contestado.
+        // Se abre solo si hace falta: la sincronizacion corre cada minuto.
+        var managerClient: NetGripApi? = null
+        var managerOpened = false
+        suspend fun pairClient(): NetGripApi? {
+            // Sin maestro nadie guarda las contrasenas de la flota.
+            if (managerInfo == FleetManagerRules.Manager.None) return null
+            if (managerInfo !is FleetManagerRules.Manager.Other || managerId == sourceId) return client
+            if (managerId == null) return null
+            if (!managerOpened) {
+                managerOpened = true
+                managerClient = state.device(managerId)?.let { openSavedClient(it, interactive = false) }
+            }
+            return managerClient
+        }
+        val pairKey = managerId?.takeIf { it.isNotBlank() } ?: sourceId.orEmpty()
+        // Solo se piden tokens para nodos sin ninguna sesion guardada. Un nodo
+        // recien anadido a la flota entra aqui la siguiente vez. Y de esos, no
+        // se vuelve a pedir el que fallo hace poco: lo que falla aqui (una
+        // contrasena que el maestro no guarda, un router apagado) no se
         // arregla en el minuto siguiente.
         val now = nowEpochSeconds()
-        val missing = nodes.filterNot { nodeHasToken(it.address) }
+        val missing = nodes.filterNot { nodeHasSession(it.address) || (managerId != null && nodeIsDevice(it, managerId, state)) }
         val askIds = FleetPairRules.idsToPair(missing.map { it.id }, pairFailedAt, now)
-        val links = if (askIds.isEmpty()) {
-            emptyMap()
-        } else {
-            when (val result = client.fleetPair(askIds, sessionManager.fleetTokenName())) {
+        var pairedRole = SessionManager.VIEWER
+        var ownerDeferred = false
+        var links: Map<String, dev.gnacho.netgrip.data.dto.FleetPairNodeDto> = emptyMap()
+        val pairer = if (askIds.isNotEmpty()) pairClient() else null
+        if (pairer != null) {
+            var result: ApiResult<dev.gnacho.netgrip.data.dto.FleetPairResponse>? = null
+            if (pairKey !in viewerPairUnsupported) {
+                val viewer = pairer.fleetPairViewer(askIds, sessionManager.fleetTokenName() + VIEWER_TOKEN_SUFFIX)
+                // 403 a un viewer: panel anterior al maestro elegible. No se
+                // repite cada minuto; se sigue como antes con el owner.
+                if (viewer is ApiResult.HttpError && (viewer.code == 403 || viewer.code == 404)) {
+                    viewerPairUnsupported = viewerPairUnsupported + pairKey
+                } else {
+                    result = viewer
+                }
+            }
+            if (result == null) {
+                pairedRole = SessionManager.ROLE_OWNER
+                result = pairer.fleetPair(askIds, sessionManager.fleetTokenName())
+            }
+            when (result) {
                 is ApiResult.Ok -> {
                     pairFailedAt = FleetPairRules.updateFailures(pairFailedAt, result.value.nodes, now)
                     pairFailureKind = pairFailureKind.toMutableMap().apply {
@@ -1199,8 +1345,12 @@ class SessionViewModel(
                             }
                         }
                     }
-                    result.value.nodes.associateBy { it.id }
+                    links = result.value.nodes.associateBy { it.id }
                 }
+                // El token owner esta bloqueado y la sincronizacion no lo
+                // pide: no es un fallo del router, los nodos entran con su
+                // direccion y el owner llega en el siguiente desbloqueo.
+                ApiResult.Cancelled -> ownerDeferred = true
                 // 403 si el movil entro como solo lectura, 404 si el panel es
                 // viejo: se importan las direcciones y cada router pedira su
                 // contrasena al abrirlo. Falla la peticion entera, asi que se
@@ -1212,12 +1362,10 @@ class SessionViewModel(
                     )
                     pairFailedAt = pairFailedAt + askIds.associateWith { now }
                     pairFailureKind = pairFailureKind + askIds.associateWith { FleetPairRules.Issue(kind) }
-                    emptyMap()
                 }
             }
         }
         var added = 0
-        var state = sites
         val issues = mutableMapOf<String, FleetPairRules.Issue>()
         // La direccion de cada nodo se resuelve una sola vez: la usan tanto la
         // reconciliacion con lo ya guardado como el alta de lo que falta. Va
@@ -1242,9 +1390,12 @@ class SessionViewModel(
             .associate { nodes[it].id to urls[it] }
         // Un nodo que cambia de direccion mueve el router que ya existe en vez
         // de entrar como uno nuevo, y uno que sale de la flota deja aviso en
-        // vez de quedarse mudo apuntando a una direccion muerta.
+        // vez de quedarse mudo apuntando a una direccion muerta. El maestro
+        // no sale en su propia lista: no cuenta como nodo que se fue.
+        val reconcileDevices = (state.network(network.id)?.devices ?: emptyList())
+            .filterNot { it.id == managerId || it.id == sourceId }
         FleetSyncRules.reconcile(
-            devices = (state.network(network.id)?.devices ?: emptyList()).map {
+            devices = reconcileDevices.map {
                 FleetSyncRules.Device(
                     id = it.id,
                     host = SiteRules.hostOf(it.url),
@@ -1289,10 +1440,10 @@ class SessionViewModel(
                 ?: state.deviceAtHost(network.id, host)
             if (existing != null) {
                 // El token de la flota solo rellena un hueco: nunca sustituye
-                // en silencio una sesion de propietario que ya habia (un token
-                // owner o la cookie de entrar con contrasena). Un token viewer
-                // viejo si se renueva, para poder editar.
-                val fillToken = target != null && canTakeFleetToken(existing)
+                // en silencio una sesion que ya habia (un token owner o la
+                // cookie de entrar con contrasena). Un token viewer viejo si
+                // se renueva con un owner, para poder editar.
+                val fillToken = target != null && canTakeFleetToken(existing, pairedRole)
                 // El nombre del panel es una etiqueta de gestion: si el
                 // router ya se presento con su hostname, no se pisa. Solo se
                 // rellena lo que falte. La direccion externa solo la pone la
@@ -1302,7 +1453,7 @@ class SessionViewModel(
                 val updated = existing.copy(
                     name = existing.name.ifBlank { name },
                     externalUrl = if (existing.fromFleet) existing.externalUrl.ifBlank { external } else existing.externalUrl,
-                    tokenRole = if (fillToken) "owner" else existing.tokenRole,
+                    tokenRole = if (fillToken) pairedRole else existing.tokenRole,
                     fleetNodeId = node.id.ifBlank { existing.fleetNodeId },
                 )
                 if (updated != existing) state = state.withDevice(network.id, updated)
@@ -1319,7 +1470,7 @@ class SessionViewModel(
                     url = url,
                     name = name,
                     externalUrl = external,
-                    tokenRole = if (target != null) "owner" else "",
+                    tokenRole = if (target != null) pairedRole else "",
                     fleetNodeId = node.id,
                     fromFleet = true,
                 ),
@@ -1331,43 +1482,560 @@ class SessionViewModel(
             sites = state
             persist()
         }
+        // Los nodos de la flota que no tienen token owner quedan apuntados: el
+        // siguiente desbloqueo (o la primera escritura en ellos) lo consigue.
+        // Solo si el maestro tiene sesion de propietario: con una de solo
+        // lectura no hay owner que conseguir.
+        val lacking = if (managerId.isNullOrBlank()) emptyList() else devicesLackingOwner(network.id, managerId)
+        if (lacking.isNotEmpty() && pairClient()?.readOnly == false) {
+            lacking.forEach { ownerAccess.markAwaitingOwner(it) }
+        }
         // Solo se reemplaza lo que esta lectura puede saber: los nodos que ya
         // no estan en la flota no dejan un aviso colgado de antes.
         pairIssues = issues
+        managerAdded?.let { offerManager(it) }
+            ?: (managerInfo as? FleetManagerRules.Manager.Other)?.let { _ ->
+                managerId?.let { id -> state.device(id)?.let { offerManager(it) } }
+            }
         if (added > 0 && announce) {
-            siteMessage = if (links.isEmpty() && missing.isNotEmpty()) {
-                tr("Añadidos {0} routers. Para que no pidan contraseña, empareja el gateway como propietario.", added)
+            siteMessage = if (links.isEmpty() && missing.isNotEmpty() && !ownerDeferred) {
+                tr("Añadidos {0} routers. Para que no pidan contraseña, empareja el maestro de la flota.", added)
             } else {
                 tr("Añadidos {0} routers de la flota", added)
             }
+        }
+        // Sin aviso que dar (proteccion apagada, desbloqueo reciente o sesion
+        // de propietario con cookie) el owner se pide ya.
+        if (ownerAccess.awaitingOwner().isNotEmpty() && ownerAccess.usableWithoutPrompt()) {
+            upgradeFleetOwners()
         }
         return added
     }
 
     /**
-     * True si el dispositivo de ese host ya tiene un token de propietario.
-     * Un token viewer (el que emitian las primeras versiones de la flota) no
-     * vale: se renueva en la siguiente sincronizacion para poder editar.
+     * Routers de la flota de esta red sin token owner. El maestro no: no se
+     * puede pedir un token para si mismo.
      */
-    private suspend fun nodeHasToken(address: String): Boolean {
+    private suspend fun devicesLackingOwner(networkId: String, managerId: String): List<String> {
+        val network = sites.network(networkId) ?: return emptyList()
+        return network.devices.filter { device ->
+            device.fleetNodeId.isNotBlank() && device.id != managerId &&
+                !ownerAccess.has(device.id) && !ownerAccess.isAwaitingOwner(device.id) &&
+                sessionManager.cookie(device.id).isNullOrBlank() &&
+                !(device.tokenRole == SessionManager.ROLE_OWNER && !sessionManager.deviceToken(device.id).isNullOrBlank())
+        }.map { it.id }
+    }
+
+    /** True si el nodo es el dispositivo [deviceId] (el maestro no se empareja a si mismo). */
+    private fun nodeIsDevice(node: dev.gnacho.netgrip.data.dto.FleetNodeDto, deviceId: String, state: SavedSites): Boolean {
+        val device = state.device(deviceId) ?: return false
+        if (node.id.isNotBlank() && device.fleetNodeId == node.id) return true
+        val host = SiteRules.hostOf(SiteRules.urlFromFleetAddress(node.address))
+        return host.isNotBlank() && SiteRules.hostOf(device.url) == host
+    }
+
+    /**
+     * True si el dispositivo de ese host ya tiene alguna sesion guardada: un
+     * token (viewer u owner) o la cookie. El owner que falte no se pide aqui
+     * sino en el siguiente desbloqueo, sin pedir nada en segundo plano.
+     */
+    private suspend fun nodeHasSession(address: String): Boolean {
         val host = SiteRules.hostOf(SiteRules.urlFromFleetAddress(address))
         if (host.isBlank()) return false
         val device = sites.networks.asSequence()
             .flatMap { it.devices.asSequence() }
             .firstOrNull { SiteRules.hostOf(it.url) == host }
             ?: return false
-        return !canTakeFleetToken(device)
+        return !canTakeFleetToken(device, SessionManager.VIEWER)
     }
 
     /**
-     * True si un token de la flota puede ocupar la sesion de [device]: no
-     * tiene ninguna, o la que tiene es un token que no es de propietario. Una
-     * cookie de entrar con contrasena cuenta como sesion de propietario.
+     * True si un token de la flota con [role] puede ocupar la sesion de
+     * [device]: no tiene ninguna, o (si llega un owner) la que tiene es un
+     * token que no es de propietario. Una cookie de entrar con contrasena
+     * cuenta como sesion de propietario.
      */
-    private suspend fun canTakeFleetToken(device: SavedDevice): Boolean {
+    private suspend fun canTakeFleetToken(device: SavedDevice, role: String): Boolean {
         val token = sessionManager.deviceToken(device.id)
-        if (!token.isNullOrBlank()) return device.tokenRole != "owner"
+        if (!token.isNullOrBlank()) {
+            return role == SessionManager.ROLE_OWNER && device.tokenRole != SessionManager.ROLE_OWNER
+        }
         return sessionManager.cookie(device.id).isNullOrBlank()
+    }
+
+    /**
+     * Pide al maestro de cada red el token owner de los routers de su flota
+     * que aun leen con viewer, y lo guarda en el almacen protegido. Se llama
+     * justo tras desbloquear el movil (el owner del maestro ya se puede usar
+     * sin otro aviso), cuando la proteccion esta apagada, y antes de una
+     * escritura en un router pendiente ([force] salta el backoff).
+     */
+    private suspend fun upgradeFleetOwners(only: Set<String>? = null, force: Boolean = false) {
+        upgradeMutex.withLock {
+            ensureSites()
+            val awaiting = ownerAccess.awaitingOwner().let { set -> if (only != null) set intersect only else set }
+            if (awaiting.isEmpty()) return
+            val now = nowEpochSeconds()
+            for (network in sites.networks) {
+                val manager = network.devices.firstOrNull { it.id == network.fleetManagerId } ?: continue
+                val ask = network.devices.filter { device ->
+                    device.id in awaiting && device.id != manager.id && device.fleetNodeId.isNotBlank() &&
+                        (force || retryable(device, now))
+                }
+                if (ask.isEmpty()) continue
+                val client = openSavedClient(manager, interactive = false) ?: continue
+                val result = client.fleetPair(ask.map { it.fleetNodeId }.distinct(), sessionManager.fleetTokenName())
+                val paired = when (result) {
+                    is ApiResult.Ok -> result.value.nodes.associateBy { it.id }
+                    // Sin desbloquear no es un fallo del maestro: se reintenta
+                    // en el siguiente desbloqueo.
+                    ApiResult.Cancelled -> continue
+                    else -> {
+                        upgradeFailedAt = upgradeFailedAt + ask.associate { it.id to now }
+                        continue
+                    }
+                }
+                for (device in ask) {
+                    val token = paired[device.fleetNodeId]?.link?.takeIf { it.isNotBlank() }?.let(PairLinks::parse)?.token
+                    if (token.isNullOrBlank()) {
+                        upgradeFailedAt = upgradeFailedAt + (device.id to now)
+                        continue
+                    }
+                    upgradeFailedAt = upgradeFailedAt - device.id
+                    storeFleetOwner(network.id, device, token)
+                }
+            }
+        }
+        loadAccess()
+    }
+
+    /**
+     * True si toca pedir el owner de [device]: ni su subida ni su
+     * emparejamiento fallaron hace poco. Lo que el maestro no pudo emitir
+     * hace un momento (una contrasena que no guarda) tampoco lo emite ahora.
+     */
+    private fun retryable(device: SavedDevice, now: Long): Boolean =
+        FleetPairRules.idsToPair(listOf(device.id), upgradeFailedAt, now).isNotEmpty() &&
+            FleetPairRules.idsToPair(listOf(device.fleetNodeId), pairFailedAt, now).isNotEmpty()
+
+    /** Guarda el token owner que trajo el maestro para [device]. */
+    private suspend fun storeFleetOwner(networkId: String, device: SavedDevice, token: String) {
+        val reads = sessionManager.deviceToken(device.id)
+        if (reads.isNullOrBlank()) {
+            // Sin token de lectura (panel sin viewers de flota): entra como
+            // antes y al abrirlo se ordena en viewer + owner protegido.
+            sessionManager.saveDeviceToken(device.id, token)
+            ownerAccess.clearAwaitingOwner(device.id)
+            sites.device(device.id)?.let { current ->
+                sites = sites.withDevice(networkId, current.copy(tokenRole = SessionManager.ROLE_OWNER))
+                persist()
+            }
+            return
+        }
+        ownerAccess.save(device.id, token)
+        val client = api
+        if (device.id == currentDevice?.id && client != null && client.writeCredentials == null) {
+            client.bearerToken?.let { client.useTokens(it, ownerAccess.credentialsFor(device.id)) }
+        }
+    }
+
+    /**
+     * Abre otro router guardado con su sesion, sin cambiar el actual. Sin
+     * [interactive] no pide el permiso de red local ni confirma nada: si hace
+     * falta algo del usuario, devuelve null.
+     */
+    private suspend fun openSavedClient(device: SavedDevice, interactive: Boolean): NetGripApi? {
+        if (device.id == sites.currentDeviceId) api?.let { return it }
+        for (url in SiteRules.candidateUrls(device)) {
+            if (interactive) {
+                if (!localNetworkAllowed(url)) continue
+            } else if (LocalNetworkRules.needsPermission(url) && localNetworkAnswer != true) {
+                continue
+            }
+            val resolved = endpointProbe.probe(url) as? EndpointProbeResult.Resolved ?: continue
+            if (identityGate(device, resolved.baseUrl, allowUnverified = false, knownReachable = true) != Gate.Go) continue
+            val client = try {
+                apiFactory.create(resolved.baseUrl, resolved.certificatePin)
+            } catch (_: SelfSignedCertificatesUnsupportedException) {
+                continue
+            }
+            when (sessionManager.restoreWithResult(client, device.id)) {
+                is ApiResult.Ok -> return client
+                ApiResult.Unreachable -> continue
+                else -> return null
+            }
+        }
+        return null
+    }
+
+    /**
+     * El maestro de la flota es otro router y la app no tiene sesion en el:
+     * se ofrece entrar, una vez por maestro mientras la app sigue abierta.
+     */
+    private suspend fun offerManager(device: SavedDevice) {
+        if (device.id in offeredManagers) return
+        if (!sessionManager.deviceToken(device.id).isNullOrBlank()) return
+        if (!sessionManager.cookie(device.id).isNullOrBlank()) return
+        offeredManagers = offeredManagers + device.id
+        managerOffer = ManagerOffer(device.id, device.label, device.url)
+    }
+
+    /** Oferta de entrar en el maestro de la flota (se empareja un miembro primero). */
+    var managerOffer: ManagerOffer? by mutableStateOf(null)
+        private set
+
+    fun dismissManagerOffer() {
+        managerOffer = null
+    }
+
+    private var offeredManagers: Set<String> = emptySet()
+
+    /** Maestros que contestaron 403 a un viewer: panel anterior a netgrip#1495. */
+    private var viewerPairUnsupported: Set<String> = emptySet()
+
+    /** Cuando fallo la subida a owner de cada dispositivo, en segundos. */
+    private var upgradeFailedAt: Map<String, Long> = emptyMap()
+
+    private val upgradeMutex = Mutex()
+
+    /** Id del dispositivo maestro de la red actual, vacio si no se sabe. */
+    val fleetManagerId: String get() = sites.currentNetwork?.fleetManagerId.orEmpty()
+
+    /** Cambio de maestro en curso, null si no hay ninguno. */
+    var managerChange: ManagerChange? by mutableStateOf(null)
+        private set
+
+    /** Resultado del ultimo cambio de maestro, para la pantalla Flota. */
+    var managerNotice: String? by mutableStateOf(null)
+        private set
+
+    fun clearManagerNotice() {
+        managerNotice = null
+    }
+
+    /**
+     * Ids de flota de los routers de la red actual en los que la app puede
+     * escribir, o conseguirlo a traves del maestro. Solo esos pueden entrar
+     * en un cambio de maestro.
+     */
+    var ownerFleetNodes: Set<String> by mutableStateOf(emptySet())
+        private set
+
+    /**
+     * Empieza a cambiar el maestro de la flota a [target]. [from] es el
+     * maestro actual, null si la flota no tiene. No manda nada todavia: cada
+     * paso espera su confirmacion.
+     */
+    fun beginManagerChange(
+        target: FleetRefDto,
+        from: FleetRefDto?,
+        mode: ManagerChange.Mode = if (from == null) ManagerChange.Mode.CLAIM else ManagerChange.Mode.HANDOVER,
+    ) {
+        if (managerChange?.busy == true) return
+        // Tomar la gestion solo tiene sentido contra un maestro concreto.
+        if (mode == ManagerChange.Mode.TAKEOVER && from == null) return
+        managerNotice = null
+        managerChange = ManagerChange(target = target, from = from, mode = mode)
+    }
+
+    /** Cancelar en cualquiera de las dos confirmaciones: no se manda nada mas. */
+    fun cancelManagerChange() {
+        if (managerChange?.busy == true) return
+        managerChange = null
+    }
+
+    /**
+     * Primera confirmacion: el router nuevo pide ser el maestro y da un
+     * codigo. Al tomar la gestion es la unica: [confirm] es el nombre del
+     * maestro viejo escrito por el usuario, y tras el claim va el takeover.
+     */
+    fun confirmManagerTarget(confirm: String = "", onDone: () -> Unit = {}) {
+        val change = managerChange ?: return
+        if (change.busy || change.step != ManagerChange.Step.TARGET) return
+        val takeover = change.mode == ManagerChange.Mode.TAKEOVER
+        val from = change.from
+        if (takeover && (from == null || !FleetManagerRules.confirmMatches(confirm, from))) {
+            managerChange = change.copy(error = tr("Escribe el nombre de {0} para confirmar.", from?.let(FleetManagerRules::label).orEmpty()))
+            return
+        }
+        managerChange = change.copy(busy = true, error = null)
+        viewModelScope.launch {
+            val target = FleetManagerRules.label(change.target)
+            val client = fleetClientFor(change.target)
+            if (client == null) {
+                managerChange = change.copy(busy = false, error = unreachableFleetRouter(target))
+                return@launch
+            }
+            val claim = client.fleetClaim(from?.address.orEmpty())
+            if (claim !is ApiResult.Ok) {
+                managerChange = change.copy(busy = false, error = FleetManagerRules.claimFailure(claim, target)?.message)
+                return@launch
+            }
+            if (!takeover) {
+                managerChange = change.copy(step = ManagerChange.Step.SOURCE, code = claim.value.code, busy = false)
+                return@launch
+            }
+            val result = client.fleetTakeover(claim.value.code, confirm.trim())
+            if (result is ApiResult.Ok) {
+                managerChange = null
+                val pending = result.value.needsPassword
+                managerNotice = if (pending > 0) {
+                    tr("{0} gestiona ahora la flota. {1} routers necesitan su contraseña para seguirlo.", target, pending)
+                } else {
+                    tr("{0} es ahora el maestro de la flota.", target)
+                }
+                adoptManager(change.target)
+                onDone()
+                return@launch
+            }
+            managerChange = change.copy(
+                busy = false,
+                error = FleetManagerRules.takeoverFailure(result, target, FleetManagerRules.label(from!!))?.message,
+            )
+        }
+    }
+
+    /**
+     * Segunda confirmacion. Con maestro actual, este entrega la flota con el
+     * codigo ([selfPassword] opcional: la contrasena del maestro viejo, para
+     * que el nuevo pueda gestionarlo). Sin maestro, el mismo router confirma.
+     */
+    fun confirmManagerSource(selfPassword: String = "", onDone: () -> Unit = {}) {
+        val change = managerChange ?: return
+        if (change.busy || change.step != ManagerChange.Step.SOURCE) return
+        managerChange = change.copy(busy = true, error = null)
+        viewModelScope.launch {
+            val targetLabel = FleetManagerRules.label(change.target)
+            val from = change.from
+            val failure: FleetManagerRules.Failure? = if (from == null) {
+                val client = fleetClientFor(change.target)
+                if (client == null) {
+                    FleetManagerRules.Failure(unreachableFleetRouter(targetLabel), retry = true)
+                } else {
+                    val result = client.fleetClaimConfirm(change.code)
+                    if (result is ApiResult.Ok) null else FleetManagerRules.confirmFailure(result, targetLabel) ?: CANCELLED
+                }
+            } else {
+                val fromLabel = FleetManagerRules.label(from)
+                val client = fleetClientFor(from)
+                when {
+                    change.target.address.isBlank() -> FleetManagerRules.Failure(
+                        tr("No se conoce la dirección de {0}. Comprueba la flota y vuelve a empezar.", targetLabel),
+                    )
+                    client == null -> FleetManagerRules.Failure(unreachableFleetRouter(fromLabel), retry = true)
+                    else -> {
+                        val result = client.fleetHandover(
+                            FleetHandoverRequest(
+                                toAddress = change.target.address,
+                                toId = change.target.id,
+                                code = change.code,
+                                selfPassword = selfPassword,
+                            ),
+                        )
+                        if (result is ApiResult.Ok) null else FleetManagerRules.handoverFailure(result, fromLabel, targetLabel) ?: CANCELLED
+                    }
+                }
+            }
+            when {
+                failure == null -> {
+                    managerChange = null
+                    managerNotice = tr("{0} es ahora el maestro de la flota.", targetLabel)
+                    adoptManager(change.target)
+                    onDone()
+                }
+                failure === CANCELLED -> managerChange = change.copy(busy = false)
+                // El codigo sigue valiendo: se reintenta este paso.
+                failure.retry -> managerChange = change.copy(busy = false, error = failure.message)
+                // Hay que pedir otro codigo: se vuelve al primer paso.
+                else -> managerChange = change.copy(
+                    step = ManagerChange.Step.TARGET,
+                    code = "",
+                    busy = false,
+                    error = failure.message,
+                )
+            }
+        }
+    }
+
+    /** Toma de un miembro tras un takeover, en curso. */
+    var memberTakeover: MemberTakeover? by mutableStateOf(null)
+        private set
+
+    /**
+     * Empieza a tomar [member] desde el maestro actual. Si la app guarda un
+     * token owner de ese router, se ofrece usarlo en vez de escribir la
+     * contrasena.
+     */
+    fun beginMemberTakeover(member: FleetRefDto, manager: FleetRefDto) {
+        if (memberTakeover?.busy == true) return
+        managerNotice = null
+        val device = deviceForFleetRef(member)
+        memberTakeover = MemberTakeover(member, manager, savedToken = false)
+        if (device != null) {
+            viewModelScope.launch {
+                val saved = hasSavedOwner(device)
+                memberTakeover?.takeIf { it.member == member }?.let { memberTakeover = it.copy(savedToken = saved) }
+            }
+        }
+    }
+
+    fun cancelMemberTakeover() {
+        if (memberTakeover?.busy == true) return
+        memberTakeover = null
+    }
+
+    /**
+     * Manda al maestro actual la contrasena root del miembro ([password]) o,
+     * con null, el token owner que guarda la app (puede pedir el bloqueo).
+     */
+    fun confirmMemberTakeover(password: String?, onDone: () -> Unit = {}) {
+        val state = memberTakeover ?: return
+        if (state.busy) return
+        memberTakeover = state.copy(busy = true, error = null)
+        viewModelScope.launch {
+            val memberLabel = FleetManagerRules.label(state.member)
+            val managerLabel = FleetManagerRules.label(state.manager)
+            val secret = if (password != null) {
+                password
+            } else {
+                when (val saved = deviceForFleetRef(state.member)?.let { savedOwnerToken(it) }) {
+                    null -> {
+                        memberTakeover = state.copy(busy = false, savedToken = false, error = tr("La app ya no guarda un permiso de cambios de {0}. Escribe su contraseña.", memberLabel))
+                        return@launch
+                    }
+                    "" -> {
+                        // Bloqueo del movil cancelado: no se manda nada.
+                        memberTakeover = state.copy(busy = false)
+                        return@launch
+                    }
+                    else -> saved
+                }
+            }
+            if (secret.isBlank()) {
+                memberTakeover = state.copy(busy = false, error = tr("Escribe la contraseña de {0}.", memberLabel))
+                return@launch
+            }
+            val managerDevice = deviceForFleetRef(state.manager)
+            val client = if (managerDevice != null && managerDevice.id == currentDevice?.id) api else fleetClientFor(state.manager)
+            if (client == null) {
+                memberTakeover = state.copy(busy = false, error = unreachableFleetRouter(managerLabel))
+                return@launch
+            }
+            val result = client.fleetTakeOverMember(
+                FleetMemberTakeoverRequest(id = state.member.id, password = secret, address = state.member.address),
+            )
+            if (result is ApiResult.Ok) {
+                memberTakeover = null
+                managerNotice = tr("{0} sigue ahora a este maestro.", memberLabel)
+                onDone()
+                return@launch
+            }
+            memberTakeover = state.copy(
+                busy = false,
+                error = FleetManagerRules.memberTakeoverFailure(result, managerLabel, memberLabel)?.message,
+            )
+        }
+    }
+
+    /** True si la app guarda un token owner de [device] (protegido o no). */
+    private suspend fun hasSavedOwner(device: SavedDevice): Boolean =
+        ownerAccess.has(device.id) ||
+            (device.tokenRole == SessionManager.ROLE_OWNER && !sessionManager.deviceToken(device.id).isNullOrBlank())
+
+    /**
+     * El token owner guardado de [device]: null si no hay, vacio si el
+     * usuario cancela el bloqueo del movil.
+     */
+    private suspend fun savedOwnerToken(device: SavedDevice): String? {
+        if (ownerAccess.has(device.id)) {
+            return when (val grant = ownerAccess.ownerToken(device.id, interactive = true)) {
+                is WriteGrant.Token -> grant.token
+                WriteGrant.Cancelled -> ""
+                else -> null
+            }
+        }
+        if (device.tokenRole == SessionManager.ROLE_OWNER) return sessionManager.deviceToken(device.id)?.takeIf { it.isNotBlank() }
+        return null
+    }
+
+    /** "Pasar a miembro" en curso o con su error. */
+    var leaveFleet: LeaveFleet? by mutableStateOf(null)
+        private set
+
+    fun beginLeaveFleet() {
+        if (leaveFleet?.busy == true) return
+        managerNotice = null
+        leaveFleet = LeaveFleet()
+    }
+
+    fun cancelLeaveFleet() {
+        if (leaveFleet?.busy == true) return
+        leaveFleet = null
+    }
+
+    /** Un maestro sustituido pasa a miembro del que lo sustituyo. */
+    fun confirmLeaveFleet(onDone: () -> Unit = {}) {
+        val state = leaveFleet ?: return
+        if (state.busy) return
+        val client = api ?: return
+        leaveFleet = state.copy(busy = true, error = null)
+        viewModelScope.launch {
+            val label = currentDevice?.label.orEmpty()
+            val result = client.fleetLeave()
+            if (result is ApiResult.Ok) {
+                leaveFleet = null
+                managerNotice = tr("{0} es ahora un miembro de la flota.", label)
+                currentNetwork?.let { importFleetInto(client, it.id, announce = false) }
+                onDone()
+                return@launch
+            }
+            val failure = FleetManagerRules.leaveFailure(result, label)
+            leaveFleet = if (failure == null) state.copy(busy = false) else state.copy(busy = false, error = failure.message)
+        }
+    }
+
+    /** Apunta el maestro nuevo en la red actual y vuelve a leer la flota. */
+    private suspend fun adoptManager(target: FleetRefDto) {
+        val network = currentNetwork ?: return
+        deviceForFleetRef(target)?.let { device ->
+            sites = sites.withNetwork(network.copy(fleetManagerId = device.id))
+            persist()
+        }
+        api?.let { client -> importFleetInto(client, network.id, announce = false, sourceId = sites.currentDeviceId) }
+    }
+
+    private fun unreachableFleetRouter(label: String): String =
+        tr("No se puede abrir {0} desde la app. Entra en él una vez y vuelve a probar.", label)
+
+    /** El router guardado en la red actual que corresponde a [ref]. */
+    private fun deviceForFleetRef(ref: FleetRefDto): SavedDevice? {
+        val network = currentNetwork ?: return null
+        if (ref.id.isNotBlank()) network.devices.firstOrNull { it.fleetNodeId == ref.id }?.let { return it }
+        val host = SiteRules.hostOf(SiteRules.urlFromFleetAddress(ref.address))
+        return sites.deviceAtHost(network.id, host)
+    }
+
+    /** Cliente del router [ref] con su sesion; una escritura puede pedir el bloqueo. */
+    private suspend fun fleetClientFor(ref: FleetRefDto): NetGripApi? {
+        val device = deviceForFleetRef(ref) ?: return null
+        return openSavedClient(device, interactive = true)
+    }
+
+    /** True si la app escribe en [device] o puede conseguirlo a traves del maestro. */
+    private suspend fun canWriteTo(device: SavedDevice): Boolean {
+        if (device.id == currentDevice?.id) api?.let { return !it.readOnly }
+        if (ownerAccess.has(device.id) || ownerAccess.isAwaitingOwner(device.id)) return true
+        if (!sessionManager.cookie(device.id).isNullOrBlank()) return true
+        return device.tokenRole == SessionManager.ROLE_OWNER && !sessionManager.deviceToken(device.id).isNullOrBlank()
+    }
+
+    private suspend fun loadOwnerFleetNodes() {
+        val network = currentNetwork
+        ownerFleetNodes = network?.devices
+            ?.filter { it.fleetNodeId.isNotBlank() && canWriteTo(it) }
+            ?.map { it.fleetNodeId }
+            ?.toSet()
+            ?: emptySet()
     }
 
     private fun isHttps(url: String): Boolean = url.trim().startsWith("https://", ignoreCase = true)
@@ -1612,6 +2280,7 @@ class SessionViewModel(
     }
 
     private suspend fun loadAccess() {
+        loadOwnerFleetNodes()
         protectionWanted = ownerAccess.protectionWanted()
         lockAvailable = ownerAccess.lockAvailable()
         val client = api
@@ -1736,6 +2405,12 @@ class SessionViewModel(
     private companion object {
         val localNetworkDeniedMessage: String
             get() = localNetworkPermissionMessage()
+
+        /** Marca de un paso cancelado (el bloqueo del movil): sin aviso. */
+        val CANCELLED = FleetManagerRules.Failure("")
+
+        /** Sufijo del token viewer de la flota: no choca con el owner. */
+        const val VIEWER_TOKEN_SUFFIX = "-ro"
 
         val INVALID_PAIR_LINK: String
             get() = tr("Ese enlace no es de emparejamiento. Pega el que imprime el router con netgrip pair.")
