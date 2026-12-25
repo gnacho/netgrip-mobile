@@ -474,6 +474,30 @@ class FleetManagerTest {
         assertTrue(h.fleet.writes("/api/fleet/pair").isEmpty(), "sin sesion en el maestro no se pide nada")
     }
 
+    // Un miembro no sale en su propia lista ni lista al maestro como nodo:
+    // sincronizar estando dentro de el no puede marcar a nadie como retirado.
+    private suspend fun TestScope.syncFromAMemberFlagsNobody(supportsManager: Boolean) {
+        val (m, a, b) = managedFleet(supportsManager = supportsManager)
+        m.members = listOf("a-id", "b-id")
+        val h = harness(Fleet(m, a, b))
+        login(h, m)
+        login(h, a)
+
+        h.viewModel.syncFleet()
+        testScheduler.advanceUntilIdle()
+
+        listOf(m, a, b).forEach { node ->
+            assertNotNull(h.viewModel.sites.device(deviceOf(node)), "${node.name} sigue guardado")
+            assertNull(h.viewModel.pairIssues[deviceOf(node)], "${node.name} no se marca como retirado")
+        }
+    }
+
+    @Test
+    fun syncingFromAMemberDoesNotFlagItselfAsGone() = run { syncFromAMemberFlagsNobody(supportsManager = true) }
+
+    @Test
+    fun syncingFromAMemberOfAnOldPanelDoesNotFlagItselfAsGone() = run { syncFromAMemberFlagsNobody(supportsManager = false) }
+
     @Test
     fun theManagerOnTheGatewayIsSelf() = run {
         val (m, a, b) = managedFleet()
