@@ -17,6 +17,7 @@ import dev.gnacho.netgrip.core.storage.SecureStorage
 import dev.gnacho.netgrip.data.api.NetGripApi
 import dev.gnacho.netgrip.data.api.WriteGrant
 import dev.gnacho.netgrip.data.dto.ExternalCandidateDto
+import dev.gnacho.netgrip.data.dto.FleetAddRequest
 import dev.gnacho.netgrip.data.dto.FleetAdoptRequest
 import dev.gnacho.netgrip.data.dto.FleetHandoverRequest
 import dev.gnacho.netgrip.data.dto.FleetMemberTakeoverRequest
@@ -2343,12 +2344,11 @@ class SessionViewModel(
                 address = fleetAddressOf(device.url),
                 password = password,
             )
-            var result = managerClient.fleetAdopt(request)
+            var result: ApiResult<*> = managerClient.fleetAdopt(request)
             // El principal solo adopta lo que ve por baliza. Un router de otra
-            // subred o por VPN se da de alta directo: la app acaba de entrar en
-            // el con esas mismas credenciales.
+            // subred o por VPN se da de alta directo.
             if (result is ApiResult.HttpError && result.code == 400 && result.message.orEmpty().contains("not discovered")) {
-                result = managerClient.fleetAdd(request)
+                result = addFleetNodeDirectly(managerClient, request)
             }
             when (result) {
                 is ApiResult.Ok -> Unit
@@ -2368,6 +2368,22 @@ class SessionViewModel(
         }
         importFleetInto(managerClient, networkId, announce = false, retryFailed = true, sourceId = manager.id)
         return FleetJoin.Joined
+    }
+
+    /**
+     * Alta directa en la flota del principal: POST /api/fleet guarda el nodo
+     * sin comprobar nada, asi que la contrasena va despues a /api/fleet/address,
+     * donde el principal entra en el router con ella. Si eso falla (clave mala,
+     * router inalcanzable) el nodo se borra para no dejarlo roto en la flota.
+     */
+    private suspend fun addFleetNodeDirectly(managerClient: NetGripApi, request: FleetAdoptRequest): ApiResult<*> {
+        val added = managerClient.fleetAdd(FleetAddRequest(request.id, request.name, request.address))
+        if (added !is ApiResult.Ok) return added
+        val authorized = managerClient.fleetTakeOverMember(
+            FleetMemberTakeoverRequest(id = request.id, password = request.password, address = request.address),
+        )
+        if (authorized !is ApiResult.Ok) managerClient.fleetRemove(request.id)
+        return authorized
     }
 
     /** Direccion de flota (host[:puerto]) de la URL de un router. */

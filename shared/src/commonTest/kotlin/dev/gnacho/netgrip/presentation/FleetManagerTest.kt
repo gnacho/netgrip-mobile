@@ -161,16 +161,15 @@ private class Fleet(vararg nodes: Node) {
     }
 
     /**
-     * POST /api/fleet/adopt ([discovered]: solo peers vistos por baliza) y
-     * POST /api/fleet (alta directa). El maestro entra en el peer con la
-     * contrasena que le llega: aqui vale `pw-<id>`.
+     * POST /api/fleet/adopt: solo peers vistos por baliza. El maestro entra en
+     * el peer con la contrasena que le llega: aqui vale `pw-<id>`.
      */
-    private fun MockRequestHandleScope.adopt(node: Node, role: String?, hit: Hit, json: io.ktor.http.Headers, discovered: Boolean) = run {
+    private fun MockRequestHandleScope.adopt(node: Node, role: String?, hit: Hit, json: io.ktor.http.Headers) = run {
         if (!node.manager || role != "owner") {
             return@run respond("""{"error":"not the manager"}""", HttpStatusCode.Forbidden, json)
         }
         val id = hit.json["id"]!!.jsonPrimitive.content
-        if (discovered && id in node.undiscovered) {
+        if (id in node.undiscovered) {
             return@run respond("""{"error":"peer not discovered"}""", HttpStatusCode.BadRequest, json)
         }
         if (hit.json["password"]?.jsonPrimitive?.content != "pw-$id") {
@@ -219,8 +218,26 @@ private class Fleet(vararg nodes: Node) {
                 node.tokens.remove(path.removePrefix("/api/tokens/"))
                 respond("", HttpStatusCode.NoContent)
             }
-            path == "/api/fleet/adopt" -> adopt(node, role, hit, json, discovered = true)
-            path == "/api/fleet" && request.method == HttpMethod.Post -> adopt(node, role, hit, json, discovered = false)
+            path == "/api/fleet/adopt" -> adopt(node, role, hit, json)
+            // Alta directa (handleFleetAdd): guarda el nodo sin entrar en el
+            // router y sin mirar ninguna contrasena.
+            path == "/api/fleet" && request.method == HttpMethod.Post -> {
+                if (!node.manager || role != "owner") return@run forbidden("not the manager")
+                val id = hit.json["id"]?.jsonPrimitive?.content.orEmpty()
+                val name = hit.json["name"]?.jsonPrimitive?.content.orEmpty()
+                val address = hit.json["address"]?.jsonPrimitive?.content.orEmpty()
+                if (id.isBlank() || name.isBlank() || address.isBlank()) {
+                    return@run respond("""{"error":"id, name and address required"}""", HttpStatusCode.BadRequest, json)
+                }
+                node.members = (node.members + id).distinct()
+                respond("""{"status":"added"}""", HttpStatusCode.OK, json)
+            }
+            path == "/api/fleet" && request.method == HttpMethod.Delete -> {
+                if (!node.manager || role != "owner") return@run forbidden("not the manager")
+                val id = hit.json["id"]!!.jsonPrimitive.content
+                node.members = node.members - id
+                respond("""{"status":"deleted"}""", HttpStatusCode.OK, json)
+            }
             path == "/api/fleet" -> respond(fleetJson(node), HttpStatusCode.OK, json)
             path == "/api/fleet/pair" -> {
                 val wanted = hit.json["role"]?.jsonPrimitive?.content.orEmpty().ifBlank { "owner" }
@@ -309,6 +326,10 @@ private class Fleet(vararg nodes: Node) {
                 val id = hit.json["id"]!!.jsonPrimitive.content
                 if (id !in node.members) return@run respond("""{"error":"fleet node not found"}""", HttpStatusCode.NotFound, json)
                 val member = byId(id)
+                // AuthorizeFleetNode entra en el router: apagado, 502.
+                if (member.down) {
+                    return@run respond("""{"error":"unreachable","problem":"unreachable"}""", HttpStatusCode.BadGateway, json)
+                }
                 val password = hit.json["password"]?.jsonPrimitive?.content.orEmpty()
                 val token = member.tokens.values.firstOrNull { it.first == password }
                 if (password != "pw-$id" && token?.second != "owner") {
@@ -502,9 +523,47 @@ class FleetManagerTest {
         testScheduler.advanceUntilIdle()
 
         assertEquals(1, h.fleet.writes("/api/fleet/adopt", m.host).size)
-        assertEquals("pw-s-id", h.fleet.writes("/api/fleet", m.host).single().json["password"]!!.jsonPrimitive.content)
+        val add = h.fleet.writes("/api/fleet", m.host).single()
+        assertEquals(HttpMethod.Post, add.method)
+        assertEquals("s-id", add.json["id"]!!.jsonPrimitive.content)
+        assertNull(add.json["password"], "el alta sin comprobar no lleva la contrasena")
+        val authorize = h.fleet.writes("/api/fleet/address", m.host).single()
+        assertEquals("pw-s-id", authorize.json["password"]!!.jsonPrimitive.content)
+        assertEquals("s.example.net", authorize.json["address"]!!.jsonPrimitive.content)
         assertEquals("m-id", solo.managedBy)
+        assertTrue("s-id" in m.members)
+        assertEquals("s-id", h.viewModel.sites.device(deviceOf(solo))?.fleetNodeId)
+        assertTrue(h.storage.data.values.none { it.contains("pw-s-id") }, "la contrasena no se guarda")
+        assertTrue(h.vault.data.values.none { it.contains("pw-s-id") })
         assertNull(h.viewModel.fleetJoinNotice)
+    }
+
+    @Test
+    fun aWrongPasswordOnTheDirectAddRemovesTheNodeAndKeepsTheRouterOnThePhone() = run {
+        val (m, a, _) = managedFleet()
+        val solo = Node("s-id", "taller", "s.example.net", manager = true)
+        m.undiscovered += "s-id"
+        val h = harness(Fleet(m, a, solo))
+        login(h, m)
+        val network = assertNotNull(h.viewModel.sites.currentNetwork)
+        h.fleet.hits.clear()
+
+        assertIs<ConnectResult.Ok>(h.viewModel.connectDevice(solo.url, "root", "clave-mala-123", networkId = network.id))
+        testScheduler.advanceUntilIdle()
+
+        val steps = h.fleet.hits.filter { it.host == m.host && it.path in setOf("/api/fleet", "/api/fleet/address") && it.method != HttpMethod.Get }
+        assertEquals(
+            listOf(HttpMethod.Post to "/api/fleet", HttpMethod.Post to "/api/fleet/address", HttpMethod.Delete to "/api/fleet"),
+            steps.map { it.method to it.path },
+        )
+        assertEquals("s-id", steps.last().json["id"]!!.jsonPrimitive.content)
+        assertTrue("s-id" !in m.members, "sin nodo roto en la flota")
+        assertEquals("", solo.managedBy)
+        assertNotNull(h.viewModel.fleetJoinNotice)
+        assertNotNull(h.viewModel.sites.device(deviceOf(solo)), "queda en el movil")
+        assertEquals(deviceOf(m), h.viewModel.sites.network(network.id)?.fleetManagerId)
+        assertTrue(h.storage.data.values.none { it.contains("clave-mala-123") })
+        assertTrue(h.vault.data.values.none { it.contains("clave-mala-123") })
     }
 
     @Test

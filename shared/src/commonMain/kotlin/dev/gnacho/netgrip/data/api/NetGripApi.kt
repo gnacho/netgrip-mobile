@@ -30,6 +30,7 @@ import dev.gnacho.netgrip.data.dto.ThermalProbeDto
 import dev.gnacho.netgrip.data.dto.FleetDto
 import dev.gnacho.netgrip.data.dto.FleetAdoptRequest
 import dev.gnacho.netgrip.data.dto.FleetDiscoveryConfigDto
+import dev.gnacho.netgrip.data.dto.FleetAddRequest
 import dev.gnacho.netgrip.data.dto.FleetIdRequest
 import dev.gnacho.netgrip.data.dto.FleetRebootRequest
 import dev.gnacho.netgrip.data.dto.FleetNodeDto
@@ -588,12 +589,33 @@ class NetGripApi(
         postJson("/api/fleet/adopt", request, longRunning = true) { json.decodeFromJsonElement(it) }
 
     /**
-     * POST /api/fleet: alta directa de un nodo con su contrasena, sin pasar por
-     * el descubrimiento. Para un router que el maestro no ve por baliza (otra
-     * subred, VPN) pero al que la app acaba de entrar con esas credenciales.
+     * POST /api/fleet: alta directa de un nodo, sin descubrimiento y sin
+     * comprobar nada. Hay que seguir con [fleetTakeOverMember] para darle la
+     * contrasena (ese si entra en el router) o con [fleetRemove] si falla.
      */
-    suspend fun fleetAdd(request: FleetAdoptRequest): ApiResult<FleetStatusResponse> =
+    suspend fun fleetAdd(request: FleetAddRequest): ApiResult<FleetStatusResponse> =
         postJson("/api/fleet", request) { json.decodeFromJsonElement(it) }
+
+    /** DELETE /api/fleet con {"id"}: saca un nodo de la flota del maestro. */
+    suspend fun fleetRemove(id: String): ApiResult<FleetStatusResponse> =
+        safeCall {
+            readOnlyRefusal<FleetStatusResponse>()?.let { return@safeCall it }
+            val auth = when (val resolved = writeAuth(interactive = true)) {
+                is WriteAuth.Stop -> return@safeCall resolved.result
+                is WriteAuth.Use -> resolved
+            }
+            val response = client.delete("$baseUrl/api/fleet") {
+                contentType(ContentType.Application.Json)
+                writeHeader(auth)
+                setBody(FleetIdRequest(id))
+            }
+            when (response.status) {
+                HttpStatusCode.OK -> ApiResult.Ok(json.decodeFromJsonElement(response.body<JsonElement>()))
+                HttpStatusCode.Unauthorized -> ApiResult.Unauthorized
+                HttpStatusCode.TooManyRequests -> ApiResult.RateLimited(retryAfter(response))
+                else -> httpError(response)
+            }
+        }
 
     /** GET /api/fleet/discovery-config. */
     suspend fun fleetDiscoveryConfig(): ApiResult<FleetDiscoveryConfigDto> =
