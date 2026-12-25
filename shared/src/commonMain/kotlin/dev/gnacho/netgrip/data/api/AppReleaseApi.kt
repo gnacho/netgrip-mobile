@@ -4,6 +4,7 @@ import dev.gnacho.netgrip.domain.sites.LinkRules
 import dev.gnacho.netgrip.domain.update.ApkAsset
 import dev.gnacho.netgrip.domain.update.AppRelease
 import dev.gnacho.netgrip.domain.update.AppReleaseResult
+import dev.gnacho.netgrip.domain.update.compareAppVersions
 import dev.gnacho.netgrip.domain.update.normalizeVersion
 import dev.gnacho.netgrip.domain.update.parseAssetDigest
 import io.ktor.client.HttpClient
@@ -20,7 +21,11 @@ import kotlinx.serialization.json.Json
 
 /** De donde sale la ultima version publicada de la app. */
 interface AppReleaseSource {
-    suspend fun latest(): AppReleaseResult
+    /**
+     * Ultima version publicada. Con [includePreReleases] cuenta tambien las
+     * versiones de prueba y se queda con la mas alta.
+     */
+    suspend fun latest(includePreReleases: Boolean = false): AppReleaseResult
 }
 
 /**
@@ -34,6 +39,7 @@ interface AppReleaseSource {
 class GitHubReleaseSource(
     engine: HttpClientEngine,
     private val endpoint: String = LATEST_RELEASE_ENDPOINT,
+    private val listEndpoint: String = RELEASES_ENDPOINT,
 ) : AppReleaseSource, AutoCloseable {
 
     private val json = Json {
@@ -55,14 +61,14 @@ class GitHubReleaseSource(
         client.close()
     }
 
-    override suspend fun latest(): AppReleaseResult = try {
-        val response = client.get(endpoint) {
+    override suspend fun latest(includePreReleases: Boolean): AppReleaseResult = try {
+        val response = client.get(if (includePreReleases) listEndpoint else endpoint) {
             header(HttpHeaders.Accept, GITHUB_ACCEPT)
             header(HttpHeaders.UserAgent, USER_AGENT)
             header(GITHUB_API_VERSION_HEADER, GITHUB_API_VERSION)
         }
         when (val status = response.status.value) {
-            200 -> parse(response.bodyAsText())
+            200 -> if (includePreReleases) parseList(response.bodyAsText()) else parse(response.bodyAsText())
             // Un 403 tambien lo devuelve GitHub por otros motivos, asi que
             // solo se cuenta como limite si lo dice la cabecera.
             403 -> if (response.headers[RATE_LIMIT_REMAINING] == "0") {
@@ -82,9 +88,27 @@ class GitHubReleaseSource(
     private fun parse(body: String): AppReleaseResult {
         val dto = runCatching { json.decodeFromString<GitHubReleaseDto>(body) }.getOrNull()
             ?: return AppReleaseResult.Unexpected(200)
+        return toRelease(dto)?.let { AppReleaseResult.Ok(it) } ?: AppReleaseResult.Unexpected(200)
+    }
+
+    /**
+     * Lista de releases (estables y de prueba): la de version mas alta, sin
+     * borradores. El orden de GitHub es por fecha y no sirve para esto.
+     */
+    private fun parseList(body: String): AppReleaseResult {
+        val list = runCatching { json.decodeFromString<List<GitHubReleaseDto>>(body) }.getOrNull()
+            ?: return AppReleaseResult.Unexpected(200)
+        val best = list.filterNot { it.draft }
+            .mapNotNull { toRelease(it) }
+            .maxWithOrNull { a, b -> compareAppVersions(a.version, b.version) }
+            ?: return AppReleaseResult.Unexpected(200)
+        return AppReleaseResult.Ok(best)
+    }
+
+    private fun toRelease(dto: GitHubReleaseDto): AppRelease? {
         val version = normalizeVersion(dto.tag.ifBlank { dto.name })
-        if (version.isBlank()) return AppReleaseResult.Unexpected(200)
-        return AppReleaseResult.Ok(
+        if (version.isBlank()) return null
+        return (
             AppRelease(
                 version = version,
                 // Solo paginas de este repositorio (ver LinkRules.releasePage).
@@ -95,13 +119,15 @@ class GitHubReleaseSource(
                     val url = LinkRules.releaseApk(asset.url) ?: return@firstNotNullOfOrNull null
                     ApkAsset(url = url, sizeBytes = asset.size, sha256 = parseAssetDigest(asset.digest))
                 },
-            ),
+            )
         )
     }
 
     companion object {
         const val LATEST_RELEASE_ENDPOINT =
             "https://api.github.com/repos/gnacho/netgrip-mobile/releases/latest"
+        const val RELEASES_ENDPOINT =
+            "https://api.github.com/repos/gnacho/netgrip-mobile/releases?per_page=20"
         const val RELEASES_PAGE = LinkRules.RELEASES_PAGE
         private const val GITHUB_ACCEPT = "application/vnd.github+json"
 
@@ -123,6 +149,7 @@ private data class GitHubReleaseDto(
     @SerialName("html_url") val pageUrl: String = "",
     @SerialName("body") val body: String = "",
     @SerialName("assets") val assets: List<GitHubAssetDto> = emptyList(),
+    @SerialName("draft") val draft: Boolean = false,
 )
 
 @Serializable

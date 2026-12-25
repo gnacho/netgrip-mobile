@@ -34,10 +34,21 @@ import kotlin.test.assertTrue
 private class FakeReleaseSource(private val result: AppReleaseResult) : AppReleaseSource {
     var calls = 0
         private set
+    val flags = mutableListOf<Boolean>()
 
-    override suspend fun latest(): AppReleaseResult {
+    override suspend fun latest(includePreReleases: Boolean): AppReleaseResult {
         calls += 1
+        flags += includePreReleases
         return result
+    }
+}
+
+private class FakeChannel(var value: Boolean = false) : UpdateChannelStore {
+    val saved = mutableListOf<Boolean>()
+    override suspend fun includePreReleases(): Boolean = value
+    override suspend fun setIncludePreReleases(value: Boolean) {
+        saved += value
+        this.value = value
     }
 }
 
@@ -302,6 +313,76 @@ class AppUpdateViewModelTest {
             ),
             result.release.apk,
         )
+    }
+
+    @Test
+    fun the_test_channel_is_loaded_saved_and_sent_with_the_check() = runTest(dispatcher) {
+        val source = FakeReleaseSource(AppReleaseResult.Ok(AppRelease("0.10.0", "https://x", "")))
+        val channel = FakeChannel(value = true)
+        val model = AppUpdateViewModel(AppBuild(INSTALLED, 17L), source, null, channel)
+        advanceUntilIdle()
+        assertEquals(true, model.preReleases.value)
+        model.check()
+        advanceUntilIdle()
+        assertIs<AppUpdateStatus.Available>(model.status.value)
+        model.setPreReleases(false)
+        assertEquals(AppUpdateStatus.Idle, model.status.value, "otro canal, otro resultado")
+        advanceUntilIdle()
+        assertEquals(listOf(false), channel.saved)
+        model.check()
+        advanceUntilIdle()
+        assertEquals(listOf(true, false), source.flags)
+    }
+
+    @Test
+    fun without_a_channel_store_only_stable_releases_are_asked() = runTest(dispatcher) {
+        val (model, source) = viewModel(AppReleaseResult.Ok(AppRelease("0.10.0", "https://x", "")))
+        model.check()
+        advanceUntilIdle()
+        assertEquals(listOf(false), source.flags)
+    }
+
+    @Test
+    fun the_test_channel_asks_the_release_list_and_keeps_the_highest_version() = runTest(dispatcher) {
+        val page = "https://github.com/gnacho/netgrip-mobile/releases/tag"
+        val body = """
+            [
+              {"tag_name": "v0.9.1-preview9", "html_url": "$page/v0.9.1-preview9", "prerelease": true},
+              {"tag_name": "v0.9.2-preview1", "html_url": "$page/v0.9.2-preview1", "draft": true},
+              {"tag_name": "v0.9.1-preview10", "html_url": "$page/v0.9.1-preview10", "prerelease": true},
+              {"tag_name": "v0.9.0", "html_url": "$page/v0.9.0"}
+            ]
+        """.trimIndent()
+        val urls = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            urls += request.url.toString()
+            respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
+        }
+        val result = assertIs<AppReleaseResult.Ok>(GitHubReleaseSource(engine).latest(includePreReleases = true))
+        assertEquals("0.9.1-preview10", result.release.version, "preview10 va despues de preview9 y el borrador no cuenta")
+        assertEquals("$page/v0.9.1-preview10", result.release.pageUrl)
+        assertTrue(urls.single().startsWith("https://api.github.com/repos/gnacho/netgrip-mobile/releases?"))
+    }
+
+    @Test
+    fun a_stable_release_beats_its_own_previews_in_the_test_channel() = runTest(dispatcher) {
+        val body = """[{"tag_name": "v0.9.1-preview10"}, {"tag_name": "v0.9.1"}]"""
+        val engine = MockEngine {
+            respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
+        }
+        val result = assertIs<AppReleaseResult.Ok>(GitHubReleaseSource(engine).latest(includePreReleases = true))
+        assertEquals("0.9.1", result.release.version)
+    }
+
+    @Test
+    fun the_stable_channel_still_asks_latest() = runTest(dispatcher) {
+        val urls = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            urls += request.url.toString()
+            respond("""{"tag_name": "v0.9.0"}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
+        }
+        assertIs<AppReleaseResult.Ok>(GitHubReleaseSource(engine).latest())
+        assertEquals(GitHubReleaseSource.LATEST_RELEASE_ENDPOINT, urls.single())
     }
 
     @Test

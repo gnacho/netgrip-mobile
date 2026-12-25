@@ -29,6 +29,8 @@ import dev.gnacho.netgrip.ui.login.PlatformBackHandler
 import dev.gnacho.netgrip.ui.login.SessionDialogs
 import dev.gnacho.netgrip.ui.common.LoadingBox
 import dev.gnacho.netgrip.ui.shell.LocalAppInstaller
+import dev.gnacho.netgrip.ui.shell.LocalUpdateChannel
+import dev.gnacho.netgrip.presentation.StoredUpdateChannel
 import dev.gnacho.netgrip.ui.shell.ShellScreen
 import dev.gnacho.netgrip.domain.update.AppInstaller
 import androidx.compose.runtime.CompositionLocalProvider
@@ -66,6 +68,7 @@ fun App(
 ) {
     // En el ViewModelStore de la plataforma (la Activity en Android): sobrevive
     // a una recreacion y su viewModelScope se cancela al cerrarse de verdad.
+    val updateChannel = remember(secureStorage) { StoredUpdateChannel(secureStorage) }
     val sessionViewModel = viewModel {
         SessionViewModel(
             secureStorage,
@@ -169,7 +172,10 @@ fun App(
             )
         }
         loggedIn && level is SiteLevel.Device -> NetGripTheme(darkTheme = dark) {
-            CompositionLocalProvider(LocalAppInstaller provides appInstaller) {
+            CompositionLocalProvider(
+                LocalAppInstaller provides appInstaller,
+                LocalUpdateChannel provides updateChannel,
+            ) {
             ShellScreen(
                 sessionViewModel = sessionViewModel,
                 platformBackHandler = platformBackHandler,

@@ -90,6 +90,8 @@ internal val EnStrings: Map<String, String> = mapOf(
     "Todos los nodos sirven el mismo WiFi" to "Every node serves the same Wi-Fi",
     "Un nodo sirve redes distintas" to "One node serves different networks",
     "Ver la versión {0}" to "See version {0}",
+    "Canal de pruebas" to "Test channel",
+    "Avisa también de las versiones de prueba. Pueden tener fallos." to "Also offers test versions. They may have bugs.",
     "No se ha podido descargar el APK. Comprueba la conexión y vuelve a intentarlo." to "Could not download the APK. Check the connection and try again.",
     "El APK descargado no coincide con el publicado. No se instala." to "The downloaded APK does not match the published one. Not installing it.",
     "El APK no está firmado con la misma clave que esta app. No se instala." to "The APK is not signed with the same key as this app. Not installing it.",

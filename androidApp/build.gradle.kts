@@ -32,6 +32,27 @@ fun releaseStoreFile(): File {
     return if (raw.isAbsolute) raw else File(releaseSigningPropertiesFile.absoluteFile.parentFile, raw.path)
 }
 
+// Version de la app. Sin -PnetgripVersion sale la estable fijada aqui. Con
+// ella (p. ej. -PnetgripVersion=0.9.1-preview7) la build lleva su propia
+// version y un versionCode creciente: a*1e6 + b*1e4 + c*100 + N, donde N es
+// el numero de la preview (1-98) y 99 la estable. Asi una preview se
+// reconoce en Ajustes y Android la deja actualizarse a la siguiente.
+val defaultVersionName = "0.9.0"
+val defaultVersionCode = 17
+val appVersionName: String = (findProperty("netgripVersion") as String?)?.trim()?.removePrefix("v")
+    ?.takeIf { it.isNotEmpty() } ?: defaultVersionName
+val appVersionCode: Int = if (appVersionName == defaultVersionName) {
+    defaultVersionCode
+} else {
+    val match = Regex("""^(\d+)\.(\d+)\.(\d+)(?:-[a-z]+\.?(\d+))?$""").matchEntire(appVersionName)
+        ?: error("netgripVersion '$appVersionName' must look like 0.9.1 or 0.9.1-preview7")
+    val (major, minor, patch, pre) = match.destructured
+    val preview = if (pre.isEmpty()) 99 else pre.toInt()
+    require(preview in 1..98 || pre.isEmpty()) { "preview number must be 1-98" }
+    require(minor.toInt() < 100 && patch.toInt() < 100) { "minor and patch must be below 100" }
+    major.toInt() * 1_000_000 + minor.toInt() * 10_000 + patch.toInt() * 100 + preview
+}
+
 android {
     namespace = "dev.gnacho.netgrip"
     // Compose 1.13 exige compilar contra 37.1 (nivel menor de la API).
@@ -45,8 +66,8 @@ android {
         applicationId = "dev.gnacho.netgrip"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 17
-        versionName = "0.9.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     buildFeatures {

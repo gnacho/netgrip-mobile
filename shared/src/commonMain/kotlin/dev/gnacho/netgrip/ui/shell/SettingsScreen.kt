@@ -308,10 +308,12 @@ private fun AppCard(build: AppBuild) {
     // LazyColumn y sale de la composicion al desplazarse, lo que perdia el
     // resultado de la comprobacion y creaba otro cliente HTTP.
     val installer = LocalAppInstaller.current
+    val channel = LocalUpdateChannel.current
     val viewModel = viewModel(key = "app-update:${build.versionName}:${build.versionCode}") {
         val source = GitHubReleaseSource(platformEngine())
-        AppUpdateViewModel(build, source, installer).also { it.addCloseable(source) }
+        AppUpdateViewModel(build, source, installer, channel).also { it.addCloseable(source) }
     }
+    val preReleases by viewModel.preReleases.collectAsState()
     val status by viewModel.status.collectAsState()
     val installState by viewModel.install.collectAsState()
     val current = status
@@ -388,6 +390,14 @@ private fun AppCard(build: AppBuild) {
                 )
             }
         }
+        Spacer(Modifier.size(10.dp))
+        ToggleRow(
+            title = tr("Canal de pruebas"),
+            subtitle = tr("Avisa también de las versiones de prueba. Pueden tener fallos."),
+            checked = preReleases,
+            onChange = { viewModel.setPreReleases(it) },
+            enabled = current !is AppUpdateStatus.Checking,
+        )
         Spacer(Modifier.size(10.dp))
         OutlinedButton(
             onClick = { viewModel.check() },

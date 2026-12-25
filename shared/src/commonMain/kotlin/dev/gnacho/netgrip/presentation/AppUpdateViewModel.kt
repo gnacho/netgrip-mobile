@@ -26,10 +26,28 @@ class AppUpdateViewModel(
     private val build: AppBuild,
     private val source: AppReleaseSource,
     private val installer: AppInstaller? = null,
+    private val channel: UpdateChannelStore? = null,
 ) : ViewModel() {
 
     private val _status = MutableStateFlow<AppUpdateStatus>(AppUpdateStatus.Idle)
     val status: StateFlow<AppUpdateStatus> = _status.asStateFlow()
+
+    private val _preReleases = MutableStateFlow(false)
+
+    /** Canal de pruebas: la comprobacion cuenta tambien las pre-releases. */
+    val preReleases: StateFlow<Boolean> = _preReleases.asStateFlow()
+
+    init {
+        channel?.let { store -> viewModelScope.launch { _preReleases.value = store.includePreReleases() } }
+    }
+
+    /** Cambia de canal; el resultado anterior ya no vale y se borra. */
+    fun setPreReleases(value: Boolean) {
+        if (_preReleases.value == value) return
+        _preReleases.value = value
+        if (_status.value !is AppUpdateStatus.Checking) reset()
+        channel?.let { store -> viewModelScope.launch { store.setIncludePreReleases(value) } }
+    }
 
     private val _install = MutableStateFlow<InstallState>(InstallState.Idle)
     val install: StateFlow<InstallState> = _install.asStateFlow()
@@ -83,7 +101,7 @@ class AppUpdateViewModel(
         _status.value = AppUpdateStatus.Checking
         _install.value = InstallState.Idle
         viewModelScope.launch {
-            _status.value = when (val result = source.latest()) {
+            _status.value = when (val result = source.latest(_preReleases.value)) {
                 is AppReleaseResult.Ok -> {
                     val latest = result.release.version
                     if (isNewerVersion(latest, build.versionName)) {
