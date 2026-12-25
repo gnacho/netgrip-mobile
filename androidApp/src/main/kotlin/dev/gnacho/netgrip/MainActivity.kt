@@ -5,19 +5,35 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import androidx.biometric.BiometricPrompt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import dev.gnacho.netgrip.core.storage.AndroidOwnerVault
 import dev.gnacho.netgrip.core.storage.AndroidSecureStorage
 import dev.gnacho.netgrip.discovery.AndroidRouterDiscovery
 import dev.gnacho.netgrip.domain.update.AppBuild
+import dev.gnacho.netgrip.i18n.tr
+import dev.gnacho.netgrip.session.DeviceUnlocker
+import dev.gnacho.netgrip.session.UnlockResult
 import dev.gnacho.netgrip.ui.App
+import kotlin.coroutines.resume
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
-class MainActivity : ComponentActivity() {
+// FragmentActivity (que es una ComponentActivity) porque BiometricPrompt
+// necesita su FragmentManager para el dialogo.
+class MainActivity : FragmentActivity() {
     /** Quien espera la respuesta: descubrimiento y sesion pueden pedirlo a la vez. */
     private val permissionCallbacks = mutableListOf<(Boolean) -> Unit>()
 
@@ -33,6 +49,11 @@ class MainActivity : ComponentActivity() {
             waiting.forEach { it(granted) }
         }
 
+    /** Pide el bloqueo del movil antes de un cambio en el router. */
+    private val deviceUnlocker = DeviceUnlocker { title, subtitle ->
+        withContext(Dispatchers.Main) { unlock(title, subtitle) }
+    }
+
     /** Enlace de emparejamiento pendiente de entregar a la app. */
     private var pairLink by mutableStateOf<String?>(null)
 
@@ -40,6 +61,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         handleIntent(intent)
         val storage = AndroidSecureStorage(applicationContext)
+        val ownerVault = AndroidOwnerVault(applicationContext)
         setContent {
             App(
                 secureStorage = storage,
@@ -52,6 +74,8 @@ class MainActivity : ComponentActivity() {
                 pairLink = pairLink,
                 onPairLinkConsumed = { pairLink = null },
                 appBuild = appBuild(),
+                ownerVault = ownerVault,
+                deviceUnlocker = deviceUnlocker,
             )
         }
     }
@@ -88,6 +112,58 @@ class MainActivity : ComponentActivity() {
         // Con una peticion en curso solo se espera su respuesta.
         if (permissionCallbacks.size == 1) {
             localNetworkPermissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
+    }
+
+    /**
+     * Huella o cara fuertes, o el PIN, patron o contrasena del movil. En API
+     * 28-29 BIOMETRIC_STRONG con DEVICE_CREDENTIAL no esta admitido y se usa
+     * BIOMETRIC_WEAK; la clave del Keystore sigue pidiendo una autenticacion
+     * valida para descifrar.
+     */
+    private suspend fun unlock(title: String, subtitle: String): UnlockResult {
+        val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+        } else {
+            BIOMETRIC_WEAK or DEVICE_CREDENTIAL
+        }
+        when (BiometricManager.from(this).canAuthenticate(authenticators)) {
+            BiometricManager.BIOMETRIC_SUCCESS -> Unit
+            BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> return UnlockResult.NoLock
+            else -> return UnlockResult.Failed(tr("El bloqueo del móvil no está disponible ahora mismo"))
+        }
+        return suspendCancellableCoroutine { continuation ->
+            val prompt = BiometricPrompt(
+                this,
+                ContextCompat.getMainExecutor(this),
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        if (continuation.isActive) continuation.resume(UnlockResult.Ok)
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        if (!continuation.isActive) return
+                        continuation.resume(
+                            when (errorCode) {
+                                BiometricPrompt.ERROR_USER_CANCELED,
+                                BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+                                BiometricPrompt.ERROR_CANCELED,
+                                -> UnlockResult.Cancelled
+                                BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL -> UnlockResult.NoLock
+                                else -> UnlockResult.Failed(errString.toString())
+                            },
+                        )
+                    }
+                },
+            )
+            continuation.invokeOnCancellation { prompt.cancelAuthentication() }
+            prompt.authenticate(
+                BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(title)
+                    .setSubtitle(subtitle)
+                    .setAllowedAuthenticators(authenticators)
+                    .build(),
+            )
         }
     }
 

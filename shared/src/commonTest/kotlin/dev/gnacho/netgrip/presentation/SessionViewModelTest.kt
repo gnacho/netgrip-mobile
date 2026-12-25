@@ -84,7 +84,8 @@ class SessionViewModelTest {
 
         assertEquals(UiState.Ready, viewModel.uiState)
         // login + board + mode + external + fleet (la flota se trae al conectar)
-        assertEquals(5, engine.requestHistory.size)
+        // + POST /api/tokens: el mock no emite tokens y se sigue con la cookie
+        assertEquals(6, engine.requestHistory.size)
         assertEquals(testFingerprint, store.read("router.local")?.sha256)
         assertEquals("https://router.local:8080", SessionManager(storage).lastUrl())
     }
@@ -227,7 +228,8 @@ class SessionViewModelTest {
         assertEquals(UiState.Ready, viewModel.uiState)
         assertEquals<List<CertificatePin?>>(listOf(null), factory.pins)
         // login + board + mode + external + fleet: el alta guarda nombre, rol y la flota
-        assertEquals(5, engine.requestHistory.size)
+        // + POST /api/tokens, que el mock no emite (se sigue con la cookie)
+        assertEquals(6, engine.requestHistory.size)
     }
 
     @Test

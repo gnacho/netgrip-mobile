@@ -88,5 +88,7 @@ kotlin {
     dependencies {
         implementation(project(":shared"))
         implementation(libs.androidx.activity.compose)
+        // BiometricPrompt: huella, cara o PIN del movil antes de cada cambio.
+        implementation(libs.androidx.biometric)
     }
 }

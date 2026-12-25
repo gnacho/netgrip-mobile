@@ -150,7 +150,7 @@ fun AccessScreen(target: LoginTarget, viewModel: SessionViewModel, onBack: () ->
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                tr("La contraseña no se guarda. NetGrip conserva únicamente la cookie de sesión, cifrada en el dispositivo."),
+                tr("La contraseña no se guarda. NetGrip crea en el router un acceso de lectura y otro para cambios, y los guarda cifrados en el móvil."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
