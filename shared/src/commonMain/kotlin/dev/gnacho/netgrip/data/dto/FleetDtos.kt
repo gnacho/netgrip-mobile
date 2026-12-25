@@ -86,6 +86,12 @@ data class FleetPairRequest(
     val ids: List<String> = emptyList(),
     val name: String = "",
     val role: String = "",
+    /**
+     * Pide al maestro que sustituya en cada nodo el token con este mismo
+     * nombre y rol en vez de crear otro con sufijo (netgrip#1516). Solo con
+     * el nombre propio de esta instalacion. Un panel anterior lo ignora.
+     */
+    val replace: Boolean = false,
 )
 
 @Serializable

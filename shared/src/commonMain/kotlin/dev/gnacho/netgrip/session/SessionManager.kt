@@ -317,7 +317,9 @@ class SessionManager(
      */
     suspend fun fleetTokenName(): String {
         storage.read(KEY_FLEET_NAME)?.let { return it }
-        val suffix = (0 until 4).joinToString("") { HEX[Random.nextInt(HEX.length)].toString() }
+        // 8 hex: con replace (netgrip#1516) dos moviles con el mismo nombre se
+        // revocarian el token entre si. Las instalaciones antiguas conservan el suyo.
+        val suffix = (0 until 8).joinToString("") { HEX[Random.nextInt(HEX.length)].toString() }
         val name = "netgrip-mobile-$suffix"
         storage.save(KEY_FLEET_NAME, name)
         return name
