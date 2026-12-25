@@ -665,7 +665,7 @@ internal val EnStrings: Map<String, String> = mapOf(
     "IP {0} fijada para este cliente" to "IP {0} reserved for this client",
     "Identifícate en tu router." to "Sign in to your router.",
     "Idioma" to "Language",
-    "Importar del fleet" to "Import from the fleet",
+    "Importar de la flota" to "Import from the fleet",
     "Impresora" to "Printer",
     "Inactivo" to "Inactive",
     "Inglés" to "English",
