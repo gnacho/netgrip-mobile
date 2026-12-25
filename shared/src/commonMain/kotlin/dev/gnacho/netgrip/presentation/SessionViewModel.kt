@@ -1677,6 +1677,7 @@ class SessionViewModel(
             val url = urls[index]
             if (url.isBlank()) return@forEachIndexed
             val host = SiteRules.hostOf(url)
+            FleetPairRules.linkPin(url, target)?.let { pinFromFleetLink(it) }
             val external = SiteRules.normalizeUrl(target?.externalUrl.orEmpty())
             val name = node.name.ifBlank { target?.name.orEmpty() }
             // El mismo router puede estar guardado en http y llegar ahora en
@@ -1863,6 +1864,23 @@ class SessionViewModel(
     private fun retryable(device: SavedDevice, now: Long): Boolean =
         FleetPairRules.idsToPair(listOf(device.id), upgradeFailedAt, now).isNotEmpty() &&
             FleetPairRules.idsToPair(listOf(device.fleetNodeId), pairFailedAt, now).isNotEmpty()
+
+    /**
+     * Fija la huella que trajo el enlace de un nodo de la flota, para que ese
+     * router no pida aceptar su certificado a mano (#140). Como al emparejar
+     * con un enlace (#139), nunca sustituye una huella ya guardada: ese cambio
+     * lo acepta siempre el usuario.
+     */
+    private suspend fun pinFromFleetLink(pin: CertificatePin) {
+        try {
+            if (fingerprints.read(pin.host) == null) fingerprints.save(pin.host, pin.sha256)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Sin huella el router pide confirmar el certificado al abrirlo,
+            // como antes: no es motivo para parar la importacion.
+        }
+    }
 
     /** Guarda el token owner que trajo el maestro para [device]. */
     private suspend fun storeFleetOwner(networkId: String, device: SavedDevice, token: String) {

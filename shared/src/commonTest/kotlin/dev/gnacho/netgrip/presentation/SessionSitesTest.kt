@@ -630,6 +630,56 @@ class SessionSitesTest {
         assertEquals(2, server.calls.count { it == "POST /api/fleet/pair" })
     }
 
+    private suspend fun importFleetNodeWithFingerprint(storage: MapStorage, scope: TestScope, fp: String): SessionViewModel {
+        val casa = SavedDevice(id = "dev-a", url = "http://192.168.1.3:8080", name = "rt3")
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(casa))),
+                currentNetworkId = "net-casa",
+                currentDeviceId = casa.id,
+            ),
+        )
+        storage.save("session.device.dev-a", "netgrip_http_session=cookie-a")
+        val server = RouterServer()
+        server.fleetJson = """{"nodes":[{"id":"ap","name":"AP salón","address":"192.168.1.4"}]}"""
+        server.fleetPairJson =
+            """{"nodes":[{"id":"ap","name":"AP salón","address":"192.168.1.4","url":"https://192.168.1.4",""" +
+                """"external_url":"","link":"netgrip://pair?u=https%3A%2F%2F192.168.1.4&t=ngt_ap&n=ap&f=$fp"}]}"""
+        val viewModel = SessionViewModel(
+            storage,
+            endpointProbe = PassThroughProbe(),
+            apiFactory = Factory(server.engine(scope)),
+        )
+        viewModel.autoRestore()
+        scope.advanceUntilIdle()
+        return viewModel
+    }
+
+    @Test
+    fun laHuellaDelEnlaceDeUnNodoSeFijaAlImportarLaFlota() = runSitesTest {
+        val storage = MapStorage()
+        val fp = "ab".repeat(32)
+
+        val viewModel = importFleetNodeWithFingerprint(storage, this, fp)
+
+        assertNotNull(viewModel.sites.currentNetwork?.devices?.firstOrNull { it.url == "https://192.168.1.4" })
+        // El router no pedira aceptar su certificado a mano al abrirlo (#140).
+        assertEquals(fp, storage.data["tls.fingerprint.192.168.1.4"])
+    }
+
+    @Test
+    fun laHuellaDelEnlaceNoSustituyeUnaYaGuardada() = runSitesTest {
+        val storage = MapStorage()
+        val saved = "cd".repeat(32)
+        storage.save("tls.fingerprint.192.168.1.4", saved)
+
+        importFleetNodeWithFingerprint(storage, this, "ab".repeat(32))
+
+        // Ese cambio lo acepta siempre el usuario, como en #139.
+        assertEquals(saved, storage.data["tls.fingerprint.192.168.1.4"])
+    }
+
     @Test
     fun elErrorDeUnNodoSeCuentaYNoSePideOtraVezEnElSiguienteTic() = runSitesTest {
         val storage = MapStorage()

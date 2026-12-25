@@ -1482,6 +1482,7 @@ internal val EnStrings: Map<String, String> = mapOf(
     "{0} ya es el maestro de la flota." to "{0} is already the fleet manager.",
     "{0} ya no es el maestro, o falta el permiso de propietario en él." to "{0} is no longer the manager, or owner permission on it is missing.",
     "{0} ya tiene otro traspaso en curso. Espera a que termine." to "{0} already has another handover in progress. Wait for it to finish.",
+    "{0} fue el maestro y otro router tomó la gestión: pásalo a miembro antes." to "{0} used to manage the fleet and another router took over: make it a member first.",
     "datos incompletos" to "incomplete data",
     "Demasiados intentos. Espera {0} segundos." to "Too many attempts. Wait {0} seconds.",
     "Demasiados intentos. Espera un poco." to "Too many attempts. Wait a little.",

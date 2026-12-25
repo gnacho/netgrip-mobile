@@ -39,6 +39,10 @@ stored and it is not logged. The same token can be managed with
   the router shows that certificate, the app pins it without asking. If it
   shows another one, the app stops and does not send the token. A link never
   replaces a fingerprint that is already saved: that change is always asked.
+- Fleet import does the same with the link the manager returns for each node:
+  when it carries `f` and the app connects to that same host over HTTPS, the
+  fingerprint is pinned, so the node does not ask for its certificate. It is
+  never pinned on the external address, which may serve another certificate.
 - The token and the URL are stored encrypted, keyed by device. The link
   itself is not stored.
 - `viewer` sessions show a permanent banner and the client refuses to send
