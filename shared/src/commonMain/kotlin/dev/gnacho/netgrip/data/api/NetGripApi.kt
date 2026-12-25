@@ -524,10 +524,11 @@ class NetGripApi(
         name: String = "netgrip-mobile",
         role: String = "owner",
         interactive: Boolean = false,
+        replace: Boolean = false,
     ): ApiResult<FleetPairResponse> =
         postJson(
             "/api/fleet/pair",
-            FleetPairRequest(ids = ids, name = name, role = role),
+            FleetPairRequest(ids = ids, name = name, role = role, replace = replace),
             longRunning = true,
             interactive = interactive,
         ) {
@@ -540,10 +541,10 @@ class NetGripApi(
      * viewer. No toca el token owner, asi que no pide nada. Un panel anterior
      * contesta 403 a un viewer.
      */
-    suspend fun fleetPairViewer(ids: List<String>, name: String): ApiResult<FleetPairResponse> =
+    suspend fun fleetPairViewer(ids: List<String>, name: String, replace: Boolean = false): ApiResult<FleetPairResponse> =
         postJson(
             "/api/fleet/pair",
-            FleetPairRequest(ids = ids, name = name, role = "viewer"),
+            FleetPairRequest(ids = ids, name = name, role = "viewer", replace = replace),
             longRunning = true,
             readSession = true,
         ) {

@@ -1527,7 +1527,7 @@ class SessionViewModel(
         if (pairer != null) {
             var result: ApiResult<dev.gnacho.netgrip.data.dto.FleetPairResponse>? = null
             if (pairKey !in viewerPairUnsupported) {
-                val viewer = pairer.fleetPairViewer(askIds, sessionManager.fleetTokenName() + VIEWER_TOKEN_SUFFIX)
+                val viewer = pairer.fleetPairViewer(askIds, sessionManager.fleetTokenName() + VIEWER_TOKEN_SUFFIX, replace = true)
                 // 403 a un viewer: panel anterior al maestro elegible. No se
                 // repite cada minuto; se sigue como antes con el owner.
                 if (viewer is ApiResult.HttpError && (viewer.code == 403 || viewer.code == 404)) {
@@ -1538,7 +1538,7 @@ class SessionViewModel(
             }
             if (result == null) {
                 pairedRole = SessionManager.ROLE_OWNER
-                result = pairer.fleetPair(askIds, sessionManager.fleetTokenName())
+                result = pairer.fleetPair(askIds, sessionManager.fleetTokenName(), replace = true)
             }
             when (result) {
                 is ApiResult.Ok -> {
@@ -1790,7 +1790,7 @@ class SessionViewModel(
                 }
                 if (ask.isEmpty()) continue
                 val client = openSavedClient(manager, interactive = false) ?: continue
-                val result = client.fleetPair(ask.map { it.fleetNodeId }.distinct(), sessionManager.fleetTokenName())
+                val result = client.fleetPair(ask.map { it.fleetNodeId }.distinct(), sessionManager.fleetTokenName(), replace = true)
                 val paired = when (result) {
                     is ApiResult.Ok -> result.value.nodes.associateBy { it.id }
                     // Sin desbloquear no es un fallo del maestro: se reintenta
@@ -1864,10 +1864,10 @@ class SessionViewModel(
         if (manager.id == device.id) return false
         val client = openSavedClient(manager, interactive = false) ?: return false
         var role = SessionManager.VIEWER
-        var result = client.fleetPairViewer(listOf(nodeId), sessionManager.fleetTokenName() + VIEWER_TOKEN_SUFFIX)
+        var result = client.fleetPairViewer(listOf(nodeId), sessionManager.fleetTokenName() + VIEWER_TOKEN_SUFFIX, replace = true)
         if (result is ApiResult.HttpError && (result.code == 403 || result.code == 404)) {
             role = SessionManager.ROLE_OWNER
-            result = client.fleetPair(listOf(nodeId), sessionManager.fleetTokenName())
+            result = client.fleetPair(listOf(nodeId), sessionManager.fleetTokenName(), replace = true)
         }
         val token = (result as? ApiResult.Ok)?.value?.nodes
             ?.firstOrNull { it.id == nodeId }
