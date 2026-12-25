@@ -40,4 +40,17 @@ class LinkRulesTest {
         assertEquals(LinkRules.RELEASES_PAGE, LinkRules.releasePage("https://github.com/gnacho/netgrip-mobile-releases/x"))
         assertEquals(LinkRules.RELEASES_PAGE, LinkRules.releasePage(""))
     }
+
+    @Test
+    fun theApkIsOnlyDownloadedFromThisRepositorysReleases() {
+        val ok = "https://github.com/gnacho/netgrip-mobile/releases/download/v0.9.1/netgrip-mobile-0.9.1.apk"
+        assertEquals(ok, LinkRules.releaseApk(ok))
+        assertEquals(null, LinkRules.releaseApk("http://github.com/gnacho/netgrip-mobile/releases/download/v1/a.apk"))
+        assertEquals(null, LinkRules.releaseApk("https://github.com/evil/netgrip-mobile/releases/download/v1/a.apk"))
+        assertEquals(null, LinkRules.releaseApk("https://github.com.evil.io/gnacho/netgrip-mobile/releases/download/v1/a.apk"))
+        assertEquals(null, LinkRules.releaseApk("https://github.com/gnacho/netgrip-mobile/releases/download/v1/notes.txt"))
+        assertEquals(null, LinkRules.releaseApk("https://github.com/gnacho/netgrip-mobile/releases/tag/v1/a.apk"))
+        assertEquals(null, LinkRules.releaseApk("https://github.com/gnacho/netgrip-mobile/releases/download/../../evil/a.apk"))
+        assertEquals(null, LinkRules.releaseApk(""))
+    }
 }

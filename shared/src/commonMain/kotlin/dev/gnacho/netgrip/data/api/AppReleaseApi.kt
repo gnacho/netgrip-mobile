@@ -1,9 +1,11 @@
 package dev.gnacho.netgrip.data.api
 
 import dev.gnacho.netgrip.domain.sites.LinkRules
+import dev.gnacho.netgrip.domain.update.ApkAsset
 import dev.gnacho.netgrip.domain.update.AppRelease
 import dev.gnacho.netgrip.domain.update.AppReleaseResult
 import dev.gnacho.netgrip.domain.update.normalizeVersion
+import dev.gnacho.netgrip.domain.update.parseAssetDigest
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
@@ -88,6 +90,11 @@ class GitHubReleaseSource(
                 // Solo paginas de este repositorio (ver LinkRules.releasePage).
                 pageUrl = LinkRules.releasePage(dto.pageUrl),
                 notes = dto.body.trim(),
+                apk = dto.assets.firstNotNullOfOrNull { asset ->
+                    if (!asset.name.endsWith(".apk", ignoreCase = true)) return@firstNotNullOfOrNull null
+                    val url = LinkRules.releaseApk(asset.url) ?: return@firstNotNullOfOrNull null
+                    ApkAsset(url = url, sizeBytes = asset.size, sha256 = parseAssetDigest(asset.digest))
+                },
             ),
         )
     }
@@ -115,4 +122,13 @@ private data class GitHubReleaseDto(
     @SerialName("name") val name: String = "",
     @SerialName("html_url") val pageUrl: String = "",
     @SerialName("body") val body: String = "",
+    @SerialName("assets") val assets: List<GitHubAssetDto> = emptyList(),
+)
+
+@Serializable
+private data class GitHubAssetDto(
+    @SerialName("name") val name: String = "",
+    @SerialName("browser_download_url") val url: String = "",
+    @SerialName("size") val size: Long = 0L,
+    @SerialName("digest") val digest: String? = null,
 )

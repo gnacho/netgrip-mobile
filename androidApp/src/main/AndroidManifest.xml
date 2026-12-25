@@ -12,6 +12,11 @@
          se empareja pegando el enlace. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Actualizar la app desde Ajustes: descarga el APK de la release de
+         GitHub, comprueba que lo firma la misma clave y abre el instalador
+         del sistema. Android pide al usuario permitirlo la primera vez y
+         confirmar cada instalacion. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- usesCleartextTraffic: NetGrip suele servirse por HTTP en la LAN. Lo
          que protege la sesion no es esta bandera sino la app: la huella TLS

@@ -1,5 +1,9 @@
 package dev.gnacho.netgrip.ui.shell
 
+import androidx.compose.material3.LinearProgressIndicator
+
+import dev.gnacho.netgrip.domain.update.InstallState
+
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -303,12 +307,15 @@ private fun AppCard(build: AppBuild) {
     // En el ViewModelStore y no con remember: la tarjeta vive en un
     // LazyColumn y sale de la composicion al desplazarse, lo que perdia el
     // resultado de la comprobacion y creaba otro cliente HTTP.
+    val installer = LocalAppInstaller.current
     val viewModel = viewModel(key = "app-update:${build.versionName}:${build.versionCode}") {
         val source = GitHubReleaseSource(platformEngine())
-        AppUpdateViewModel(build, source).also { it.addCloseable(source) }
+        AppUpdateViewModel(build, source, installer).also { it.addCloseable(source) }
     }
     val status by viewModel.status.collectAsState()
+    val installState by viewModel.install.collectAsState()
     val current = status
+    val installing = installState
 
     NetGripCard(
         eyebrow = tr("Acerca de"),
@@ -361,11 +368,15 @@ private fun AppCard(build: AppBuild) {
                     )
                 }
                 Spacer(Modifier.size(6.dp))
-                Text(
-                    tr("La app no instala nada: abre la página de la versión y el APK se instala a mano."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (viewModel.canInstall) {
+                    InstallProgress(installing)
+                } else {
+                    Text(
+                        tr("La app no instala nada: abre la página de la versión y el APK se instala a mano."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             is AppUpdateStatus.Failed -> {
                 Pill(tr("Error al comprobar"), Tone.WARN)
@@ -389,14 +400,65 @@ private fun AppCard(build: AppBuild) {
             Text(tr("Buscar actualizaciones"))
         }
         if (current is AppUpdateStatus.Available) {
-            Spacer(Modifier.size(8.dp))
-            Button(
-                onClick = { uriHandler.openUri(current.pageUrl) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-            ) { Text(tr("Ver la versión {0}", current.version)) }
+            if (viewModel.canInstall) {
+                Spacer(Modifier.size(8.dp))
+                Button(
+                    onClick = { viewModel.installUpdate() },
+                    enabled = installing !is InstallState.Downloading,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text(tr("Instalar la versión {0}", current.version)) }
+                Spacer(Modifier.size(8.dp))
+                OutlinedButton(
+                    onClick = { uriHandler.openUri(current.pageUrl) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text(tr("Ver la versión {0}", current.version)) }
+            } else {
+                Spacer(Modifier.size(8.dp))
+                Button(
+                    onClick = { uriHandler.openUri(current.pageUrl) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text(tr("Ver la versión {0}", current.version)) }
+            }
         }
     }
+}
+
+/** Texto y barra del estado de la instalacion desde la app. */
+@Composable
+private fun InstallProgress(state: InstallState) {
+    val hint: String
+    when (state) {
+        InstallState.Idle -> hint = tr("Se descarga el APK de GitHub, se comprueba que lleva la misma firma que esta app y Android pide confirmar la instalación.")
+        is InstallState.Downloading -> {
+            val progress = state.progress
+            if (progress != null) {
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            } else {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            Spacer(Modifier.size(6.dp))
+            hint = if (progress != null) {
+                tr("Descargando ({0} %)", (progress * 100).toInt())
+            } else {
+                tr("Descargando")
+            }
+        }
+        InstallState.AwaitingConfirmation -> hint = tr("Confirma la instalación en el diálogo de Android. Si lo has cancelado, vuelve a pulsar Instalar.")
+        InstallState.NeedsPermission -> hint = tr("Permite instalar apps desde NetGrip en el ajuste que se ha abierto y vuelve a pulsar Instalar.")
+        is InstallState.Failed -> {
+            Pill(tr("No se ha instalado"), Tone.WARN)
+            Spacer(Modifier.size(6.dp))
+            hint = state.reason
+        }
+    }
+    Text(
+        hint,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable

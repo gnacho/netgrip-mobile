@@ -101,4 +101,15 @@ class AppUpdateTest {
         assertFalse(AppBuild.UNKNOWN.known)
         assertTrue(AppBuild("0.9.0", 17L).known)
     }
+
+    @Test
+    fun the_github_asset_digest_is_read_only_when_it_is_a_sha256() {
+        val hex = "a".repeat(64)
+        assertEquals(hex, parseAssetDigest("sha256:$hex"))
+        assertEquals(hex, parseAssetDigest("SHA256:${hex.uppercase()}"))
+        assertEquals(null, parseAssetDigest(null))
+        assertEquals(null, parseAssetDigest("sha1:$hex"))
+        assertEquals(null, parseAssetDigest("sha256:abc"))
+        assertEquals(null, parseAssetDigest("sha256:" + "g".repeat(64)))
+    }
 }

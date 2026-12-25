@@ -41,6 +41,21 @@ object LinkRules {
         return if (ok) raw.trim() else RELEASES_PAGE
     }
 
+    /**
+     * URL de descarga de un APK adjunto a una release de este repositorio, o
+     * null. Solo HTTPS en github.com bajo `releases/download/` y acabada en
+     * `.apk`: la app no descarga nada de otro sitio.
+     */
+    fun releaseApk(raw: String): String? {
+        val url = parse(raw) ?: return null
+        val ok = url.protocol == URLProtocol.HTTPS &&
+            url.host.equals("github.com", ignoreCase = true) &&
+            url.encodedPath.startsWith("$RELEASES_PATH/download/") &&
+            url.encodedPath.endsWith(".apk", ignoreCase = true) &&
+            !url.encodedPath.contains("..")
+        return if (ok) raw.trim() else null
+    }
+
     private fun parse(raw: String): Url? {
         val trimmed = raw.trim()
         if (trimmed.isEmpty() || !trimmed.contains("://")) return null

@@ -28,7 +28,10 @@ import dev.gnacho.netgrip.ui.login.LoginScreen
 import dev.gnacho.netgrip.ui.login.PlatformBackHandler
 import dev.gnacho.netgrip.ui.login.SessionDialogs
 import dev.gnacho.netgrip.ui.common.LoadingBox
+import dev.gnacho.netgrip.ui.shell.LocalAppInstaller
 import dev.gnacho.netgrip.ui.shell.ShellScreen
+import dev.gnacho.netgrip.domain.update.AppInstaller
+import androidx.compose.runtime.CompositionLocalProvider
 import dev.gnacho.netgrip.ui.sites.DevicesListScreen
 import dev.gnacho.netgrip.ui.sites.NetworksListScreen
 import dev.gnacho.netgrip.ui.sites.SiteLevel
@@ -58,6 +61,8 @@ fun App(
     ownerVault: OwnerVault = OwnerVault.None,
     /** Dialogo de huella/PIN del movil; null donde no lo hay. */
     deviceUnlocker: DeviceUnlocker? = null,
+    /** Descarga e instala actualizaciones de la app; null donde no se puede. */
+    appInstaller: AppInstaller? = null,
 ) {
     // En el ViewModelStore de la plataforma (la Activity en Android): sobrevive
     // a una recreacion y su viewModelScope se cancela al cerrarse de verdad.
@@ -164,6 +169,7 @@ fun App(
             )
         }
         loggedIn && level is SiteLevel.Device -> NetGripTheme(darkTheme = dark) {
+            CompositionLocalProvider(LocalAppInstaller provides appInstaller) {
             ShellScreen(
                 sessionViewModel = sessionViewModel,
                 platformBackHandler = platformBackHandler,
@@ -177,6 +183,7 @@ fun App(
                     level = if (networkId != null) SiteLevel.Devices(networkId) else SiteLevel.Networks
                 },
             )
+            }
         }
         level is SiteLevel.Devices -> NetGripTheme(darkTheme = dark) {
             platformBackHandler(true) { level = SiteLevel.Networks }
