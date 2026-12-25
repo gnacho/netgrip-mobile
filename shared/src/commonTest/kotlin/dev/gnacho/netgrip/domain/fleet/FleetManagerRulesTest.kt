@@ -183,4 +183,60 @@ class FleetManagerRulesTest {
         assertEquals("The password of maestro is not correct.", handover(400, message = "self_password is not this router's root password")?.message)
         assertEquals("salon is already the fleet manager.", FleetManagerRules.claimFailure(ApiResult.HttpError(409, "x"), "salon")?.message)
     }
+
+    // #140: el `problem` de gnacho/netgrip#1525 manda sobre el codigo HTTP,
+    // que no distingue un 409 de otro. Se parsea el cuerpo real del panel.
+    private fun refusal(code: Int, problem: String, error: String = "refused") =
+        parseHttpError(code, """{"error":"$error","problem":"$problem"}""")
+
+    @Test
+    fun unClaimConNeedsHandoverNoDiceQueYaEsElMaestro() {
+        assertEquals(
+            "La flota ya tiene maestro: usa Cambiar maestro.",
+            FleetManagerRules.claimFailure(refusal(409, "needs_handover"), "salon")?.message,
+        )
+        assertEquals(
+            "salon fue el maestro y otro router tomó la gestión: pásalo a miembro antes.",
+            FleetManagerRules.claimFailure(refusal(409, "superseded"), "salon")?.message,
+        )
+        assertEquals(
+            "salon ya tiene otro traspaso en curso. Espera a que termine.",
+            FleetManagerRules.claimFailure(refusal(409, "handover_busy"), "salon")?.message,
+        )
+    }
+
+    @Test
+    fun unTakeoverSeLeePorElCodigoYNoPorLaFraseEnIngles() {
+        // La frase no trae ninguna de las palabras que buscaba la app.
+        assertEquals(
+            "La flota no tiene maestro: usa Hacer maestro.",
+            FleetManagerRules.takeoverFailure(refusal(409, "no_manager", "refused"), "salon", "maestro")?.message,
+        )
+        val mismatch = FleetManagerRules.takeoverFailure(refusal(400, "confirm_mismatch"), "salon", "maestro")
+        assertEquals("El nombre escrito no coincide con maestro.", mismatch?.message)
+        assertTrue(mismatch?.retry == true)
+    }
+
+    @Test
+    fun unLeaveConHandoverBusyNoDiceQueGestionaRouters() {
+        assertEquals(
+            "salon ya tiene otro traspaso en curso. Espera a que termine.",
+            FleetManagerRules.leaveFailure(refusal(409, "handover_busy"), "salon")?.message,
+        )
+    }
+
+    @Test
+    fun sinProblemOConUnoDesconocidoMandaElCodigoHttpComoAntes() {
+        assertEquals("salon ya es el maestro de la flota.", FleetManagerRules.claimFailure(ApiResult.HttpError(409, "x"), "salon")?.message)
+        assertEquals("salon ya es el maestro de la flota.", FleetManagerRules.claimFailure(refusal(409, "brand_new"), "salon")?.message)
+    }
+
+    @Test
+    fun elMensajeNuevoTieneTraduccion() {
+        I18n.set(Lang.EN)
+        assertEquals(
+            "salon used to manage the fleet and another router took over: make it a member first.",
+            FleetManagerRules.claimFailure(refusal(409, "superseded"), "salon")?.message,
+        )
+    }
 }

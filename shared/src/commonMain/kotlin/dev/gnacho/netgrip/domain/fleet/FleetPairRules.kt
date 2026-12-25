@@ -1,6 +1,9 @@
 package dev.gnacho.netgrip.domain.fleet
 
+import dev.gnacho.netgrip.core.network.CertificatePin
+import dev.gnacho.netgrip.core.network.routerHost
 import dev.gnacho.netgrip.data.dto.FleetPairNodeDto
+import dev.gnacho.netgrip.domain.sites.PairTarget
 
 /**
  * Que hacer con lo que contesta POST /api/fleet/pair. El gateway responde 200
@@ -142,4 +145,20 @@ object FleetPairRules {
         "i/o timeout",
         "eof",
     )
+
+    /**
+     * La huella que trae el enlace de un nodo (`f`, gnacho/netgrip#1532),
+     * lista para fijarla en el host al que la app se va a conectar. Solo si
+     * ese host es el del enlace y va por https: la direccion externa puede
+     * servir otro certificado, y por http no hay nada que fijar. El enlace
+     * llega del maestro por una sesion en la que ya se confia, asi que vale
+     * lo mismo que escanear el QR de ese nodo (#140).
+     */
+    fun linkPin(connectUrl: String, target: PairTarget?): CertificatePin? {
+        val fingerprint = target?.fingerprint?.takeIf { it.isNotBlank() } ?: return null
+        if (!connectUrl.startsWith("https://")) return null
+        val host = routerHost(connectUrl) ?: return null
+        if (host != routerHost(target.url)) return null
+        return CertificatePin(host, fingerprint)
+    }
 }

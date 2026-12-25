@@ -1,6 +1,7 @@
 package dev.gnacho.netgrip.domain.fleet
 
 import dev.gnacho.netgrip.data.dto.FleetPairNodeDto
+import dev.gnacho.netgrip.domain.sites.PairTarget
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -98,5 +99,22 @@ class FleetPairRulesTest {
     fun unNodoSinIdNoEnsuciaElRegistro() {
         val next = FleetPairRules.updateFailures(emptyMap(), listOf(node("", error = "boom")), now = 5L)
         assertEquals(emptyMap(), next)
+    }
+
+    private val fp = "ab".repeat(32)
+
+    @Test
+    fun laHuellaDelEnlaceSeFijaEnElHostDelEnlaceSoloPorHttps() {
+        val target = PairTarget(url = "https://192.168.1.4", token = "ngt", fingerprint = fp)
+        val pin = FleetPairRules.linkPin("https://192.168.1.4", target)
+        assertEquals("192.168.1.4", pin?.host)
+        assertEquals(fp, pin?.sha256)
+        // Por http no hay certificado que fijar.
+        assertNull(FleetPairRules.linkPin("http://192.168.1.4", target))
+        // La direccion externa puede servir otro certificado (#140).
+        assertNull(FleetPairRules.linkPin("https://ap.example.org", target))
+        // Un enlace sin f, o sin enlace, no fija nada.
+        assertNull(FleetPairRules.linkPin("https://192.168.1.4", target.copy(fingerprint = "")))
+        assertNull(FleetPairRules.linkPin("https://192.168.1.4", null))
     }
 }

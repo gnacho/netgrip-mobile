@@ -57,7 +57,7 @@ object FleetManagerRules {
     fun claimFailure(result: ApiResult<*>, target: String): Failure? = when (result) {
         is ApiResult.Ok -> null
         ApiResult.Cancelled -> null
-        is ApiResult.HttpError -> when (result.code) {
+        is ApiResult.HttpError -> claimProblem(result.problem, target) ?: when (result.code) {
             409 -> Failure(tr("{0} ya es el maestro de la flota.", target))
             403 -> Failure(tr("{0} no acepta la petición: hace falta el permiso de propietario en ese router.", target))
             404 -> Failure(tr("{0} no tiene una versión que permita elegir el maestro. Actualiza su panel.", target))
@@ -70,7 +70,7 @@ object FleetManagerRules {
     fun confirmFailure(result: ApiResult<*>, target: String): Failure? = when (result) {
         is ApiResult.Ok -> null
         ApiResult.Cancelled -> null
-        is ApiResult.HttpError -> when (result.code) {
+        is ApiResult.HttpError -> claimProblem(result.problem, target) ?: when (result.code) {
             403 -> Failure(tr("El código no vale o ha caducado. Vuelve a empezar."))
             409 -> Failure(tr("La flota ya tiene maestro: usa Cambiar maestro."))
             404 -> Failure(tr("{0} no tiene una versión que permita elegir el maestro. Actualiza su panel.", target))
@@ -127,10 +127,12 @@ object FleetManagerRules {
     fun takeoverFailure(result: ApiResult<*>, target: String, manager: String): Failure? = when (result) {
         is ApiResult.Ok -> null
         ApiResult.Cancelled -> null
-        is ApiResult.HttpError -> when (result.code) {
+        is ApiResult.HttpError -> claimProblem(result.problem, target, manager) ?: when (result.code) {
             400 -> Failure(tr("El nombre escrito no coincide con {0}.", manager), retry = true)
             403 -> Failure(tr("El código no vale o ha caducado. Vuelve a empezar."))
             404 -> Failure(tr("{0} no tiene una versión que permita tomar la gestión. Actualiza su panel.", target))
+            // Paneles anteriores a gnacho/netgrip#1525: sin `problem`, solo
+            // queda leer la frase en ingles.
             409 -> {
                 val text = result.message.orEmpty().lowercase()
                 when {
@@ -170,13 +172,33 @@ object FleetManagerRules {
     fun leaveFailure(result: ApiResult<*>, target: String): Failure? = when (result) {
         is ApiResult.Ok -> null
         ApiResult.Cancelled -> null
-        is ApiResult.HttpError -> when (result.code) {
+        is ApiResult.HttpError -> claimProblem(result.problem, target) ?: when (result.code) {
             409 -> Failure(tr("{0} gestiona routers todavía: traspasa la flota antes de pasarlo a miembro.", target))
             403 -> Failure(tr("Falta el permiso de propietario en {0}.", target))
             404 -> Failure(tr("{0} no tiene una versión que permita salir de la flota. Actualiza su panel.", target))
             else -> Failure(generic(result, target))
         }
         else -> Failure(common(result, target))
+    }
+
+    /**
+     * El codigo estable que mandan claim, confirm, takeover y leave desde
+     * gnacho/netgrip#1525. Un mismo 409 puede ser cinco cosas distintas, y
+     * por el codigo HTTP la app contaba siempre la misma (#140). Null: sin
+     * codigo (panel viejo) o uno que esta version no conoce; entonces manda
+     * el codigo HTTP, como antes. [manager] solo lo sabe takeover.
+     */
+    private fun claimProblem(problem: String?, target: String, manager: String? = null): Failure? = when (problem) {
+        PROBLEM_CODE_REJECTED -> Failure(tr("El código no vale o ha caducado. Vuelve a empezar."))
+        PROBLEM_CONFIRM_MISMATCH -> manager?.let { Failure(tr("El nombre escrito no coincide con {0}.", it), retry = true) }
+        PROBLEM_MANAGER_REACHABLE -> manager?.let { Failure(tr("{0} responde: no hace falta tomar la gestión, usa Cambiar maestro.", it)) }
+        PROBLEM_NEEDS_HANDOVER -> Failure(tr("La flota ya tiene maestro: usa Cambiar maestro."))
+        PROBLEM_NO_MANAGER -> Failure(tr("La flota no tiene maestro: usa Hacer maestro."))
+        PROBLEM_ALREADY_MANAGER -> Failure(tr("{0} ya es el maestro de la flota.", target))
+        PROBLEM_SUPERSEDED -> Failure(tr("{0} fue el maestro y otro router tomó la gestión: pásalo a miembro antes.", target))
+        PROBLEM_ACTIVE_MANAGER -> Failure(tr("{0} gestiona routers todavía: traspasa la flota antes de pasarlo a miembro.", target))
+        PROBLEM_HANDOVER_BUSY -> Failure(tr("{0} ya tiene otro traspaso en curso. Espera a que termine.", target))
+        else -> null
     }
 
     private fun wait(seconds: Long?): String =
@@ -203,4 +225,12 @@ object FleetManagerRules {
     const val PROBLEM_LOCAL_SAVE = "local_save"
     const val PROBLEM_WRONG_PASSWORD = "wrong_password"
     const val PROBLEM_TIMEOUT = "timeout"
+    const val PROBLEM_CONFIRM_MISMATCH = "confirm_mismatch"
+    const val PROBLEM_MANAGER_REACHABLE = "manager_reachable"
+    const val PROBLEM_NEEDS_HANDOVER = "needs_handover"
+    const val PROBLEM_NO_MANAGER = "no_manager"
+    const val PROBLEM_ALREADY_MANAGER = "already_manager"
+    const val PROBLEM_SUPERSEDED = "superseded"
+    const val PROBLEM_ACTIVE_MANAGER = "active_manager"
+    const val PROBLEM_HANDOVER_BUSY = "handover_busy"
 }
