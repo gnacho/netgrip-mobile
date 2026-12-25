@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.gnacho.netgrip.core.network.ApiResult
 import dev.gnacho.netgrip.core.network.CertificateFingerprintStore
+import dev.gnacho.netgrip.core.network.fingerprintsMatch
 import dev.gnacho.netgrip.core.network.CertificatePin
 import dev.gnacho.netgrip.core.network.DefaultEndpointProbe
 import dev.gnacho.netgrip.core.network.EndpointProbe
@@ -682,19 +683,41 @@ class SessionViewModel(
             }
             when (val probe = endpointProbe.probe(target.url)) {
                 is EndpointProbeResult.Resolved -> performPair(target, probe.certificatePin)
-                is EndpointProbeResult.CertificateConfirmationRequired -> {
-                    pendingPair = PendingPair(target)
-                    uiState = UiState.CertificateConfirmation(probe.host, probe.fingerprint)
+                is EndpointProbeResult.CertificateConfirmationRequired -> when {
+                    target.fingerprint.isEmpty() -> {
+                        pendingPair = PendingPair(target)
+                        uiState = UiState.CertificateConfirmation(probe.host, probe.fingerprint)
+                    }
+                    fingerprintsMatch(target.fingerprint, probe.fingerprint) -> pairWithLinkFingerprint(target, probe.host)
+                    else -> uiState = UiState.Error(CERTIFICATE_NOT_IN_LINK)
                 }
-                is EndpointProbeResult.CertificateChanged -> {
-                    pendingPair = PendingPair(target)
-                    uiState = probe.changeConfirmation()
-                }
+                // Un enlace no sustituye solo una huella ya guardada: aunque
+                // la suya coincida, el cambio lo acepta el usuario.
+                is EndpointProbeResult.CertificateChanged ->
+                    if (target.fingerprint.isNotEmpty() && !fingerprintsMatch(target.fingerprint, probe.actualFingerprint)) {
+                        uiState = UiState.Error(CERTIFICATE_NOT_IN_LINK)
+                    } else {
+                        pendingPair = PendingPair(target)
+                        uiState = probe.changeConfirmation()
+                    }
                 is EndpointProbeResult.Unsupported -> uiState = UiState.Error(probe.message)
                 EndpointProbeResult.Unreachable -> uiState = UiState.RouterUnreachable
                 EndpointProbeResult.InvalidUrl -> uiState = UiState.Error(tr("El enlace no trae una URL válida"))
             }
         }
+    }
+
+    /** El router presenta el certificado que anuncia el enlace: no hay nada que preguntar. */
+    private suspend fun pairWithLinkFingerprint(target: PairTarget, host: String) {
+        val pin = try {
+            fingerprints.save(host, target.fingerprint)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            uiState = UiState.Error(tr("No se pudo guardar la huella del certificado."))
+            return
+        }
+        performPair(target, pin)
     }
 
     private suspend fun performPair(target: PairTarget, certificatePin: CertificatePin?) {
@@ -2819,6 +2842,8 @@ class SessionViewModel(
         /** Sufijo del token viewer de la flota: no choca con el owner. */
         const val VIEWER_TOKEN_SUFFIX = "-ro"
 
+        val CERTIFICATE_NOT_IN_LINK: String
+            get() = tr("El router no presenta el certificado que indica el enlace, así que no se ha enviado el token. Genera un enlace nuevo en el panel. Si vuelve a pasar, puede haber otro equipo haciéndose pasar por el router.")
         val INVALID_PAIR_LINK: String
             get() = tr("Ese enlace no es de emparejamiento. Pega el que imprime el router con netgrip pair.")
     }

@@ -93,4 +93,14 @@ class PairLinksTest {
         val target = PairLinks.parse("netgrip://pair?u=http%3A%2F%2Frouter&t=ngt&n=100%25+wifi+%ZZ")
         assertEquals("100% wifi %ZZ", target?.name)
     }
+
+    @Test
+    fun leeLaHuellaSoloEnHttpsYSiEsValida() {
+        val huella = "ab".repeat(32)
+        fun leida(url: String, f: String) = PairLinks.parse("netgrip://pair?u=$url&t=ngt&f=$f")?.fingerprint
+        assertEquals(huella, leida("https%3A%2F%2Frouter", huella.uppercase()))
+        assertEquals("", leida("http%3A%2F%2Frouter", huella))
+        assertEquals("", leida("https%3A%2F%2Frouter", "abcd"))
+        assertEquals("", PairLinks.parse("netgrip://pair?u=https%3A%2F%2Frouter&t=ngt")?.fingerprint)
+    }
 }

@@ -520,6 +520,7 @@ internal val EnStrings: Map<String, String> = mapOf(
     "El router no marca este cliente como reservable." to "The router does not mark this client as reservable.",
     "El router no permite bloquear este cliente" to "The router does not allow blocking this client",
     "El router no permite bloquear este cliente. En un AP, los clientes por cable solo se bloquean desde el gateway." to "The router does not allow blocking this client. On an AP, wired clients can only be blocked from the gateway.",
+    "El router no presenta el certificado que indica el enlace, así que no se ha enviado el token. Genera un enlace nuevo en el panel. Si vuelve a pasar, puede haber otro equipo haciéndose pasar por el router." to "The router does not show the certificate named in the link, so the token was not sent. Create a new link in the panel. If it happens again, another device may be posing as the router.",
     "El router no responde todavía. Puede tardar algo más: " to "The router is not responding yet. It may take a bit longer: ",
     "El router no respondió al estado de Tailscale." to "The router did not respond with the Tailscale status.",
     "El router no ve ningún disco ahora mismo. Si conectas uno, aparece aquí." to "The router sees no disk right now. If you connect one, it shows up here.",
