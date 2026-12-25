@@ -205,16 +205,7 @@ fun NetworkSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
     }
 
     if (creating) {
-        NameDialog(
-            title = tr("Nueva red"),
-            initial = "",
-            confirmLabel = tr("Crear"),
-            onDismiss = { creating = false },
-            onConfirm = { name ->
-                viewModel.addNetwork(name)
-                creating = false
-            },
-        )
+        NewNetworkDialog(viewModel = viewModel, onDismiss = { creating = false })
     }
     renaming?.let { network ->
         NameDialog(

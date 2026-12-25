@@ -585,13 +585,14 @@ class SessionViewModel(
      * de HTTP publico) en [pairPrompt]. Un enlace mal formado se cuenta en la
      * propia hoja.
      */
-    fun pair(rawLink: String) {
+    fun pair(rawLink: String, intoNewNetwork: Boolean = false) {
         if (uiState == UiState.Loading) return
         val target = PairLinks.parse(rawLink)
         if (target == null) {
             uiState = UiState.Error(INVALID_PAIR_LINK)
             return
         }
+        pairIntoNewNetwork = intoNewNetwork
         linkPairing = false
         if (uiState is UiState.Error) uiState = UiState.Idle
         promptFromIntent = false
@@ -600,6 +601,18 @@ class SessionViewModel(
 
     /** El [pairPrompt] vino de otra app: sus errores van a su propio dialogo. */
     private var promptFromIntent = false
+
+    /**
+     * El enlace se abrio desde "Nueva red": el router va a una red nueva con
+     * el nombre del enlace, no a la actual. La red solo se crea si el
+     * emparejamiento sale bien, para no dejar redes vacias por un enlace
+     * caducado o un router inalcanzable (#137).
+     */
+    private var pairIntoNewNetwork = false
+
+    /** Emparejamientos completados: la hoja que los lanzo se cierra al subir. */
+    var pairCount by mutableStateOf(0)
+        private set
 
     /**
      * Enlace `netgrip://pair` recibido por intent y pendiente de que el
@@ -630,6 +643,7 @@ class SessionViewModel(
             return
         }
         promptFromIntent = true
+        pairIntoNewNetwork = false
         pairPrompt = target
     }
 
@@ -713,10 +727,13 @@ class SessionViewModel(
                 refreshAccess()
                 pendingLoginUrl = null
                 forceLogin = false
-                upsertDevice(device)
+                val newNetworkName = if (pairIntoNewNetwork) target.name else null
+                pairIntoNewNetwork = false
+                upsertDevice(device, newNetworkName = newNetworkName)
                 refreshDeviceInfo(client, device, explicit = true)
                 hydrateExternal(client, device.id)
                 networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true, sourceId = device.id) }
+                pairCount += 1
                 UiState.Ready
             }
             ApiResult.Unauthorized -> UiState.Error(tr("El router no acepta ese token: puede haber sido revocado"))
@@ -2739,9 +2756,29 @@ class SessionViewModel(
      * Guarda el dispositivo en su red: la que ya lo contiene o, si es nuevo, la
      * actual. Si no hay ninguna red, crea "Mi red".
      */
-    private suspend fun upsertDevice(device: SavedDevice, networkOverride: String? = null) {
+    private suspend fun upsertDevice(
+        device: SavedDevice,
+        networkOverride: String? = null,
+        newNetworkName: String? = null,
+    ) {
         var state = sites
         val owning = state.networks.firstOrNull { network -> network.devices.any { it.id == device.id } }
+        // Un router ya guardado se queda en su red aunque se pida una nueva.
+        if (owning == null && newNetworkName != null) {
+            val name = newNetworkName.trim().take(40).ifBlank { SiteRules.DEFAULT_NETWORK_NAME }
+            val network = SavedNetwork(
+                id = SiteRules.networkId(name, state.networks),
+                name = name,
+                devices = listOf(device),
+            )
+            sites = state.copy(
+                networks = state.networks + network,
+                currentNetworkId = network.id,
+                currentDeviceId = device.id,
+            )
+            persist()
+            return
+        }
         val target = owning
             ?: networkOverride?.let { state.network(it) }
             ?: state.currentNetwork

@@ -63,6 +63,7 @@ import dev.gnacho.netgrip.ui.shell.ForgetNetworkDialog
 import dev.gnacho.netgrip.ui.shell.ForgetProgress
 import dev.gnacho.netgrip.ui.shell.DeviceLoginDialog
 import dev.gnacho.netgrip.ui.shell.NameDialog
+import dev.gnacho.netgrip.ui.shell.NewNetworkDialog
 import dev.gnacho.netgrip.ui.theme.MonoStyle
 import dev.gnacho.netgrip.ui.theme.netGrip
 import kotlinx.coroutines.launch
@@ -149,16 +150,7 @@ fun NetworksListScreen(
     }
 
     if (creating) {
-        NameDialog(
-            title = tr("Nueva red"),
-            initial = "",
-            confirmLabel = tr("Crear"),
-            onDismiss = { creating = false },
-            onConfirm = { name ->
-                viewModel.addNetwork(name)
-                creating = false
-            },
-        )
+        NewNetworkDialog(viewModel = viewModel, onDismiss = { creating = false })
     }
     renaming?.let { network ->
         NetworkEditDialog(
