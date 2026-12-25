@@ -496,7 +496,7 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
             ) {
                 Icon(NetGripIcons.Layers, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(tr("Importar del fleet"))
+                Text(tr("Importar de la flota"))
             }
         }
     }
