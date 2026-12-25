@@ -383,4 +383,101 @@ class PairingViewModelTest {
             Dispatchers.resetMain()
         }
     }
+
+    // #137: "Nueva red" con enlace crea una red propia con el nombre del
+    // enlace; sin el flag el router sigue entrando en la red actual.
+    private val linkMontesol = "netgrip://pair?u=https%3A%2F%2F10.0.1.1&t=ngt_ms&n=montesol"
+
+    private fun twoRouterViewModel(
+        scheduler: kotlinx.coroutines.test.TestCoroutineScheduler,
+        rejectMontesol: Boolean = false,
+    ): SessionViewModel {
+        val config = MockEngineConfig()
+        config.dispatcher = StandardTestDispatcher(scheduler)
+        config.addHandler { request ->
+            val json = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+            val montesol = request.url.host == "10.0.1.1"
+            when (request.url.encodedPath) {
+                "/api/whoami" ->
+                    if (montesol && rejectMontesol) respond("""{"error":"bad token"}""", HttpStatusCode.Unauthorized, json)
+                    else respond("""{"role":"viewer","name":"phone"}""", HttpStatusCode.OK, json)
+                "/api/board" -> respond(if (montesol) """{"hostname":"montesol"}""" else """{"hostname":"casa"}""", HttpStatusCode.OK, json)
+                else -> respond("""{}""", HttpStatusCode.OK, json)
+            }
+        }
+        return SessionViewModel(
+            storage = PairStorage(),
+            endpointProbe = PairProbe(),
+            apiFactory = NetGripApiFactory { baseUrl, _: CertificatePin? -> NetGripApi(MockEngine(config), baseUrl) },
+        )
+    }
+
+    @Test
+    fun unEnlaceDesdeNuevaRedCreaUnaRedConElNombreDelEnlace() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val viewModel = twoRouterViewModel(testScheduler)
+            viewModel.pair(linkViewer)
+            viewModel.acceptPairPrompt()
+            advanceUntilIdle()
+            val home = assertNotNull(viewModel.sites.networks.singleOrNull())
+            val pairsBefore = viewModel.pairCount
+
+            viewModel.pair(linkMontesol, intoNewNetwork = true)
+            viewModel.acceptPairPrompt()
+            advanceUntilIdle()
+
+            assertEquals(2, viewModel.sites.networks.size, "estado=${viewModel.uiState}")
+            val created = viewModel.sites.networks.first { it.id != home.id }
+            assertEquals("montesol", created.name)
+            assertEquals(listOf("montesol"), created.devices.map { it.name })
+            assertEquals(1, viewModel.sites.networks.first { it.id == home.id }.devices.size, "casa no recibe el router nuevo")
+            assertEquals(created.id, viewModel.sites.currentNetworkId)
+            assertEquals(pairsBefore + 1, viewModel.pairCount)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun sinNuevaRedElEnlaceEntraEnLaRedActual() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val viewModel = twoRouterViewModel(testScheduler)
+            viewModel.pair(linkViewer)
+            viewModel.acceptPairPrompt()
+            advanceUntilIdle()
+
+            viewModel.pair(linkMontesol)
+            viewModel.acceptPairPrompt()
+            advanceUntilIdle()
+
+            val only = assertNotNull(viewModel.sites.networks.singleOrNull())
+            assertEquals(2, only.devices.size)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun unEnlaceRechazadoDesdeNuevaRedNoDejaUnaRedVacia() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val viewModel = twoRouterViewModel(testScheduler, rejectMontesol = true)
+            viewModel.pair(linkViewer)
+            viewModel.acceptPairPrompt()
+            advanceUntilIdle()
+            val pairsBefore = viewModel.pairCount
+
+            viewModel.pair(linkMontesol, intoNewNetwork = true)
+            viewModel.acceptPairPrompt()
+            advanceUntilIdle()
+
+            assertIs<UiState.Error>(viewModel.uiState)
+            assertEquals(1, viewModel.sites.networks.size)
+            assertEquals(pairsBefore, viewModel.pairCount)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 }

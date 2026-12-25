@@ -37,9 +37,18 @@ fun PairSheet(
     viewModel: SessionViewModel,
     onDismiss: () -> Unit,
     initialLink: String = "",
+    intoNewNetwork: Boolean = false,
+    onPaired: () -> Unit = {},
 ) {
     var link by remember { mutableStateOf(initialLink) }
     val busy = viewModel.uiState is UiState.Loading
+    // Con sesion abierta la hoja no desaparece sola al emparejar (la de
+    // acceso si, porque se va la pantalla entera): se cierra cuando sube el
+    // contador de emparejamientos, no con cualquier paso por Ready.
+    val pairedAtOpen = remember { viewModel.pairCount }
+    LaunchedEffect(viewModel.pairCount) {
+        if (viewModel.pairCount != pairedAtOpen) onPaired()
+    }
     val error = when (val state = viewModel.uiState) {
         is UiState.Error -> state.message
         UiState.RouterUnreachable -> tr("Router inalcanzable. Comprueba que el móvil está en su red o en su tailnet.")
@@ -68,7 +77,7 @@ fun PairSheet(
                 QrScanButton(
                     onScanned = { scanned ->
                         link = scanned
-                        if (!busy) viewModel.pair(scanned)
+                        if (!busy) viewModel.pair(scanned, intoNewNetwork)
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -96,7 +105,7 @@ fun PairSheet(
         },
         confirmButton = {
             Button(
-                onClick = { viewModel.pair(link) },
+                onClick = { viewModel.pair(link, intoNewNetwork) },
                 enabled = !busy && link.isNotBlank(),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.padding(top = 4.dp),

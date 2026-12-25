@@ -555,6 +555,8 @@ internal val EnStrings: Map<String, String> = mapOf(
     "Endpoint" to "Endpoint",
     "Enlace" to "Link",
     "Enlace de emparejamiento" to "Pairing link",
+    "Usar un enlace de emparejamiento" to "Use a pairing link",
+    "O añade la red con el enlace o el QR que imprime netgrip pair en su router." to "Or add the network with the link or QR code that netgrip pair prints on its router.",
     "Enlace por debajo de 1 Gb/s" to "Link below 1 Gb/s",
     "Entiendo que el router se reiniciará y puede tardar varios minutos." to "I understand the router will restart and may take several minutes.",
     "Entrada" to "Input",
