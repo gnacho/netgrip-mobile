@@ -9,6 +9,7 @@ import dev.gnacho.netgrip.core.network.UnknownCertificateException
 import dev.gnacho.netgrip.core.network.certificateValidationException
 import dev.gnacho.netgrip.data.dto.AccessDto
 import dev.gnacho.netgrip.data.dto.TokenCreatedDto
+import dev.gnacho.netgrip.data.dto.TokenListDto
 import dev.gnacho.netgrip.data.dto.TokenRequest
 import dev.gnacho.netgrip.data.dto.BoardDto
 import dev.gnacho.netgrip.data.dto.ChangeJournalDto
@@ -296,6 +297,10 @@ class NetGripApi(
     suspend fun createToken(name: String, role: String): ApiResult<TokenCreatedDto> =
         postJson("/api/tokens", TokenRequest(name = name, role = role)) { json.decodeFromJsonElement(it) }
 
+    /** GET /api/tokens: nombres y roles de los tokens del router (sin su texto). */
+    suspend fun tokens(): ApiResult<TokenListDto> =
+        getData("/api/tokens") { json.decodeFromJsonElement(it) }
+
     /** DELETE /api/tokens/{name}: revoca un token de dispositivo. */
     suspend fun deleteToken(name: String): ApiResult<Unit> = safeCall {
         val auth = when (val resolved = writeAuth(interactive = true)) {
@@ -581,6 +586,14 @@ class NetGripApi(
     /** POST /api/fleet/adopt: verifica credenciales en el peer y lo añade. */
     suspend fun fleetAdopt(request: FleetAdoptRequest): ApiResult<FleetStatusResponse> =
         postJson("/api/fleet/adopt", request, longRunning = true) { json.decodeFromJsonElement(it) }
+
+    /**
+     * POST /api/fleet: alta directa de un nodo con su contrasena, sin pasar por
+     * el descubrimiento. Para un router que el maestro no ve por baliza (otra
+     * subred, VPN) pero al que la app acaba de entrar con esas credenciales.
+     */
+    suspend fun fleetAdd(request: FleetAdoptRequest): ApiResult<FleetStatusResponse> =
+        postJson("/api/fleet", request) { json.decodeFromJsonElement(it) }
 
     /** GET /api/fleet/discovery-config. */
     suspend fun fleetDiscoveryConfig(): ApiResult<FleetDiscoveryConfigDto> =
