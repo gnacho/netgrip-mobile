@@ -54,6 +54,9 @@ class MainActivity : FragmentActivity() {
         withContext(Dispatchers.Main) { unlock(title, subtitle) }
     }
 
+    /** Descarga e instala actualizaciones desde Ajustes, a peticion del usuario. */
+    private val appInstaller by lazy { AndroidAppInstaller(this) }
+
     /** Enlace de emparejamiento pendiente de entregar a la app. */
     private var pairLink by mutableStateOf<String?>(null)
 
@@ -76,6 +79,7 @@ class MainActivity : FragmentActivity() {
                 appBuild = appBuild(),
                 ownerVault = ownerVault,
                 deviceUnlocker = deviceUnlocker,
+                appInstaller = appInstaller,
             )
         }
     }

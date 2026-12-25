@@ -21,7 +21,75 @@ data class AppRelease(
     val version: String,
     val pageUrl: String,
     val notes: String,
+    /** El APK adjunto a la release, si lo hay y sale de este repositorio. */
+    val apk: ApkAsset? = null,
 )
+
+/**
+ * APK publicado en una release. [sha256] es el digest que GitHub calcula para
+ * cada adjunto (en minusculas, sin el prefijo `sha256:`); null si la API no
+ * lo da. La firma se comprueba aparte, contra la de la app instalada.
+ */
+data class ApkAsset(
+    val url: String,
+    val sizeBytes: Long,
+    val sha256: String?,
+)
+
+/**
+ * Descarga e instala un APK de la app. Solo existe en Android; donde no hay
+ * instalador la tarjeta ofrece la pagina de la release como hasta ahora.
+ */
+interface AppInstaller {
+    /**
+     * Descarga [apk], comprueba digest, paquete y firma, y abre el dialogo de
+     * instalacion del sistema. [onProgress] recibe de 0 a 1, o null si no se
+     * sabe el tamano; puede llamarse desde cualquier hilo.
+     */
+    suspend fun install(apk: ApkAsset, onProgress: (Float?) -> Unit): InstallOutcome
+}
+
+sealed interface InstallOutcome {
+    /** El dialogo de Android esta pidiendo confirmacion al usuario. */
+    data object AwaitingConfirmation : InstallOutcome
+
+    /** Falta permitir "instalar apps desconocidas"; se ha abierto ese ajuste. */
+    data object NeedsPermission : InstallOutcome
+
+    data object DownloadFailed : InstallOutcome
+
+    /** Lo descargado no coincide con el digest publicado. */
+    data object DigestMismatch : InstallOutcome
+
+    /** Otro paquete u otra clave de firma que la app instalada. */
+    data object SignatureMismatch : InstallOutcome
+
+    /** versionCode menor que el instalado: Android no deja bajar de version. */
+    data object Older : InstallOutcome
+
+    data class Failed(val detail: String) : InstallOutcome
+}
+
+/** Estado de la instalacion desde la app, aparte del de la comprobacion. */
+sealed interface InstallState {
+    data object Idle : InstallState
+
+    data class Downloading(val progress: Float?) : InstallState
+
+    data object AwaitingConfirmation : InstallState
+
+    data object NeedsPermission : InstallState
+
+    data class Failed(val reason: String) : InstallState
+}
+
+/** `sha256:<64 hex>` de la API de GitHub a hex en minusculas, o null. */
+fun parseAssetDigest(raw: String?): String? {
+    val value = raw?.trim()?.lowercase() ?: return null
+    if (!value.startsWith("sha256:")) return null
+    val hex = value.removePrefix("sha256:")
+    return hex.takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+}
 
 /** Resultado de preguntar por la ultima release publicada. */
 sealed interface AppReleaseResult {
@@ -49,6 +117,7 @@ sealed interface AppUpdateStatus {
         val version: String,
         val pageUrl: String,
         val notes: String,
+        val apk: ApkAsset? = null,
     ) : AppUpdateStatus
 
     data class Failed(val reason: String) : AppUpdateStatus

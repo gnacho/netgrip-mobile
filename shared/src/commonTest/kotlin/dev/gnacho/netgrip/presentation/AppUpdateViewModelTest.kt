@@ -2,7 +2,11 @@ package dev.gnacho.netgrip.presentation
 
 import dev.gnacho.netgrip.data.api.AppReleaseSource
 import dev.gnacho.netgrip.data.api.GitHubReleaseSource
+import dev.gnacho.netgrip.domain.update.ApkAsset
 import dev.gnacho.netgrip.domain.update.AppBuild
+import dev.gnacho.netgrip.domain.update.AppInstaller
+import dev.gnacho.netgrip.domain.update.InstallOutcome
+import dev.gnacho.netgrip.domain.update.InstallState
 import dev.gnacho.netgrip.domain.update.AppRelease
 import dev.gnacho.netgrip.domain.update.AppReleaseResult
 import dev.gnacho.netgrip.domain.update.AppUpdateStatus
@@ -38,6 +42,27 @@ private class FakeReleaseSource(private val result: AppReleaseResult) : AppRelea
 }
 
 private const val INSTALLED = "0.9.0"
+
+private val APK = ApkAsset(
+    url = "https://github.com/gnacho/netgrip-mobile/releases/download/v0.10.0/netgrip-mobile-0.10.0.apk",
+    sizeBytes = 1000L,
+    sha256 = "b".repeat(64),
+)
+
+private class FakeInstaller(var outcome: InstallOutcome = InstallOutcome.AwaitingConfirmation) : AppInstaller {
+    val asked = mutableListOf<ApkAsset>()
+    val seen = mutableListOf<InstallState>()
+    var states: (() -> InstallState)? = null
+
+    override suspend fun install(apk: ApkAsset, onProgress: (Float?) -> Unit): InstallOutcome {
+        asked += apk
+        onProgress(0.5f)
+        states?.invoke()?.let { seen += it }
+        onProgress(2f)
+        states?.invoke()?.let { seen += it }
+        return outcome
+    }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppUpdateViewModelTest {
@@ -148,6 +173,137 @@ class AppUpdateViewModelTest {
         assertEquals(AppUpdateStatus.Idle, model.status.value)
     }
 
+    private fun withApk(installer: AppInstaller?, apk: ApkAsset? = APK): AppUpdateViewModel =
+        AppUpdateViewModel(
+            AppBuild(INSTALLED, 17L),
+            FakeReleaseSource(
+                AppReleaseResult.Ok(
+                    AppRelease("0.10.0", "https://github.com/gnacho/netgrip-mobile/releases/tag/v0.10.0", "", apk),
+                ),
+            ),
+            installer,
+        )
+
+    @Test
+    fun install_is_offered_only_with_an_installer_and_a_published_apk() = runTest(dispatcher) {
+        val noInstaller = withApk(installer = null).also { it.check() }
+        val noApk = withApk(FakeInstaller(), apk = null).also { it.check() }
+        val both = withApk(FakeInstaller()).also { it.check() }
+        advanceUntilIdle()
+        assertEquals(false, noInstaller.canInstall)
+        assertEquals(false, noApk.canInstall)
+        assertEquals(true, both.canInstall)
+        assertEquals(APK, assertIs<AppUpdateStatus.Available>(both.status.value).apk)
+    }
+
+    @Test
+    fun nothing_is_downloaded_until_install_is_pressed() = runTest(dispatcher) {
+        val installer = FakeInstaller()
+        val model = withApk(installer)
+        model.check()
+        advanceUntilIdle()
+        assertEquals(0, installer.asked.size)
+        assertEquals(InstallState.Idle, model.install.value)
+    }
+
+    @Test
+    fun install_downloads_with_progress_and_waits_for_the_android_dialog() = runTest(dispatcher) {
+        val installer = FakeInstaller()
+        val model = withApk(installer)
+        installer.states = { model.install.value }
+        model.check()
+        advanceUntilIdle()
+        model.installUpdate()
+        assertEquals(InstallState.Downloading(null), model.install.value)
+        advanceUntilIdle()
+        assertEquals(listOf(APK), installer.asked)
+        assertEquals(listOf<InstallState>(InstallState.Downloading(0.5f), InstallState.Downloading(1f)), installer.seen)
+        assertEquals(InstallState.AwaitingConfirmation, model.install.value)
+    }
+
+    @Test
+    fun install_before_a_check_does_nothing() = runTest(dispatcher) {
+        val installer = FakeInstaller()
+        val model = withApk(installer)
+        model.installUpdate()
+        advanceUntilIdle()
+        assertEquals(0, installer.asked.size)
+        assertEquals(InstallState.Idle, model.install.value)
+    }
+
+    @Test
+    fun every_refusal_of_the_installer_says_why() = runTest(dispatcher) {
+        val installer = FakeInstaller()
+        val model = withApk(installer)
+        model.check()
+        advanceUntilIdle()
+        installer.outcome = InstallOutcome.NeedsPermission
+        model.installUpdate()
+        advanceUntilIdle()
+        assertEquals(InstallState.NeedsPermission, model.install.value)
+        for (outcome in listOf(
+            InstallOutcome.DownloadFailed,
+            InstallOutcome.DigestMismatch,
+            InstallOutcome.SignatureMismatch,
+            InstallOutcome.Older,
+            InstallOutcome.Failed("INSTALL_FAILED_INSUFFICIENT_STORAGE"),
+        )) {
+            installer.outcome = outcome
+            model.installUpdate()
+            advanceUntilIdle()
+            val failed = assertIs<InstallState.Failed>(model.install.value, "$outcome")
+            assertTrue(failed.reason.isNotBlank())
+        }
+        assertTrue(assertIs<InstallState.Failed>(model.install.value).reason.contains("INSUFFICIENT_STORAGE"))
+        assertTrue(installer.asked.size == 6)
+    }
+
+    @Test
+    fun a_new_check_or_reset_clears_the_install_state() = runTest(dispatcher) {
+        val installer = FakeInstaller(InstallOutcome.SignatureMismatch)
+        val model = withApk(installer)
+        model.check()
+        advanceUntilIdle()
+        model.installUpdate()
+        advanceUntilIdle()
+        assertIs<InstallState.Failed>(model.install.value)
+        model.check()
+        assertEquals(InstallState.Idle, model.install.value)
+        advanceUntilIdle()
+        model.installUpdate()
+        advanceUntilIdle()
+        model.reset()
+        assertEquals(InstallState.Idle, model.install.value)
+    }
+
+    @Test
+    fun the_apk_asset_is_read_with_its_digest_and_only_from_this_repository() = runTest(dispatcher) {
+        val hex = "c".repeat(64)
+        val body = """
+            {
+              "tag_name": "v0.10.0",
+              "html_url": "https://github.com/gnacho/netgrip-mobile/releases/tag/v0.10.0",
+              "assets": [
+                {"name": "evil.apk", "browser_download_url": "https://evil.example/netgrip.apk", "size": 5},
+                {"name": "checksums.txt", "browser_download_url": "https://github.com/gnacho/netgrip-mobile/releases/download/v0.10.0/checksums.txt", "size": 5},
+                {"name": "netgrip-mobile-0.10.0.apk", "browser_download_url": "https://github.com/gnacho/netgrip-mobile/releases/download/v0.10.0/netgrip-mobile-0.10.0.apk", "size": 16000000, "digest": "sha256:$hex"}
+              ]
+            }
+        """.trimIndent()
+        val engine = MockEngine {
+            respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
+        }
+        val result = assertIs<AppReleaseResult.Ok>(GitHubReleaseSource(engine).latest())
+        assertEquals(
+            ApkAsset(
+                "https://github.com/gnacho/netgrip-mobile/releases/download/v0.10.0/netgrip-mobile-0.10.0.apk",
+                16000000L,
+                hex,
+            ),
+            result.release.apk,
+        )
+    }
+
     @Test
     fun the_github_answer_is_read_from_tag_name_and_html_url() = runTest(dispatcher) {
         val body = """
@@ -166,6 +322,7 @@ class AppUpdateViewModelTest {
         assertEquals("0.10.0", result.release.version)
         assertEquals("https://github.com/gnacho/netgrip-mobile/releases/tag/v0.10.0", result.release.pageUrl)
         assertEquals("Lo nuevo", result.release.notes)
+        assertEquals(null, result.release.apk, "un adjunto sin URL no se descarga")
     }
 
     @Test
