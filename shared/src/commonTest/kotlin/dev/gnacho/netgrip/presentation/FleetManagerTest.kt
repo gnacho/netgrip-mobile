@@ -498,6 +498,46 @@ class FleetManagerTest {
     @Test
     fun syncingFromAMemberOfAnOldPanelDoesNotFlagItselfAsGone() = run { syncFromAMemberFlagsNobody(supportsManager = false) }
 
+    // Solo el principal se identifica con contrasena. Un miembro que pierde
+    // su token (revocado, cierre de sesion) lo pide al maestro al abrirlo, sin
+    // pasar por el login ni por el bloqueo del movil.
+    @Test
+    fun openingAMemberWithoutASessionAsksTheManagerInsteadOfTheLogin() = run {
+        val (m, a, b) = managedFleet()
+        val h = harness(Fleet(m, a, b))
+        login(h, m)
+        assertNotNull(h.viewModel.sites.device(deviceOf(a)))
+        a.tokens.clear()
+        h.fleet.hits.clear()
+
+        val result = h.viewModel.switchToDevice(deviceOf(a))
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(ConnectResult.Ok, result)
+        val pair = h.fleet.writes("/api/fleet/pair", m.host).single()
+        assertEquals("viewer", pair.json["role"]!!.jsonPrimitive.content)
+        assertEquals(listOf("a-id"), pair.json["ids"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(0, h.unlocker.calls)
+        assertEquals("viewer", a.roleOf("Bearer ${h.storage.data["token.device.${deviceOf(a)}"]}", null))
+        assertTrue(deviceOf(a) in h.access.awaitingOwner(), "el owner llega en el siguiente desbloqueo")
+        assertEquals(deviceOf(a), h.viewModel.sites.currentDeviceId)
+    }
+
+    @Test
+    fun openingAMemberFallsBackToTheLoginWhenTheManagerHasNoSessionEither() = run {
+        val (m, a, b) = managedFleet()
+        val h = harness(Fleet(m, a, b))
+        login(h, m)
+        a.tokens.clear()
+        m.tokens.clear()
+
+        val result = h.viewModel.switchToDevice(deviceOf(a))
+        testScheduler.advanceUntilIdle()
+
+        assertTrue(result is ConnectResult.Failure, "sin maestro con sesion toca la contrasena: $result")
+        assertNull(h.storage.data["token.device.${deviceOf(a)}"])
+    }
+
     @Test
     fun theManagerOnTheGatewayIsSelf() = run {
         val (m, a, b) = managedFleet()

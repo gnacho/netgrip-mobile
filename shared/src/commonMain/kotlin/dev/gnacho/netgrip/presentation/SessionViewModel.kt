@@ -959,7 +959,13 @@ class SessionViewModel(
             } catch (error: SelfSignedCertificatesUnsupportedException) {
                 return ConnectResult.Failure(error.message ?: tr("Certificado no soportado"))
             }
-            val result = sessionManager.restoreWithResult(client, device.id)
+            var result = sessionManager.restoreWithResult(client, device.id)
+            // Sin sesion propia, un miembro de la flota la pide al maestro:
+            // solo el principal se identifica con contrasena. El login queda
+            // para cuando el maestro tampoco puede emitirla.
+            if ((result == null || result == ApiResult.Unauthorized) && recoverFromManager(device)) {
+                result = sessionManager.restoreWithResult(client, device.id)
+            }
             when (result) {
                 is ApiResult.Ok -> {
                     api = client
@@ -1644,6 +1650,40 @@ class SessionViewModel(
      * [interactive] no pide el permiso de red local ni confirma nada: si hace
      * falta algo del usuario, devuelve null.
      */
+    /**
+     * Pide al maestro de su red un token para [device], un miembro de la
+     * flota que se ha quedado sin sesion (token revocado, cierre de sesion).
+     * Primero viewer, que no pide el bloqueo del movil; el owner llega en el
+     * siguiente desbloqueo. Con un maestro anterior a los viewers de flota se
+     * pide el owner como antes. True si guardo un token nuevo.
+     */
+    private suspend fun recoverFromManager(device: SavedDevice): Boolean {
+        val nodeId = device.fleetNodeId.takeIf { it.isNotBlank() } ?: return false
+        val network = sites.networks.firstOrNull { net -> net.devices.any { it.id == device.id } } ?: return false
+        val manager = network.devices.firstOrNull { it.id == network.fleetManagerId } ?: return false
+        if (manager.id == device.id) return false
+        val client = openSavedClient(manager, interactive = false) ?: return false
+        var role = SessionManager.VIEWER
+        var result = client.fleetPairViewer(listOf(nodeId), sessionManager.fleetTokenName() + VIEWER_TOKEN_SUFFIX)
+        if (result is ApiResult.HttpError && (result.code == 403 || result.code == 404)) {
+            role = SessionManager.ROLE_OWNER
+            result = client.fleetPair(listOf(nodeId), sessionManager.fleetTokenName())
+        }
+        val token = (result as? ApiResult.Ok)?.value?.nodes
+            ?.firstOrNull { it.id == nodeId }
+            ?.link?.takeIf { it.isNotBlank() }
+            ?.let(PairLinks::parse)?.token
+            ?.takeIf { it.isNotBlank() }
+            ?: return false
+        sessionManager.saveDeviceToken(device.id, token)
+        sites.device(device.id)?.let { current ->
+            sites = sites.withDevice(network.id, current.copy(tokenRole = role))
+            persist()
+        }
+        if (role == SessionManager.VIEWER) ownerAccess.markAwaitingOwner(device.id)
+        return true
+    }
+
     private suspend fun openSavedClient(device: SavedDevice, interactive: Boolean): NetGripApi? {
         if (device.id == sites.currentDeviceId) api?.let { return it }
         for (url in SiteRules.candidateUrls(device)) {
