@@ -1,5 +1,7 @@
 package dev.gnacho.netgrip.domain.sites
 
+import dev.gnacho.netgrip.core.network.normalizeSha256Fingerprint
+
 /**
  * Enlace de emparejamiento que imprime el router (`netgrip pair --url ...`):
  *
@@ -9,13 +11,16 @@ package dev.gnacho.netgrip.domain.sites
  * una vez y no se registra. [parse] es tolerante con lo que se pega a mano
  * (espacios, saltos de linea, parametros en otro orden) y estricto con lo que
  * importa: esquema, URL http(s) y token no vacio. [externalUrl] es opcional:
- * los routers antiguos no lo mandan.
+ * los routers antiguos no lo mandan. [fingerprint] es la huella SHA-256 del
+ * certificado del router, solo en enlaces https: permite comprobar el router
+ * antes de mandarle el token (gnacho/netgrip#1491).
  */
 data class PairTarget(
     val url: String,
     val token: String,
     val name: String = "",
     val externalUrl: String = "",
+    val fingerprint: String = "",
 )
 
 object PairLinks {
@@ -37,6 +42,7 @@ object PairLinks {
         var token: String? = null
         var name = ""
         var externalUrl = ""
+        var fingerprint = ""
         for (part in query.split('&')) {
             if (part.isEmpty()) continue
             val index = part.indexOf('=')
@@ -48,6 +54,7 @@ object PairLinks {
                 "t" -> token = value
                 "n" -> name = value
                 "e" -> externalUrl = value
+                "f" -> fingerprint = value
             }
         }
         val cleanUrl = url?.trim()?.trimEnd('/') ?: return null
@@ -62,6 +69,9 @@ object PairLinks {
             token = cleanToken,
             name = name.trim(),
             externalUrl = cleanExternal,
+            fingerprint = normalizeSha256Fingerprint(fingerprint.trim())
+                ?.takeIf { cleanUrl.startsWith("https://") }
+                .orEmpty(),
         )
     }
 

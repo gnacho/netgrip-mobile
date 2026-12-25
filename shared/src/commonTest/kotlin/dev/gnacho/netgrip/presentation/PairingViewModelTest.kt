@@ -320,6 +320,82 @@ class PairingViewModelTest {
         }
     }
 
+    private suspend fun kotlinx.coroutines.test.TestScope.pairWithFingerprint(
+        fingerprint: String,
+        storage: PairStorage,
+        requests: MutableList<String>,
+        probe: EndpointProbe = PinProbe(),
+    ): SessionViewModel {
+        val config = MockEngineConfig()
+        config.dispatcher = StandardTestDispatcher(testScheduler)
+        config.addHandler { request ->
+            requests += request.url.encodedPath
+            val json = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+            when (request.url.encodedPath) {
+                "/api/whoami" -> respond("""{"role":"viewer","name":"phone"}""", HttpStatusCode.OK, json)
+                else -> respond("""{}""", HttpStatusCode.OK, json)
+            }
+        }
+        val viewModel = SessionViewModel(
+            storage = storage,
+            endpointProbe = probe,
+            apiFactory = NetGripApiFactory { baseUrl, _: CertificatePin? -> NetGripApi(MockEngine(config), baseUrl) },
+        )
+        viewModel.pair("netgrip://pair?u=https%3A%2F%2F192.168.1.1&t=ngt_demo&n=casa&f=$fingerprint")
+        viewModel.acceptPairPrompt()
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    private val routerFingerprint = "22d73034b4612847158855248ee30dd5cc3c0eed94d48c2485cbf7fa0547de5b"
+
+    @Test
+    fun laHuellaDelEnlaceEvitaLaPreguntaDelCertificado() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val storage = PairStorage()
+            val viewModel = pairWithFingerprint(routerFingerprint, storage, mutableListOf())
+            assertTrue(viewModel.loggedIn, "estado=${viewModel.uiState}")
+            assertEquals(routerFingerprint, storage.read("tls.fingerprint.192.168.1.1"))
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun unaHuellaDistintaNoEmparejaNiMandaElToken() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val storage = PairStorage()
+            val requests = mutableListOf<String>()
+            val viewModel = pairWithFingerprint("ab".repeat(32), storage, requests)
+            assertIs<UiState.Error>(viewModel.uiState)
+            assertFalse(viewModel.loggedIn)
+            assertEquals(emptyList(), requests.toList())
+            assertEquals(null, storage.read("tls.fingerprint.192.168.1.1"))
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    /** Un enlace no puede cambiar en silencio la huella de un router ya guardado. */
+    @Test
+    fun laHuellaDelEnlaceNoSustituyeSolaALaGuardada() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val changed = object : EndpointProbe {
+                override suspend fun probe(baseUrl: String): EndpointProbeResult =
+                    EndpointProbeResult.CertificateChanged("192.168.1.1", "cd".repeat(32), routerFingerprint, baseUrl)
+            }
+            val requests = mutableListOf<String>()
+            val viewModel = pairWithFingerprint(routerFingerprint, PairStorage(), requests, changed)
+            assertIs<UiState.CertificateConfirmation>(viewModel.uiState)
+            assertEquals(emptyList(), requests.toList())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     /**
      * Cancelar el certificado de un enlace externo no deja la app colgada en
      * Loading ni con el aviso de error abierto.

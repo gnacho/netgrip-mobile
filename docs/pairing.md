@@ -35,6 +35,10 @@ stored and it is not logged. The same token can be managed with
   or from inside a router does not stall silently.
 - The app probes the URL like any other connection, honours the certificate
   pin flow, then asks the router who it is (`/api/whoami`).
+- Over HTTPS the link carries `f`, the SHA-256 of the router's certificate. If
+  the router shows that certificate, the app pins it without asking. If it
+  shows another one, the app stops and does not send the token. A link never
+  replaces a fingerprint that is already saved: that change is always asked.
 - The token and the URL are stored encrypted, keyed by device. The link
   itself is not stored.
 - `viewer` sessions show a permanent banner and the client refuses to send
