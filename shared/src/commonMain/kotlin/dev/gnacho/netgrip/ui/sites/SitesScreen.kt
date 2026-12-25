@@ -58,7 +58,8 @@ import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
 import dev.gnacho.netgrip.ui.common.StatusDot
 import dev.gnacho.netgrip.ui.common.Tone
-import dev.gnacho.netgrip.ui.shell.ConfirmDialog
+import dev.gnacho.netgrip.ui.shell.ForgetNetworkDialog
+import dev.gnacho.netgrip.ui.shell.ForgetProgress
 import dev.gnacho.netgrip.ui.shell.DeviceLoginDialog
 import dev.gnacho.netgrip.ui.shell.NameDialog
 import dev.gnacho.netgrip.ui.theme.MonoStyle
@@ -116,6 +117,7 @@ fun NetworksListScreen(
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ForgetProgress(viewModel)
 
         if (sites.networks.isEmpty()) {
             EmptyStateView(
@@ -168,13 +170,11 @@ fun NetworksListScreen(
         )
     }
     deleting?.let { network ->
-        ConfirmDialog(
-            title = tr("Borrar {0}", network.name),
-            body = tr("Se quitarán la red y sus {0} dispositivos de la app. Los routers no cambian.", network.devices.size),
-            confirmLabel = tr("Borrar red"),
+        ForgetNetworkDialog(
+            network = network,
             onDismiss = { deleting = null },
             onConfirm = {
-                viewModel.deleteNetwork(network.id)
+                viewModel.forgetNetwork(network.id)
                 deleting = null
             },
         )
@@ -193,7 +193,6 @@ fun DevicesListScreen(
     val current = viewModel.currentDevice
     var adding by remember { mutableStateOf(false) }
     var connecting by remember { mutableStateOf<SavedDevice?>(null) }
-    var removing by remember { mutableStateOf<SavedDevice?>(null) }
     var busyId by remember { mutableStateOf<String?>(null) }
     var certificate by remember { mutableStateOf<CertificatePrompt?>(null) }
     val message = viewModel.siteMessage
@@ -287,7 +286,6 @@ fun DevicesListScreen(
                                 }
                             }
                         },
-                        onRemove = { removing = device },
                     )
                 }
                 item {
@@ -350,18 +348,6 @@ fun DevicesListScreen(
             },
             connect = { url, user, pass, host, fingerprint ->
                 viewModel.connectDevice(url, user, pass, host, fingerprint, networkId = network?.id)
-            },
-        )
-    }
-    removing?.let { device ->
-        ConfirmDialog(
-            title = tr("Quitar {0}", device.label),
-            body = tr("Se quitará de la app. El router no cambia."),
-            confirmLabel = tr("Quitar"),
-            onDismiss = { removing = null },
-            onConfirm = {
-                viewModel.removeDevice(device.id)
-                removing = null
             },
         )
     }
@@ -514,7 +500,7 @@ private fun NetworkCard(
             IconButton(onClick = onDelete) {
                 Icon(
                     NetGripIcons.Trash,
-                    contentDescription = tr("Borrar red"),
+                    contentDescription = tr("Olvidar esta red"),
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.error,
                 )
@@ -531,7 +517,6 @@ private fun DeviceCard(
     busy: Boolean,
     issue: FleetPairRules.Issue?,
     onOpen: () -> Unit,
-    onRemove: () -> Unit,
 ) {
     Surface(
         modifier = Modifier
@@ -594,14 +579,6 @@ private fun DeviceCard(
             when {
                 busy -> CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 selected -> StatusDot(Tone.SUCCESS)
-            }
-            IconButton(onClick = onRemove) {
-                Icon(
-                    NetGripIcons.Trash,
-                    contentDescription = tr("Quitar dispositivo"),
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }

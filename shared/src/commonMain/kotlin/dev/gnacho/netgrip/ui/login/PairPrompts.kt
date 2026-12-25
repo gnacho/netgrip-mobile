@@ -62,6 +62,26 @@ fun SessionDialogs(viewModel: SessionViewModel) {
         )
     }
     ManagerOfferDialogs(viewModel)
+    viewModel.forgetNotice?.takeIf { it.failed > 0 }?.let { notice ->
+        AlertDialog(
+            onDismissRequest = viewModel::clearForgetNotice,
+            title = { Text(tr("Red olvidada con avisos")) },
+            text = { Text(notice.text) },
+            confirmButton = {
+                TextButton(onClick = viewModel::clearForgetNotice) { Text(tr("Entendido")) }
+            },
+        )
+    }
+    viewModel.fleetJoinNotice?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissFleetJoinNotice,
+            title = { Text(tr("No se ha añadido a la flota")) },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissFleetJoinNotice) { Text(tr("Entendido")) }
+            },
+        )
+    }
     viewModel.trustNotice?.let { message ->
         AlertDialog(
             onDismissRequest = viewModel::dismissTrustNotice,

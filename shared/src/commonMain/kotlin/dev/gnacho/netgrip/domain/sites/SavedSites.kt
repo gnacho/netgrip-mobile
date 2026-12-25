@@ -169,6 +169,15 @@ object SiteRules {
      * Host de una URL, sin esquema, puerto ni ruta. Sirve para reconocer el
      * mismo router aunque un lado lo tenga en http y otro en https.
      */
+    /**
+     * El nombre escrito confirma que se olvida esa red: sin contar mayusculas
+     * ni espacios alrededor. Vacio nunca confirma.
+     */
+    fun forgetConfirmMatches(typed: String, networkName: String): Boolean {
+        val clean = typed.trim().lowercase()
+        return clean.isNotEmpty() && clean == networkName.trim().lowercase()
+    }
+
     fun hostOf(raw: String): String = normalizeUrl(raw)
         .removePrefix("https://")
         .removePrefix("http://")

@@ -1679,9 +1679,9 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
         Spacer(Modifier.size(8.dp))
         TextButton(
             onClick = { forgetting = true },
-            enabled = device != null,
+            enabled = session.currentNetwork != null && session.forgettingNetworkId == null,
             modifier = Modifier.fillMaxWidth(),
-        ) { Text(tr("Olvidar este dispositivo")) }
+        ) { Text(tr("Olvidar esta red")) }
         if (role == "viewer") {
             Spacer(Modifier.size(8.dp))
             Text(
@@ -1710,15 +1710,14 @@ private fun AppDeviceCard(session: SessionViewModel, baseUrl: String?) {
             onDismiss = { editingExternal = false },
         )
     }
-    if (forgetting && device != null) {
-        ConfirmDialog(
-            title = tr("Olvidar {0}", device.label),
-            body = tr("Se quita de la app con su sesión guardada. El router no cambia y la contraseña sigue igual."),
-            confirmLabel = tr("Olvidar"),
+    val network = session.currentNetwork
+    if (forgetting && network != null) {
+        ForgetNetworkDialog(
+            network = network,
             onDismiss = { forgetting = false },
             onConfirm = {
                 forgetting = false
-                session.removeDevice(device.id)
+                session.forgetNetwork(network.id)
             },
         )
     }

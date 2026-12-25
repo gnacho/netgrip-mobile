@@ -183,6 +183,53 @@ class SessionManager(
     }
 
     /**
+     * Revoca en el router todo lo que dejo este movil: los tokens que emitio
+     * la app ([revokeDeviceTokens]) y los que emitio la flota con el nombre de
+     * esta instalacion ([fleetTokenName], con los sufijos que pone el router
+     * si el nombre ya existia). Los viewer van primero y los owner al final:
+     * el owner es el que firma las bajas. No borra nada local salvo la marca
+     * de tokens emitidos.
+     */
+    suspend fun revokeAllDeviceTokens(api: NetGripApi, profileName: String): Revoke {
+        val minted = storage.read(mintedKey(profileName))
+        val viewerOnly = storage.read(mintedViewerKey(profileName))
+        val own = when {
+            minted != null -> listOf("$minted$SUFFIX_VIEWER", "$minted$SUFFIX_OWNER")
+            viewerOnly != null -> listOf("$viewerOnly$SUFFIX_VIEWER")
+            else -> emptyList()
+        }
+        val fleet = fleetTokenName()
+        val listed = (api.tokens() as? ApiResult.Ok)?.value?.tokens
+        val roles = listed?.associate { it.name to it.role }.orEmpty()
+        // Sin la lista (panel viejo, sin red a medias) se prueban los dos
+        // nombres de siempre: borrar uno que no existe no es un error.
+        val fleetNames = listed?.map { it.name }?.filter { isFleetTokenOf(it, fleet) }
+            ?: listOf("$fleet$SUFFIX_VIEWER", fleet)
+        val names = (own + fleetNames).distinct().sortedBy { name ->
+            (roles[name] ?: if (isViewerName(name)) VIEWER else ROLE_OWNER) == ROLE_OWNER
+        }
+        for (name in names) {
+            when (val result = api.deleteToken(name)) {
+                is ApiResult.Ok -> Unit
+                ApiResult.Cancelled -> return Revoke.CANCELLED
+                else -> if (!(result is ApiResult.HttpError && result.code == 404)) return Revoke.FAILED
+            }
+        }
+        storage.delete(mintedKey(profileName))
+        storage.delete(mintedViewerKey(profileName))
+        return if (names.isEmpty()) Revoke.NONE else Revoke.DONE
+    }
+
+    /** True si [name] es un token de flota de esta instalacion: N, N-ro, N-2, N-ro-2... */
+    private fun isFleetTokenOf(name: String, fleet: String): Boolean {
+        if (!name.startsWith(fleet)) return false
+        return FLEET_SUFFIX.matches(name.removePrefix(fleet))
+    }
+
+    private fun isViewerName(name: String): Boolean =
+        name.endsWith(SUFFIX_VIEWER) || VIEWER_NUMBERED.containsMatchIn(name)
+
+    /**
      * Emite un token con ese nombre. Si ya existe es de esta instalacion (el
      * nombre lleva su id) y su texto se perdio: se borra y se emite otra vez.
      */
@@ -289,5 +336,8 @@ class SessionManager(
         private const val SUFFIX_VIEWER = "-ro"
         private const val SUFFIX_OWNER = "-rw"
         private const val HEX = "0123456789abcdef"
+        /** Lo que el router puede anadir al nombre de flota (fleet_pair.go). */
+        private val FLEET_SUFFIX = Regex("^(-ro)?(-[2-9])?$")
+        private val VIEWER_NUMBERED = Regex("-ro-[2-9]$")
     }
 }
