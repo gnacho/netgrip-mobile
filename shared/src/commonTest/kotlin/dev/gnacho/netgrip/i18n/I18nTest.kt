@@ -40,6 +40,14 @@ class I18nTest {
     }
 
     @Test
+    fun back_label_names_the_current_network() {
+        assertEquals("Dispositivos de Casa", tr("Dispositivos de {0}", "Casa"))
+        I18n.set(Lang.EN)
+        assertEquals("Devices in Casa", tr("Dispositivos de {0}", "Casa"))
+        assertEquals("All networks", tr("Todas las redes"))
+    }
+
+    @Test
     fun the_app_card_speaks_english_too() {
         I18n.set(Lang.EN)
         assertEquals("Check for updates", tr("Buscar actualizaciones"))
