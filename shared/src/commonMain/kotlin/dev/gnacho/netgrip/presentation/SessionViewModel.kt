@@ -36,6 +36,8 @@ import dev.gnacho.netgrip.session.ProtectionChange
 import dev.gnacho.netgrip.session.SessionManager
 import dev.gnacho.netgrip.session.SiteStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import dev.gnacho.netgrip.i18n.tr
 
@@ -815,11 +817,18 @@ class SessionViewModel(
                 baseUrl = device.url
                 pendingLoginUrl = null
                 uiState = UiState.Ready
-                upsertDevice(device, networkOverride = networkId)
-                refreshDeviceInfo(client, device, explicit = true)
-                hydrateExternal(client, device.id)
-                networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true) }
-                mintTokens(client, device.id)
+                // Quien llama suele ser el dialogo de la lista de routers, que
+                // sale de pantalla en cuanto hay sesion y cancela su corrutina.
+                // Lo que queda del login no puede cortarse a medias: sin los
+                // tokens el router se queda con la cookie de 12 horas y vuelve
+                // a pedir la contrasena.
+                withContext(NonCancellable) {
+                    upsertDevice(device, networkOverride = networkId)
+                    refreshDeviceInfo(client, device, explicit = true)
+                    hydrateExternal(client, device.id)
+                    networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true) }
+                    mintTokens(client, device.id)
+                }
                 ConnectResult.Ok
             }
             ApiResult.Unauthorized -> ConnectResult.Failure(tr("Usuario o contraseña incorrectos"))

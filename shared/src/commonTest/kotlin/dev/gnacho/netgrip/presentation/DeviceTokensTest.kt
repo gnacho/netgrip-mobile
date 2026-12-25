@@ -26,6 +26,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -91,6 +93,8 @@ private data class Seen(val method: HttpMethod, val path: String, val auth: Stri
  */
 private class FakeRouter(private val issueTokens: Boolean = true) {
     val seen = mutableListOf<Seen>()
+    /** Se llama con la ruta de cada peticion, antes de responder. */
+    var onRequest: (String) -> Unit = {}
     /** nombre -> (token, rol) */
     val tokens = mutableMapOf<String, Pair<String, String>>()
     private var counter = 0
@@ -114,6 +118,7 @@ private class FakeRouter(private val issueTokens: Boolean = true) {
         val auth = request.headers[HttpHeaders.Authorization]
         val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
         seen += Seen(request.method, path, auth, request.headers[HttpHeaders.Cookie], body)
+        onRequest(path)
         val json = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
         val role = roleOf(auth)
         if (role == "viewer" && request.method != HttpMethod.Get) {
@@ -208,6 +213,28 @@ class DeviceTokensTest {
         } finally {
             Dispatchers.resetMain()
         }
+    }
+
+    // El dialogo de conectar vive en la lista de routers y sale de pantalla en
+    // cuanto hay sesion: su corrutina se cancela a mitad del login. Los tokens
+    // se emiten igual, o el router se queda con la cookie de 12 horas.
+    @Test
+    fun aConnectCancelledByTheScreenStillMintsTheTokens() = runTokens {
+        val h = harness()
+        val screen = Job()
+        h.router.onRequest = { path -> if (path == "/api/fleet") screen.cancel() }
+
+        launch(screen) { h.viewModel.connectDevice(url, "root", "secret") }
+        testScheduler.advanceUntilIdle()
+
+        assertTrue(screen.isCancelled, "la pantalla se fue durante el login")
+        assertTrue(h.router.seen.any { it.path == "/api/fleet" })
+        val names = h.router.tokens.keys
+        assertTrue(names.any { it.endsWith("-ro") }, "viewer emitido: $names")
+        assertTrue(names.any { it.endsWith("-rw") }, "owner emitido: $names")
+        assertEquals(1, h.vault.data.size)
+        assertTrue(h.storage.data.keys.none { it.startsWith("session.") }, "no queda la cookie")
+        assertEquals(UiState.Ready, h.viewModel.uiState)
     }
 
     @Test
