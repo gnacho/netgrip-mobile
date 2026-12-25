@@ -108,6 +108,8 @@ private class Node(
     /** Miembros que esperan su contrasena tras un takeover. */
     val needsPassword = mutableSetOf<String>()
     var claimFrom = ""
+    /** Peers que este maestro no ve por baliza: /api/fleet/adopt los rechaza. */
+    val undiscovered = mutableSetOf<String>()
 
     fun mint(name: String, role: String): String {
         counter++
@@ -158,6 +160,29 @@ private class Fleet(vararg nodes: Node) {
         return """{"nodes":[$list],"can_manage":${node.manager},"managed_by":"${node.managedBy}","manager":$managerRef,"self":${ref(node)}$superseded}"""
     }
 
+    /**
+     * POST /api/fleet/adopt ([discovered]: solo peers vistos por baliza) y
+     * POST /api/fleet (alta directa). El maestro entra en el peer con la
+     * contrasena que le llega: aqui vale `pw-<id>`.
+     */
+    private fun MockRequestHandleScope.adopt(node: Node, role: String?, hit: Hit, json: io.ktor.http.Headers, discovered: Boolean) = run {
+        if (!node.manager || role != "owner") {
+            return@run respond("""{"error":"not the manager"}""", HttpStatusCode.Forbidden, json)
+        }
+        val id = hit.json["id"]!!.jsonPrimitive.content
+        if (discovered && id in node.undiscovered) {
+            return@run respond("""{"error":"peer not discovered"}""", HttpStatusCode.BadRequest, json)
+        }
+        if (hit.json["password"]?.jsonPrimitive?.content != "pw-$id") {
+            return@run respond("""{"error":"login failed"}""", HttpStatusCode.BadRequest, json)
+        }
+        val peer = byId(id)
+        peer.manager = false
+        peer.managedBy = node.id
+        node.members = (node.members + id).distinct()
+        respond("""{"status":"adopted"}""", HttpStatusCode.OK, json)
+    }
+
     private fun MockRequestHandleScope.handle(request: HttpRequestData) = run {
         val host = request.url.host
         val node = byHost(host)
@@ -185,10 +210,17 @@ private class Fleet(vararg nodes: Node) {
                 val plain = node.mint(name, tokenRole)
                 respond("""{"name":"$name","role":"$tokenRole","token":"$plain"}""", HttpStatusCode.OK, json)
             }
+            path == "/api/tokens" && request.method == HttpMethod.Get -> {
+                if (role == null) return@run respond("", HttpStatusCode.Unauthorized)
+                val list = node.tokens.entries.joinToString(",") { (name, token) -> """{"name":"$name","role":"${token.second}"}""" }
+                respond("""{"tokens":[$list]}""", HttpStatusCode.OK, json)
+            }
             path.startsWith("/api/tokens/") && request.method == HttpMethod.Delete -> {
                 node.tokens.remove(path.removePrefix("/api/tokens/"))
                 respond("", HttpStatusCode.NoContent)
             }
+            path == "/api/fleet/adopt" -> adopt(node, role, hit, json, discovered = true)
+            path == "/api/fleet" && request.method == HttpMethod.Post -> adopt(node, role, hit, json, discovered = false)
             path == "/api/fleet" -> respond(fleetJson(node), HttpStatusCode.OK, json)
             path == "/api/fleet/pair" -> {
                 val wanted = hit.json["role"]?.jsonPrimitive?.content.orEmpty().ifBlank { "owner" }
@@ -364,6 +396,166 @@ class FleetManagerTest {
         a.members = emptyList()
         b.members = emptyList()
         return Triple(m, a, b)
+    }
+
+    // --- #128: olvidar la flota entera y alta en la flota desde el movil ---
+
+    @Test
+    fun forgettingANetworkRevokesThisPhoneOnEveryRouterAndAnOfflineOneDoesNotStopIt() = run {
+        val (m, a, b) = managedFleet()
+        m.members = listOf("a-id", "b-id")
+        val h = harness(Fleet(m, a, b))
+        login(h, m)
+        val network = assertNotNull(h.viewModel.sites.currentNetwork)
+        assertEquals(3, network.devices.size)
+        // El router renombra el token de flota si ya existia (-2..-9), y en
+        // los routers hay tokens de otros moviles que no se tocan.
+        val fleetViewer = a.tokens.keys.single { it.endsWith("-ro") }
+        a.tokens["$fleetViewer-2"] = "ngt_old" to "viewer"
+        a.tokens["otro-movil"] = "ngt_other" to "owner"
+        m.tokens["otro-movil"] = "ngt_other_m" to "owner"
+        assertTrue(m.tokens.size > 1 && b.tokens.isNotEmpty())
+        b.down = true
+        h.fleet.hits.clear()
+
+        h.viewModel.forgetNetwork(network.id)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(setOf("otro-movil"), m.tokens.keys, "en el maestro no queda nada de este movil")
+        assertEquals(setOf("otro-movil"), a.tokens.keys, "ni en el miembro, sufijos incluidos")
+        assertTrue(b.tokens.isNotEmpty(), "el apagado sigue con su permiso")
+        val deletes = h.fleet.hits.filter { it.method == HttpMethod.Delete && it.path.startsWith("/api/tokens/") }
+        assertEquals(m.host, deletes.last().host, "el maestro se revoca el ultimo")
+        assertEquals(1, h.unlocker.calls, "el bloqueo se pide una sola vez")
+        assertNull(h.viewModel.sites.network(network.id))
+        val ids = network.devices.map { it.id }
+        assertTrue(h.storage.data.keys.none { key -> ids.any { key.contains(it) } }, "sin credenciales locales")
+        assertTrue(h.vault.data.keys.none { key -> ids.any { key.contains(it) } }, "sin owner en el almacen")
+        assertTrue(h.access.awaitingOwner().isEmpty())
+        val notice = assertNotNull(h.viewModel.forgetNotice)
+        assertEquals(1, notice.failed)
+        assertNull(h.viewModel.forgettingNetworkId)
+    }
+
+    @Test
+    fun cancellingTheUnlockStillForgetsTheNetworkAndCountsTheRouters() = run {
+        val (m, a, _) = managedFleet()
+        val h = harness(Fleet(m, a))
+        login(h, m)
+        val network = assertNotNull(h.viewModel.sites.currentNetwork)
+        h.unlocker.result = UnlockResult.Cancelled
+
+        h.viewModel.forgetNetwork(network.id)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1, h.unlocker.calls, "cancelado una vez, no se vuelve a pedir")
+        assertNull(h.viewModel.sites.network(network.id))
+        assertEquals(2, h.viewModel.forgetNotice?.failed)
+    }
+
+    @Test
+    fun theTypedNetworkNameConfirmsForgetting() {
+        assertTrue(SiteRules.forgetConfirmMatches("  Casa ", "casa"))
+        assertTrue(!SiteRules.forgetConfirmMatches("", ""))
+        assertTrue(!SiteRules.forgetConfirmMatches("cas", "casa"))
+    }
+
+    @Test
+    fun addingARouterOutsideTheFleetAsksTheManagerToAdoptItWithTheTypedPassword() = run {
+        val (m, a, _) = managedFleet()
+        // Router suelto en modo router: se presenta como maestro de una flota vacia.
+        val solo = Node("s-id", "taller", "s.example.net", manager = true)
+        val h = harness(Fleet(m, a, solo))
+        login(h, m)
+        val network = assertNotNull(h.viewModel.sites.currentNetwork)
+        h.fleet.hits.clear()
+
+        val result = h.viewModel.connectDevice(solo.url, "root", "pw-s-id", networkId = network.id)
+        testScheduler.advanceUntilIdle()
+
+        assertIs<ConnectResult.Ok>(result)
+        val adopt = h.fleet.writes("/api/fleet/adopt", m.host).single()
+        assertEquals("s-id", adopt.json["id"]!!.jsonPrimitive.content)
+        assertEquals("s.example.net", adopt.json["address"]!!.jsonPrimitive.content)
+        assertEquals("pw-s-id", adopt.json["password"]!!.jsonPrimitive.content, "la contrasena recien escrita")
+        assertEquals("owner", m.roleOf(adopt.auth, adopt.cookie))
+        assertEquals("m-id", solo.managedBy)
+        val saved = assertNotNull(h.viewModel.sites.network(network.id))
+        assertEquals(deviceOf(m), saved.fleetManagerId, "el principal no cambia")
+        assertEquals("s-id", h.viewModel.sites.device(deviceOf(solo))?.fleetNodeId)
+        assertTrue(h.storage.data.values.none { it.contains("pw-s-id") }, "la contrasena no se guarda")
+        assertTrue(h.vault.data.values.none { it.contains("pw-s-id") })
+        assertNull(h.viewModel.fleetJoinNotice)
+    }
+
+    @Test
+    fun aRouterTheManagerDoesNotSeeByBeaconIsAddedDirectly() = run {
+        val (m, a, _) = managedFleet()
+        val solo = Node("s-id", "taller", "s.example.net", manager = true)
+        m.undiscovered += "s-id"
+        val h = harness(Fleet(m, a, solo))
+        login(h, m)
+        val network = assertNotNull(h.viewModel.sites.currentNetwork)
+        h.fleet.hits.clear()
+
+        assertIs<ConnectResult.Ok>(h.viewModel.connectDevice(solo.url, "root", "pw-s-id", networkId = network.id))
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1, h.fleet.writes("/api/fleet/adopt", m.host).size)
+        assertEquals("pw-s-id", h.fleet.writes("/api/fleet", m.host).single().json["password"]!!.jsonPrimitive.content)
+        assertEquals("m-id", solo.managedBy)
+        assertNull(h.viewModel.fleetJoinNotice)
+    }
+
+    @Test
+    fun whenTheManagerIsDownTheRouterStaysOnThePhoneWithANotice() = run {
+        val (m, a, _) = managedFleet()
+        val solo = Node("s-id", "taller", "s.example.net", manager = true)
+        val h = harness(Fleet(m, a, solo))
+        login(h, m)
+        val network = assertNotNull(h.viewModel.sites.currentNetwork)
+        m.down = true
+
+        assertIs<ConnectResult.Ok>(h.viewModel.connectDevice(solo.url, "root", "pw-s-id", networkId = network.id))
+        testScheduler.advanceUntilIdle()
+
+        assertNotNull(h.viewModel.fleetJoinNotice)
+        assertNotNull(h.viewModel.sites.device(deviceOf(solo)), "queda en el movil")
+        assertEquals(deviceOf(m), h.viewModel.sites.network(network.id)?.fleetManagerId, "sin pisar el principal")
+        assertEquals("", solo.managedBy)
+    }
+
+    @Test
+    fun addingTheManagerItselfAdoptsNothing() = run {
+        val (m, a, _) = managedFleet()
+        val h = harness(Fleet(m, a))
+        login(h, m)
+        val network = assertNotNull(h.viewModel.sites.currentNetwork)
+        h.fleet.hits.clear()
+
+        assertIs<ConnectResult.Ok>(h.viewModel.connectDevice(m.url, "root", "pw-m-id", networkId = network.id))
+        testScheduler.advanceUntilIdle()
+
+        assertTrue(h.fleet.hits.none { it.path == "/api/fleet/adopt" || (it.path == "/api/fleet" && it.method == HttpMethod.Post) })
+        assertNull(h.viewModel.fleetJoinNotice)
+    }
+
+    @Test
+    fun addingARouterToANetworkWithoutManagerAdoptsNothing() = run {
+        val x = Node("x-id", "ap1", "x.example.net")
+        val y = Node("y-id", "ap2", "y.example.net")
+        val h = harness(Fleet(x, y))
+        login(h, x)
+        val network = assertNotNull(h.viewModel.sites.currentNetwork)
+        assertEquals("", network.fleetManagerId)
+        h.fleet.hits.clear()
+
+        assertIs<ConnectResult.Ok>(h.viewModel.connectDevice(y.url, "root", "pw-y-id", networkId = network.id))
+        testScheduler.advanceUntilIdle()
+
+        assertTrue(h.fleet.hits.none { it.path == "/api/fleet/adopt" || (it.path == "/api/fleet" && it.method == HttpMethod.Post) })
+        assertEquals(2, h.viewModel.sites.network(network.id)?.devices?.size)
+        assertNull(h.viewModel.fleetJoinNotice)
     }
 
     @Test

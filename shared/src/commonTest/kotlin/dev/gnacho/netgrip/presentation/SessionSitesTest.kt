@@ -313,7 +313,7 @@ class SessionSitesTest {
         viewModel.renameNetwork(officeId, "Oficina centro")
         assertEquals("Oficina centro", viewModel.sites.network(officeId)?.name)
 
-        viewModel.deleteNetwork(officeId)
+        viewModel.forgetNetwork(officeId)
         advanceUntilIdle()
         assertEquals(1, viewModel.sites.networks.size)
         assertEquals("Casa", viewModel.sites.currentNetwork?.name)
