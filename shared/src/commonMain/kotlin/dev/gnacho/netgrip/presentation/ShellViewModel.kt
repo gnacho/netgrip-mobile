@@ -32,6 +32,7 @@ import dev.gnacho.netgrip.data.dto.FleetActionRowDto
 import dev.gnacho.netgrip.data.dto.FleetWifiDriftDto
 import dev.gnacho.netgrip.data.dto.FleetAdoptRequest
 import dev.gnacho.netgrip.data.dto.FleetNodeDto
+import dev.gnacho.netgrip.data.dto.FleetRefDto
 import dev.gnacho.netgrip.data.dto.NlbwUsageDto
 import dev.gnacho.netgrip.data.dto.NlbwmonProbeDto
 import dev.gnacho.netgrip.data.dto.ClientLimitEntryDto
@@ -337,7 +338,55 @@ data class FleetState(
     val canManage: Boolean = true,
     /** Id del gateway que gestiona la flota, vacio si no se sabe. */
     val managedBy: String = "",
+    /** El maestro segun el panel (netgrip#1495), null si no tiene o no lo dice. */
+    val manager: FleetRefDto? = null,
+    /** Este router. Solo lo manda un panel que sabe elegir el maestro. */
+    val self: FleetRefDto? = null,
+    /** Este router fue el maestro y la flota paso a otro: solo lectura. */
+    val supersededBy: FleetRefDto? = null,
 ) {
+    /** El panel sabe elegir y traspasar el maestro. */
+    val supportsManager: Boolean
+        get() = self != null
+
+    /** Id de flota del maestro, vacio si la flota no tiene o no se sabe. */
+    val managerId: String
+        get() = supersededBy?.id?.takeIf { it.isNotBlank() }
+            ?: manager?.id?.takeIf { it.isNotBlank() }
+            ?: managedBy.takeIf { it.isNotBlank() }
+            ?: self?.id?.takeIf { canManage && supportsManager }.orEmpty()
+
+    /** El maestro como referencia, con lo que se sepa de el. */
+    val managerRef: FleetRefDto?
+        get() {
+            val id = managerId.ifBlank { return null }
+            if (self?.id == id) return self
+            supersededBy?.takeIf { it.id == id }?.let { return it }
+            manager?.takeIf { it.id == id }?.let { return it }
+            return nodes.firstOrNull { it.id == id }?.let { FleetRefDto(it.id, it.name, it.address) }
+                ?: FleetRefDto(id = id)
+        }
+
+    /** True si el maestro responde: este router, o un nodo que responde. */
+    val managerReachable: Boolean
+        get() {
+            val id = managerId.ifBlank { return false }
+            return self?.id == id || nodes.any { it.id == id && it.reachable }
+        }
+
+    /**
+     * Routers que pueden pasar a ser el maestro: los que responden, menos el
+     * maestro actual, y este mismo si no lo es.
+     */
+    val managerCandidates: List<FleetRefDto>
+        get() {
+            val id = managerId
+            val others = nodes.filter { it.reachable && it.id.isNotBlank() && it.id != id && it.id != self?.id }
+                .map { FleetRefDto(it.id, it.name, it.address) }
+            val own = self?.takeIf { it.id.isNotBlank() && it.id != id }
+            return listOfNotNull(own) + others
+        }
+
     /** Nombre del gateway si esta en la lista; si no, su id tal cual. */
     val managerLabel: String
         get() = nodes.firstOrNull { it.id == managedBy }?.name?.takeIf { it.isNotBlank() } ?: managedBy
@@ -1554,6 +1603,9 @@ class ShellViewModel(
                         nodes = sortedFleet(result.value.nodes),
                         canManage = result.value.canManage,
                         managedBy = result.value.managedBy.trim(),
+                        manager = result.value.manager?.takeIf { it.id.isNotBlank() },
+                        self = result.value.self?.takeIf { it.id.isNotBlank() },
+                        supersededBy = result.value.supersededBy?.takeIf { it.id.isNotBlank() },
                     )
                     else -> fail(result)
                 }

@@ -24,11 +24,13 @@ import dev.gnacho.netgrip.core.network.formatSha256Fingerprint
 import dev.gnacho.netgrip.domain.sites.PairTarget
 import dev.gnacho.netgrip.domain.sites.TransportRules
 import dev.gnacho.netgrip.presentation.HttpTrustPrompt
+import dev.gnacho.netgrip.presentation.ManagerOffer
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.UiState
 import dev.gnacho.netgrip.presentation.localNetworkPermissionMessage
 import dev.gnacho.netgrip.i18n.tr
 import dev.gnacho.netgrip.ui.common.CertificateChangedDialog
+import dev.gnacho.netgrip.ui.shell.DeviceLoginDialog
 
 /**
  * Dialogos del acceso que pueden aparecer con cualquier pantalla delante:
@@ -59,6 +61,7 @@ fun SessionDialogs(viewModel: SessionViewModel) {
             onDecline = viewModel::declineHttpTrust,
         )
     }
+    ManagerOfferDialogs(viewModel)
     viewModel.trustNotice?.let { message ->
         AlertDialog(
             onDismissRequest = viewModel::dismissTrustNotice,
@@ -274,4 +277,45 @@ internal fun CertificateConfirmationDialog(
             }
         },
     )
+}
+
+/**
+ * Se emparejo un miembro de la flota antes que su maestro: el maestro ya esta
+ * en la red y se ofrece entrar en el, que es quien da el permiso a los
+ * routers nuevos.
+ */
+@Composable
+private fun ManagerOfferDialogs(viewModel: SessionViewModel) {
+    var signingIn by remember { mutableStateOf<ManagerOffer?>(null) }
+    viewModel.managerOffer?.let { offer ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissManagerOffer,
+            title = { Text(tr("Maestro de la flota")) },
+            text = {
+                Text(
+                    tr("{0} gestiona esta flota y ya está en la red. Entra en él para que los routers nuevos lleguen solos y con permiso de cambios.", offer.name),
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    signingIn = offer
+                    viewModel.dismissManagerOffer()
+                }) { Text(tr("Entrar")) }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissManagerOffer) { Text(tr("Ahora no")) }
+            },
+        )
+    }
+    signingIn?.let { offer ->
+        DeviceLoginDialog(
+            title = tr("Conectar con {0}", offer.name),
+            initialUrl = offer.url,
+            onDismiss = { signingIn = null },
+            onConnected = { signingIn = null },
+            connect = { url, user, pass, host, fingerprint ->
+                viewModel.connectDevice(url, user, pass, host, fingerprint)
+            },
+        )
+    }
 }
