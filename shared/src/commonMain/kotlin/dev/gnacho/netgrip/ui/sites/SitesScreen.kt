@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.domain.fleet.FleetPairRules
 import dev.gnacho.netgrip.ui.common.pairIssueText
+import dev.gnacho.netgrip.domain.sites.DeviceNameRules
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
 import dev.gnacho.netgrip.presentation.ConnectResult
@@ -193,6 +194,7 @@ fun DevicesListScreen(
     val current = viewModel.currentDevice
     var adding by remember { mutableStateOf(false) }
     var connecting by remember { mutableStateOf<SavedDevice?>(null) }
+    var renaming by remember { mutableStateOf<SavedDevice?>(null) }
     var busyId by remember { mutableStateOf<String?>(null) }
     var certificate by remember { mutableStateOf<CertificatePrompt?>(null) }
     val message = viewModel.siteMessage
@@ -286,6 +288,11 @@ fun DevicesListScreen(
                                 }
                             }
                         },
+                        onRename = if (viewModel.canRenameDevice(device.id)) {
+                            { renaming = device }
+                        } else {
+                            null
+                        },
                     )
                 }
                 item {
@@ -350,6 +357,9 @@ fun DevicesListScreen(
                 viewModel.connectDevice(url, user, pass, host, fingerprint, networkId = network?.id)
             },
         )
+    }
+    renaming?.let { device ->
+        DeviceNameDialog(viewModel = viewModel, device = device, onDismiss = { renaming = null })
     }
     certificate?.let { prompt ->
         CertificateDialog(
@@ -517,6 +527,7 @@ private fun DeviceCard(
     busy: Boolean,
     issue: FleetPairRules.Issue?,
     onOpen: () -> Unit,
+    onRename: (() -> Unit)?,
 ) {
     Surface(
         modifier = Modifier
@@ -539,7 +550,7 @@ private fun DeviceCard(
                         modifier = Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (manager) {
@@ -548,6 +559,15 @@ private fun DeviceCard(
                     device.role.takeIf { it.isNotBlank() }?.let { role ->
                         Pill(role.uppercase(), Tone.NEUTRAL, dot = false)
                     }
+                }
+                DeviceNameRules.listLines(device).model?.let { model ->
+                    Text(
+                        model,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 Text(
                     device.url,
@@ -579,6 +599,16 @@ private fun DeviceCard(
             when {
                 busy -> CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 selected -> StatusDot(Tone.SUCCESS)
+            }
+            if (onRename != null) {
+                IconButton(onClick = onRename) {
+                    Icon(
+                        NetGripIcons.Pencil,
+                        contentDescription = tr("Cambiar nombre"),
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

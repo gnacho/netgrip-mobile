@@ -12,6 +12,8 @@ import dev.gnacho.netgrip.data.dto.TokenCreatedDto
 import dev.gnacho.netgrip.data.dto.TokenListDto
 import dev.gnacho.netgrip.data.dto.TokenRequest
 import dev.gnacho.netgrip.data.dto.BoardDto
+import dev.gnacho.netgrip.data.dto.DisplayNameDto
+import dev.gnacho.netgrip.data.dto.DisplayNameRequest
 import dev.gnacho.netgrip.data.dto.ChangeJournalDto
 import dev.gnacho.netgrip.data.dto.ChangeUndoResponse
 import dev.gnacho.netgrip.data.dto.ClientBlockRequest
@@ -703,6 +705,14 @@ class NetGripApi(
         postJson("/api/clients/reserve", ClientReserveRequest(mac, ip, reserved)) {
             json.decodeFromJsonElement(it)
         }
+
+    /**
+     * POST /api/system/display-name: el nombre visible del router, guardado en
+     * el propio router. Vacio vuelve al hostname. Solo propietario; un router
+     * sin esta funcion contesta 404.
+     */
+    suspend fun setDisplayName(name: String): ApiResult<DisplayNameDto> =
+        postJson("/api/system/display-name", DisplayNameRequest(name)) { json.decodeFromJsonElement(it) }
 
     /**
      * POST /api/reboot. Responde antes de reiniciar; a partir de ahi la sesion

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.domain.fleet.FleetPairRules
+import dev.gnacho.netgrip.domain.sites.DeviceNameRules
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
 import dev.gnacho.netgrip.domain.sites.SiteRules
@@ -56,6 +57,7 @@ import dev.gnacho.netgrip.ui.common.EmptyStateView
 import dev.gnacho.netgrip.ui.common.IconTile
 import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
+import dev.gnacho.netgrip.ui.common.PillRow
 import dev.gnacho.netgrip.ui.common.pairIssueText
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.common.PasswordVisibilityToggle
@@ -585,9 +587,18 @@ private fun DeviceRow(
                     device.label,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                DeviceNameRules.listLines(device).model?.let { model ->
+                    Text(
+                        model,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
                     device.url,
                     style = MonoStyle,
@@ -615,15 +626,22 @@ private fun DeviceRow(
                         )
                     }
                 }
-            }
-            if (manager) {
-                Pill(tr("Maestro"), Tone.ACCENT, dot = false)
-            }
-            device.role.takeIf { it.isNotBlank() }?.let { role ->
-                Pill(role.uppercase(), if (selected) Tone.ACCENT else Tone.NEUTRAL, dot = false)
-            }
-            if (selected) {
-                Pill(tr("Conectado"), Tone.SUCCESS)
+                // Las pills van bajo el texto: a la derecha dejaban al nombre
+                // y al modelo sin sitio.
+                if (manager || device.role.isNotBlank() || selected) {
+                    Spacer(Modifier.height(4.dp))
+                    PillRow {
+                        if (manager) {
+                            Pill(tr("Maestro"), Tone.ACCENT, dot = false)
+                        }
+                        device.role.takeIf { it.isNotBlank() }?.let { role ->
+                            Pill(role.uppercase(), if (selected) Tone.ACCENT else Tone.NEUTRAL, dot = false)
+                        }
+                        if (selected) {
+                            Pill(tr("Conectado"), Tone.SUCCESS)
+                        }
+                    }
+                }
             }
         }
     }

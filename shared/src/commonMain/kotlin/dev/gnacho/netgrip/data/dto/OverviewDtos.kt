@@ -4,9 +4,11 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Board del router (GET /api/board). El handler reenvia tal cual la salida de
+ * Board del router (GET /api/board). El handler reenvia la salida de
  * `ubus call system board`, asi que llegan claves de mas (board_name, system,
- * target): se ignoran.
+ * target): se ignoran. Los routers con nombre visible (gnacho/netgrip#1496)
+ * anaden [displayName] (el propio o, sin el, el hostname) y
+ * [displayNameCustom]; los anteriores no los mandan.
  */
 @Serializable
 data class BoardDto(
@@ -14,6 +16,21 @@ data class BoardDto(
     val model: String? = null,
     val kernel: String? = null,
     val release: ReleaseDto? = null,
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("display_name_custom") val displayNameCustom: Boolean? = null,
+)
+
+/** Cuerpo de POST /api/system/display-name. Vacio vuelve al hostname. */
+@Serializable
+data class DisplayNameRequest(
+    @SerialName("display_name") val displayName: String,
+)
+
+/** Respuesta de POST /api/system/display-name: el nombre que queda. */
+@Serializable
+data class DisplayNameDto(
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("display_name_custom") val displayNameCustom: Boolean = false,
 )
 
 @Serializable

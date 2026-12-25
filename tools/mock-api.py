@@ -7,6 +7,8 @@ la ventana de reversion (MOCK_CONFIRM_SECS) y el rollback restaura la foto.
 Uso:
     python3 tools/mock-api.py                  # 18090, router-demo
     MOCK_CONFIRM_SECS=6 python3 tools/mock-api.py
+    MOCK_DISPLAY_NAME="Salón" MOCK_MODEL="Xiaomi AX9000" python3 tools/mock-api.py
+    MOCK_DISPLAY_NAME=- python3 tools/mock-api.py  # router sin nombre visible (404)
     adb reverse tcp:18090 tcp:18090
 """
 import json
@@ -18,6 +20,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = int(os.environ.get("MOCK_PORT", "18090"))
 HOSTNAME = os.environ.get("MOCK_HOSTNAME", "router-demo")
 CONFIRM_SECS = int(os.environ.get("MOCK_CONFIRM_SECS", "120"))
+MODEL = os.environ.get("MOCK_MODEL", "Mock One")
+# Nombre visible (gnacho/netgrip#1496). "-" simula un router anterior: el
+# board no lo trae y POST /api/system/display-name da 404.
+DISPLAY_NAME = os.environ.get("MOCK_DISPLAY_NAME", "")
 
 ESTADO = {
     "wifi": [
@@ -186,8 +192,13 @@ ESTADO = {
     ],
 }
 
+def display_name_state():
+    name = ESTADO.get("display_name", DISPLAY_NAME)
+    return {"display_name": name or HOSTNAME, "display_name_custom": bool(name)}
+
+
 BASE = {
-    "/api/board": {"model": "Mock One", "hostname": HOSTNAME, "firmware": "mock"},
+    "/api/board": {"model": MODEL, "hostname": HOSTNAME, "firmware": "mock"},
     "/api/system": {"uptime": 3600, "load": [0.12, 0.10, 0.08],
                     "memory": {"total": 262144, "free": 163840, "available": 175000,
                                "cached": 30000, "buffered": 4000},
@@ -455,6 +466,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/whoami":
             self._send(200, {"role": ESTADO["role"], "name": "mock-phone"})
             return
+        if path == "/api/board" and DISPLAY_NAME != "-":
+            self._send(200, {**BASE["/api/board"], **display_name_state()})
+            return
         if path == "/api/email":
             email = dict(ESTADO.get("email", {}))
             email["has_password"] = bool(email.get("password"))
@@ -615,6 +629,17 @@ class Handler(BaseHTTPRequestHandler):
         print(f"POST {path} {body}", flush=True)
         if path == "/api/login":
             self._send(204, headers={"Set-Cookie": "netgrip_http_session=mock; Path=/"})
+            return
+        if path == "/api/system/display-name":
+            if DISPLAY_NAME == "-":
+                self._send(404, {"error": "not found"})
+                return
+            name = str(body.get("display_name", "")).strip()
+            if len(name) > 48 or any(ord(c) < 32 or c in ";`" for c in name):
+                self._send(400, {"error": "invalid display name"})
+                return
+            ESTADO["display_name"] = name
+            self._send(200, display_name_state())
             return
         if path == "/api/sqm":
             sqm = ESTADO["sqm"]

@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.gnacho.netgrip.domain.sites.DeviceNameRules
 import dev.gnacho.netgrip.data.dto.BoardDto
 import dev.gnacho.netgrip.data.dto.ClientDto
 import dev.gnacho.netgrip.data.dto.EthPortDto
@@ -258,11 +259,16 @@ private fun TrafficMetric(label: String, value: String, color: Color) {
 private fun EquipmentCard(board: BoardDto?) {
     NetGripCard(
         eyebrow = tr("Equipo"),
-        title = board?.hostname?.takeIf { it.isNotBlank() } ?: tr("Router"),
+        title = DeviceNameRules.effectiveName(board) ?: tr("Router"),
         subtitle = board?.model?.takeIf { it.isNotBlank() },
         icon = NetGripIcons.Router,
         iconTone = Tone.TEAL,
     ) {
+        // Con nombre visible propio el hostname ya no sale en el titulo.
+        val hostname = board?.hostname?.trim().orEmpty()
+        if (board?.displayNameCustom == true && hostname.isNotBlank()) {
+            InfoRow(tr("Hostname"), hostname, mono = true)
+        }
         InfoRow(tr("Firmware"), firmwareLabel(board))
         InfoRow(tr("Kernel"), board?.kernel?.takeIf { it.isNotBlank() } ?: tr("Sin dato"), mono = true)
     }
