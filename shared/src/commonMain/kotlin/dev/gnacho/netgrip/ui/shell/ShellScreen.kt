@@ -201,6 +201,7 @@ fun ShellScreen(
                 host = host,
                 health = health,
                 themeMode = themeMode,
+                backNetworkName = sessionViewModel.currentNetwork?.name,
                 onBack = onBack,
                 onThemeModeChange = onThemeModeChange,
                 showLabels = labels,
@@ -413,6 +414,7 @@ private fun NavigationList(
     host: String,
     health: HealthScore,
     themeMode: ThemeMode,
+    backNetworkName: String?,
     onBack: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     showLabels: Boolean,
@@ -467,17 +469,23 @@ private fun NavigationList(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = if (showLabels) Arrangement.spacedBy(10.dp) else Arrangement.Center,
         ) {
+            // Sin red actual, volver lleva a la lista de redes.
+            val backLabel = backNetworkName?.takeIf { it.isNotBlank() }
+                ?.let { tr("Dispositivos de {0}", it) }
+                ?: tr("Todas las redes")
             Icon(
                 NetGripIcons.ChevronLeft,
-                contentDescription = tr("Todas las redes"),
+                contentDescription = backLabel,
                 modifier = Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (showLabels) {
                 Text(
-                    tr("Todas las redes"),
+                    backLabel,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

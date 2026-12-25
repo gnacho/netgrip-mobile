@@ -1087,6 +1087,7 @@ internal val EnStrings: Map<String, String> = mapOf(
     "Todas las bandas" to "All bands",
     "Todas las radios WiFi están apagadas." to "All Wi-Fi radios are off.",
     "Todas las redes" to "All networks",
+    "Dispositivos de {0}" to "Devices in {0}",
     "Todavía no hay filas." to "No rows yet.",
     "Todavía no hay redes" to "No networks yet",
     "Todo al día" to "All up to date",
