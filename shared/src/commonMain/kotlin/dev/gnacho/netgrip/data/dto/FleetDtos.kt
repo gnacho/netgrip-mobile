@@ -66,6 +66,17 @@ data class FleetNodeDto(
 data class FleetIdRequest(val id: String)
 
 /**
+ * POST /api/fleet: alta de un nodo sin comprobar nada. La contrasena no va
+ * aqui: se manda despues a /api/fleet/address, que si entra en el router.
+ */
+@Serializable
+data class FleetAddRequest(
+    val id: String,
+    val name: String,
+    val address: String,
+)
+
+/**
  * POST /api/fleet/pair: el gateway entra en cada nodo con la contrasena que ya
  * guarda y le pide un token para este movil. Asi los routers de la flota no
  * piden contrasena al abrirlos desde la app.

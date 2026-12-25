@@ -45,9 +45,11 @@ import androidx.compose.ui.unit.dp
 import dev.gnacho.netgrip.domain.fleet.FleetPairRules
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
+import dev.gnacho.netgrip.domain.sites.SiteRules
 import dev.gnacho.netgrip.presentation.ConnectResult
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.localNetworkPermissionMessage
+import dev.gnacho.netgrip.ui.common.Banner
 import dev.gnacho.netgrip.ui.common.CertificateChangeDetails
 import dev.gnacho.netgrip.ui.common.CertificateDialog
 import dev.gnacho.netgrip.ui.common.EmptyStateView
@@ -160,6 +162,7 @@ fun NetworkSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            ForgetProgress(viewModel)
             if (sites.networks.isEmpty()) {
                 EmptyStateView(
                     title = tr("Todavía no hay redes"),
@@ -224,19 +227,128 @@ fun NetworkSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
         )
     }
     deleting?.let { network ->
-        ConfirmDialog(
-            title = tr("Borrar {0}", network.name),
-            body = tr("Se quitarán la red y sus {0} dispositivos de la app. Los routers no cambian.", network.devices.size),
-            confirmLabel = tr("Borrar red"),
+        ForgetNetworkDialog(
+            network = network,
             onDismiss = { deleting = null },
             onConfirm = {
-                viewModel.deleteNetwork(network.id)
+                viewModel.forgetNetwork(network.id)
                 deleting = null
-                onDismiss()
             },
         )
     }
 }
+
+/**
+ * Olvidar una red en este movil, con doble confirmacion: primero se explica
+ * lo que pasa y despues hay que escribir el nombre de la red (como al tomar
+ * la gestion de la flota). Una flota se olvida entera, nunca router a router.
+ */
+@Composable
+fun ForgetNetworkDialog(
+    network: SavedNetwork,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    var step by remember(network.id) { mutableStateOf(1) }
+    var typed by remember(network.id) { mutableStateOf("") }
+    if (step == 1) {
+        val count = network.devices.size
+        ConfirmDialog(
+            title = tr("¿Olvidar {0}?", network.name),
+            body = buildString {
+                append(
+                    if (count == 1) {
+                        tr("Se quitarán de este móvil la red y su router.")
+                    } else {
+                        tr("Se quitarán de este móvil la red y sus {0} routers a la vez.", count)
+                    },
+                )
+                append("\n\n")
+                append(tr("En cada router se revocarán los accesos de este móvil. Si alguno no responde, se olvida igual y se avisa."))
+                append("\n\n")
+                append(tr("La flota de los routers no cambia: siguen gestionándose entre ellos."))
+            },
+            confirmLabel = tr("Continuar"),
+            onDismiss = onDismiss,
+            onConfirm = { step = 2 },
+        )
+        return
+    }
+    val matches = SiteRules.forgetConfirmMatches(typed, network.name)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { IconTile(NetGripIcons.Warning, Tone.DANGER) },
+        title = { Text(tr("Olvidar esta red")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    tr("Escribe {0} para confirmar. No se puede deshacer: para volver a usarla habrá que añadir los routers con su contraseña.", network.name),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    singleLine = true,
+                    label = { Text(tr("Nombre de la red")) },
+                    isError = typed.isNotBlank() && !matches,
+                    supportingText = if (typed.isNotBlank() && !matches) {
+                        { Text(tr("Escribe el nombre de {0} para confirmar.", network.name)) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = matches,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) { Text(tr("Olvidar esta red")) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancelar")) } },
+    )
+}
+
+/**
+ * Estado de olvidar una red: mientras se revocan los permisos en sus routers
+ * y, al acabar, el aviso con lo que no se pudo revocar.
+ */
+@Composable
+fun ForgetProgress(viewModel: SessionViewModel) {
+    val forgetting = viewModel.forgettingNetworkId?.let { viewModel.sites.network(it) }
+    val notice = viewModel.forgetNotice
+    when {
+        forgetting != null -> Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            Text(
+                tr("Olvidando {0}: revocando los permisos de este móvil en sus routers...", forgetting.name),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // Con routers sin revocar el aviso es un dialogo (SessionDialogs):
+        // tiene que verse aunque se haya olvidado desde Ajustes.
+        notice != null && notice.failed == 0 -> Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Banner(
+                text = notice.text,
+                tone = Tone.SUCCESS,
+                icon = NetGripIcons.Check,
+                actionLabel = tr("Cerrar"),
+                onAction = viewModel::clearForgetNotice,
+            )
+        }
+    }
+}
+
 
 @Composable
 private fun NetworkRow(
@@ -286,7 +398,7 @@ private fun NetworkRow(
                 Icon(NetGripIcons.Pencil, contentDescription = tr("Renombrar red"), modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = onDelete) {
-                Icon(NetGripIcons.Trash, contentDescription = tr("Borrar red"), modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                Icon(NetGripIcons.Trash, contentDescription = tr("Olvidar esta red"), modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -301,7 +413,6 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var adding by remember { mutableStateOf(false) }
     var connecting by remember { mutableStateOf<SavedDevice?>(null) }
-    var removing by remember { mutableStateOf<SavedDevice?>(null) }
     var certificate by remember { mutableStateOf<DeviceCertificatePrompt?>(null) }
     val message = viewModel.siteMessage
 
@@ -354,7 +465,6 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
                                     }
                                 }
                             },
-                            onRemove = { removing = device },
                         )
                     }
                 }
@@ -417,19 +527,6 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
             },
         )
     }
-    removing?.let { device ->
-        ConfirmDialog(
-            title = tr("Quitar {0}", device.label),
-            body = tr("Se quitará de la app. El router no cambia."),
-            confirmLabel = tr("Quitar"),
-            onDismiss = { removing = null },
-            onConfirm = {
-                viewModel.removeDevice(device.id)
-                removing = null
-                onDismiss()
-            },
-        )
-    }
     certificate?.let { prompt ->
         CertificateDialog(
             host = prompt.host,
@@ -469,7 +566,6 @@ private fun DeviceRow(
     manager: Boolean,
     issue: FleetPairRules.Issue?,
     onSelect: () -> Unit,
-    onRemove: () -> Unit,
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -528,9 +624,6 @@ private fun DeviceRow(
             }
             if (selected) {
                 Pill(tr("Conectado"), Tone.SUCCESS)
-            }
-            IconButton(onClick = onRemove) {
-                Icon(NetGripIcons.Trash, contentDescription = tr("Quitar dispositivo"), modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

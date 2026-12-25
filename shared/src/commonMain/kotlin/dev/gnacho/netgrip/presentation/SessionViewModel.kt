@@ -17,6 +17,8 @@ import dev.gnacho.netgrip.core.storage.SecureStorage
 import dev.gnacho.netgrip.data.api.NetGripApi
 import dev.gnacho.netgrip.data.api.WriteGrant
 import dev.gnacho.netgrip.data.dto.ExternalCandidateDto
+import dev.gnacho.netgrip.data.dto.FleetAddRequest
+import dev.gnacho.netgrip.data.dto.FleetAdoptRequest
 import dev.gnacho.netgrip.data.dto.FleetHandoverRequest
 import dev.gnacho.netgrip.data.dto.FleetMemberTakeoverRequest
 import dev.gnacho.netgrip.data.dto.FleetRefDto
@@ -865,6 +867,12 @@ class SessionViewModel(
                     url = SiteRules.normalizeUrl(resolved.baseUrl),
                     lastSeenAt = nowEpochSeconds(),
                 )
+                // El principal de la red se apunta antes de guardar: leer la
+                // flota del router nuevo no puede decidir quien lo es.
+                val target = sites.networks.firstOrNull { net -> net.devices.any { it.id == device.id } }
+                    ?: networkId?.let { sites.network(it) }
+                    ?: sites.currentNetwork
+                val managerId = target?.fleetManagerId.orEmpty()
                 sessionManager.onLoginOk(client, resolved.baseUrl, device.id)
                 api = client
                 baseUrl = device.url
@@ -879,7 +887,14 @@ class SessionViewModel(
                     upsertDevice(device, networkOverride = networkId)
                     refreshDeviceInfo(client, device, explicit = true)
                     hydrateExternal(client, device.id)
-                    networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true, sourceId = device.id) }
+                    val joined = target?.let { joinManagerFleet(client, device.id, it.id, managerId, password) }
+                        ?: FleetJoin.NotNeeded
+                    when (joined) {
+                        FleetJoin.NotNeeded ->
+                            networkOfDevice(device.id)?.let { importFleetInto(client, it, retryFailed = true, sourceId = device.id) }
+                        FleetJoin.Joined -> Unit
+                        is FleetJoin.Failed -> fleetJoinNotice = joined.message
+                    }
                     mintTokens(client, device.id)
                 }
                 ConnectResult.Ok
@@ -1074,8 +1089,124 @@ class SessionViewModel(
         persist()
     }
 
-    fun deleteNetwork(networkId: String) {
+    /** Red que se esta olvidando (revocando sus permisos), null si ninguna. */
+    var forgettingNetworkId: String? by mutableStateOf(null)
+        private set
+
+    /** Resultado de olvidar una red: [failed] routers siguen con el permiso. */
+    data class ForgetNotice(val text: String, val failed: Int)
+
+    /** Resultado de olvidar una red, para la lista de redes. */
+    var forgetNotice: ForgetNotice? by mutableStateOf(null)
+        private set
+
+    fun clearForgetNotice() {
+        forgetNotice = null
+    }
+
+    /**
+     * Olvida una red entera en este movil, con todos sus routers a la vez: una
+     * flota no se desmonta router a router. En cada router se revocan los
+     * permisos de este movil (el bloqueo se pide una sola vez) y despues se
+     * borran la red y sus credenciales locales. Un router que no contesta o un
+     * bloqueo cancelado no impiden olvidar: se cuenta en el aviso. La flota de
+     * los routers no cambia.
+     */
+    fun forgetNetwork(networkId: String) {
+        if (forgettingNetworkId != null) return
+        val network = sites.network(networkId) ?: return
+        forgettingNetworkId = networkId
+        forgetNotice = null
+        viewModelScope.launch {
+            try {
+                val failed = revokeNetworkAccess(network)
+                // Bajo el cerrojo de la subida a owner: una en curso no puede
+                // guardar un token de esta red despues de borrarla.
+                upgradeMutex.withLock {
+                    network.devices.forEach { device ->
+                        sessionManager.forgetSession(device.id)
+                        ownerAccess.clearAwaitingOwner(device.id)
+                    }
+                    dropNetwork(networkId)
+                }
+                pairIssues = pairIssues - network.devices.map { it.id }.toSet()
+                forgetNotice = ForgetNotice(failed = failed, text = when (failed) {
+                    0 -> tr("{0} olvidada en este móvil.", network.name)
+                    1 -> tr("{0} olvidada. 1 router no respondió: el permiso de este móvil sigue en él. Puedes revocarlo en el panel web, en Móviles emparejados.", network.name)
+                    else -> tr("{0} olvidada. {1} routers no respondieron: el permiso de este móvil sigue en ellos. Puedes revocarlo en el panel web, en Móviles emparejados.", network.name, failed)
+                })
+            } finally {
+                forgettingNetworkId = null
+            }
+        }
+    }
+
+    /**
+     * Revoca en cada router de [network] los tokens de este movil y devuelve
+     * cuantos se quedaron sin revocar. El maestro va el ultimo: los miembros
+     * que solo leen consiguen a traves de el el permiso para borrar los suyos.
+     * Si el usuario cancela el bloqueo, no se vuelve a pedir para el resto.
+     */
+    private suspend fun revokeNetworkAccess(network: SavedNetwork): Int {
+        var failed = 0
+        var cancelled = false
+        for (device in network.devices.sortedBy { it.id == network.fleetManagerId }) {
+            if (!hasLocalAccess(device)) continue
+            if (cancelled) {
+                failed++
+                continue
+            }
+            val client = openSavedClient(device, interactive = true)
+            if (client == null) {
+                failed++
+                continue
+            }
+            // El permiso de cambios se resuelve antes de listar: en un miembro
+            // que solo lee, conseguirlo emite su token owner, que tambien hay
+            // que revocar.
+            when (client.writeCredentials?.ownerToken(interactive = true)) {
+                WriteGrant.Cancelled -> {
+                    cancelled = true
+                    failed++
+                    continue
+                }
+                is WriteGrant.Refused -> {
+                    failed++
+                    continue
+                }
+                else -> Unit
+            }
+            when (sessionManager.revokeAllDeviceTokens(client, device.id)) {
+                SessionManager.Revoke.DONE, SessionManager.Revoke.NONE -> Unit
+                SessionManager.Revoke.CANCELLED -> {
+                    cancelled = true
+                    failed++
+                }
+                SessionManager.Revoke.FAILED -> failed++
+            }
+        }
+        return failed
+    }
+
+    /** True si este movil guarda alguna sesion de [device]. */
+    private suspend fun hasLocalAccess(device: SavedDevice): Boolean =
+        !sessionManager.deviceToken(device.id).isNullOrBlank() ||
+            !sessionManager.cookie(device.id).isNullOrBlank() ||
+            ownerAccess.has(device.id) ||
+            sessionManager.hasMintedTokens(device.id)
+
+    /**
+     * Quita la red de la lista. Si era la actual se pasa a la primera que
+     * quede; si no, el usuario sigue donde estaba.
+     */
+    private fun dropNetwork(networkId: String) {
+        val wasCurrent = sites.currentNetworkId == networkId
         val remaining = sites.networks.filterNot { it.id == networkId }
+        if (!wasCurrent) {
+            sites = sites.copy(networks = remaining)
+            persist()
+            return
+        }
         val next = remaining.firstOrNull()
         sites = sites.copy(
             networks = remaining,
@@ -1249,6 +1380,15 @@ class SessionViewModel(
         // Quien es el maestro. Si es otro router y no esta en la red, se
         // anade por su direccion: es el unico que puede emitir tokens.
         val managerInfo = FleetManagerRules.managerOf(fleet)
+        // Un router suelto en modo router se presenta como maestro de una
+        // flota vacia. En una red que ya tiene otro principal no es su flota:
+        // leerla quitaria el principal y marcaria a todos como retirados.
+        if (managerInfo == FleetManagerRules.Manager.Self && nodes.isEmpty() &&
+            network.fleetManagerId.isNotBlank() && network.fleetManagerId != sourceId &&
+            network.devices.any { it.id == network.fleetManagerId }
+        ) {
+            return 0
+        }
         var managerAdded: SavedDevice? = null
         // El propio router se reconoce por su id de flota: hace falta para
         // elegirlo como maestro y para no confundirlo con un nodo nuevo.
@@ -2088,6 +2228,8 @@ class SessionViewModel(
     fun syncFleet() {
         val client = api ?: return
         if (!loggedIn || syncingFleet) return
+        // La red que se esta olvidando no se vuelve a importar a medias.
+        if (forgettingNetworkId != null && sites.currentNetworkId == forgettingNetworkId) return
         syncingFleet = true
         viewModelScope.launch {
             try {
@@ -2126,6 +2268,129 @@ class SessionViewModel(
         }
         return result
     }
+
+    /** Lo que paso al llevar a la flota un router anadido en el movil. */
+    private sealed interface FleetJoin {
+        /** No hacia falta: red sin principal, el propio principal o ya dentro. */
+        data object NotNeeded : FleetJoin
+
+        /** El principal lo tiene en su flota y la red ya esta sincronizada. */
+        data object Joined : FleetJoin
+
+        /** Se queda solo en el movil; [message] dice por que. */
+        data class Failed(val message: String) : FleetJoin
+    }
+
+    /** Aviso de un router que se anadio en el movil pero no entro en la flota. */
+    var fleetJoinNotice: String? by mutableStateOf(null)
+        private set
+
+    fun dismissFleetJoinNotice() {
+        fleetJoinNotice = null
+    }
+
+    /**
+     * Un router anadido en el movil a una red con principal entra tambien en
+     * la flota de los routers: el principal lo adopta con la contrasena que
+     * el usuario acaba de escribir ([password], que no se guarda en ningun
+     * sitio) y despues se sincroniza la red para que quede con su id de flota.
+     * La escritura en el principal es de propietario y respeta el bloqueo del
+     * movil.
+     */
+    private suspend fun joinManagerFleet(
+        client: NetGripApi,
+        deviceId: String,
+        networkId: String,
+        managerId: String,
+        password: String,
+    ): FleetJoin {
+        if (managerId.isBlank() || managerId == deviceId) return FleetJoin.NotNeeded
+        val network = sites.network(networkId) ?: return FleetJoin.NotNeeded
+        val manager = network.devices.firstOrNull { it.id == managerId } ?: return FleetJoin.NotNeeded
+        val device = sites.device(deviceId) ?: return FleetJoin.NotNeeded
+        val label = device.label
+        val host = SiteRules.hostOf(device.url)
+        val own = (client.fleet() as? ApiResult.Ok)?.value
+        val selfId = own?.self?.id?.trim().orEmpty()
+        // El mismo principal con otra direccion, o un miembro que ya lo sigue:
+        // se lee su flota como siempre.
+        if (selfId.isNotBlank() && selfId == manager.fleetNodeId) return FleetJoin.NotNeeded
+        val follows = own?.let(FleetManagerRules::managerOf) as? FleetManagerRules.Manager.Other
+        if (follows != null && (
+                (follows.id.isNotBlank() && follows.id == manager.fleetNodeId) ||
+                    SiteRules.hostOf(SiteRules.urlFromFleetAddress(follows.address)) == SiteRules.hostOf(manager.url)
+                )
+        ) {
+            return FleetJoin.NotNeeded
+        }
+        val unreachable = FleetJoin.Failed(
+            tr("No se pudo hablar con {0}, el principal de la flota. {1} queda añadido solo en este móvil.", manager.label, label),
+        )
+        val managerClient = openSavedClient(manager, interactive = true) ?: return unreachable
+        val fleet = (managerClient.fleet() as? ApiResult.Ok)?.value ?: return unreachable
+        val inFleet = fleet.nodes.any { node ->
+            (selfId.isNotBlank() && node.id == selfId) ||
+                SiteRules.hostOf(SiteRules.urlFromFleetAddress(node.address)) == host
+        }
+        if (!inFleet) {
+            if (selfId.isBlank()) {
+                return FleetJoin.Failed(
+                    tr("{0} no dice su identificador de flota (panel antiguo). Queda añadido solo en este móvil.", label),
+                )
+            }
+            val request = FleetAdoptRequest(
+                id = selfId,
+                name = device.name.ifBlank { own?.self?.name?.trim().orEmpty() }.ifBlank { host },
+                address = fleetAddressOf(device.url),
+                password = password,
+            )
+            var result: ApiResult<*> = managerClient.fleetAdopt(request)
+            // El principal solo adopta lo que ve por baliza. Un router de otra
+            // subred o por VPN se da de alta directo.
+            if (result is ApiResult.HttpError && result.code == 400 && result.message.orEmpty().contains("not discovered")) {
+                result = addFleetNodeDirectly(managerClient, request)
+            }
+            when (result) {
+                is ApiResult.Ok -> Unit
+                ApiResult.Cancelled -> return FleetJoin.Failed(
+                    tr("Sin desbloquear el móvil no se puede añadir {0} a la flota. Queda añadido solo en este móvil.", label),
+                )
+                is ApiResult.HttpError -> return FleetJoin.Failed(
+                    tr(
+                        "{0} no ha aceptado a {1} en la flota: {2}. Queda añadido solo en este móvil.",
+                        manager.label,
+                        label,
+                        ServerErrorText.describe(result, tr("Error HTTP {0}", result.code)),
+                    ),
+                )
+                else -> return unreachable
+            }
+        }
+        importFleetInto(managerClient, networkId, announce = false, retryFailed = true, sourceId = manager.id)
+        return FleetJoin.Joined
+    }
+
+    /**
+     * Alta directa en la flota del principal: POST /api/fleet guarda el nodo
+     * sin comprobar nada, asi que la contrasena va despues a /api/fleet/address,
+     * donde el principal entra en el router con ella. Si eso falla (clave mala,
+     * router inalcanzable) el nodo se borra para no dejarlo roto en la flota.
+     */
+    private suspend fun addFleetNodeDirectly(managerClient: NetGripApi, request: FleetAdoptRequest): ApiResult<*> {
+        val added = managerClient.fleetAdd(FleetAddRequest(request.id, request.name, request.address))
+        if (added !is ApiResult.Ok) return added
+        val authorized = managerClient.fleetTakeOverMember(
+            FleetMemberTakeoverRequest(id = request.id, password = request.password, address = request.address),
+        )
+        if (authorized !is ApiResult.Ok) managerClient.fleetRemove(request.id)
+        return authorized
+    }
+
+    /** Direccion de flota (host[:puerto]) de la URL de un router. */
+    private fun fleetAddressOf(url: String): String =
+        SiteRules.normalizeUrl(url)
+            .replace(Regex("^https?://", RegexOption.IGNORE_CASE), "")
+            .substringBefore('/')
 
     /**
      * Añade a una red un router que el panel acaba de adoptar en su flota.

@@ -16,3 +16,16 @@ data class TokenCreatedDto(
     val role: String = "",
     val token: String = "",
 )
+
+/** Un token de GET /api/tokens: solo nombre y rol, nunca el texto. */
+@Serializable
+data class TokenInfoDto(
+    val name: String = "",
+    val role: String = "",
+)
+
+/** Respuesta de GET /api/tokens. */
+@Serializable
+data class TokenListDto(
+    val tokens: List<TokenInfoDto> = emptyList(),
+)
