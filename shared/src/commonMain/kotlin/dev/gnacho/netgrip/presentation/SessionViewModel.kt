@@ -35,6 +35,7 @@ import dev.gnacho.netgrip.domain.format.nowEpochSeconds
 import dev.gnacho.netgrip.domain.sites.LocalNetworkRules
 import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
+import dev.gnacho.netgrip.domain.sites.ExternalRules
 import dev.gnacho.netgrip.domain.sites.PairLinks
 import dev.gnacho.netgrip.domain.sites.PairTarget
 import dev.gnacho.netgrip.domain.sites.SavedSites
@@ -369,6 +370,9 @@ class SessionViewModel(
                     refreshAccess()
                     markSeen(device)
                     refreshDeviceInfo(client, device)
+                    // Al abrir la app en casa es cuando el tunel puede heredar
+                    // la huella de la LAN, antes de que haga falta (#142).
+                    hydrateExternal(client, device.id)
                     // Un nodo anadido en el panel mientras la app estaba
                     // cerrada entra aqui, con su token.
                     networkOfDevice(device.id)?.let { importFleetInto(client, it, announce = false, retryFailed = true, sourceId = device.id) }
@@ -1428,15 +1432,22 @@ class SessionViewModel(
         persist()
     }
 
-    /** Rellena la dirección externa cuando el enlace no la traía (router antiguo). */
+    /**
+     * Lee la dirección externa del router: la rellena si falta (router
+     * antiguo o enlace sin ella), cambia al túnel FRP una que el propio
+     * router ofrecía antes, y fija en el host del túnel la huella de la LAN
+     * para que la primera conexión desde fuera no pida aceptar el
+     * certificado (#142).
+     */
     private suspend fun hydrateExternal(client: NetGripApi, deviceId: String) {
         val device = sites.device(deviceId) ?: return
-        if (device.externalUrl.isNotBlank()) return
         val external = client.externalAccess()
         if (external !is ApiResult.Ok) return
-        val url = SiteRules.normalizeUrl(external.value.url)
-        if (url.isBlank()) return
-        setDeviceExternalUrl(deviceId, url)
+        val access = external.value
+        val save = ExternalRules.externalToSave(device.externalUrl, access)
+        if (save != null) setDeviceExternalUrl(deviceId, save)
+        val current = save ?: device.externalUrl
+        ExternalRules.tunnelPin(current, access, pinFor(device.url))?.let { pinIfAbsent(it) }
     }
 
     /**
@@ -1677,7 +1688,7 @@ class SessionViewModel(
             val url = urls[index]
             if (url.isBlank()) return@forEachIndexed
             val host = SiteRules.hostOf(url)
-            FleetPairRules.linkPin(url, target)?.let { pinFromFleetLink(it) }
+            FleetPairRules.linkPin(url, target)?.let { pinIfAbsent(it) }
             val external = SiteRules.normalizeUrl(target?.externalUrl.orEmpty())
             val name = node.name.ifBlank { target?.name.orEmpty() }
             // El mismo router puede estar guardado en http y llegar ahora en
@@ -1866,19 +1877,20 @@ class SessionViewModel(
             FleetPairRules.idsToPair(listOf(device.fleetNodeId), pairFailedAt, now).isNotEmpty()
 
     /**
-     * Fija la huella que trajo el enlace de un nodo de la flota, para que ese
-     * router no pida aceptar su certificado a mano (#140). Como al emparejar
-     * con un enlace (#139), nunca sustituye una huella ya guardada: ese cambio
-     * lo acepta siempre el usuario.
+     * Fija una huella que la app ya sabe buena: la del enlace de un nodo de
+     * la flota (#140) o la de la LAN en el host del túnel (#142), para que
+     * ese router no pida aceptar su certificado a mano. Como al emparejar con
+     * un enlace (#139), nunca sustituye una huella ya guardada: ese cambio lo
+     * acepta siempre el usuario.
      */
-    private suspend fun pinFromFleetLink(pin: CertificatePin) {
+    private suspend fun pinIfAbsent(pin: CertificatePin) {
         try {
             if (fingerprints.read(pin.host) == null) fingerprints.save(pin.host, pin.sha256)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
             // Sin huella el router pide confirmar el certificado al abrirlo,
-            // como antes: no es motivo para parar la importacion.
+            // como antes: no es motivo para parar lo que se estaba haciendo.
         }
     }
 
