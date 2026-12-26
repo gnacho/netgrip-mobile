@@ -32,9 +32,12 @@ class NetGripApiRelayTest {
             )
         }
         val api = NetGripApi(engine, RELAY_BASE)
-        api.restoreSessionCookie("__Secure-netgrip_session=x")
         api.useToken("ngt_node")
         api.useRelay(RelayRoute("ngt_manager", "ab".repeat(32)))
+        // Despues del token, no antes: useToken ya deja la cookie a null, y
+        // asi lo unico que la quita del puente es el propio puente. Un login
+        // dentro de la sesion vuelve a fijarla, asi que el caso es real.
+        api.restoreSessionCookie("__Secure-netgrip_session=x")
 
         assertIs<ApiResult.Ok<*>>(api.whoami())
 
