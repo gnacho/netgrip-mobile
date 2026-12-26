@@ -80,7 +80,7 @@ data class DdnsEntryDto(
 data class ExternalAccessDto(
     val url: String = "",
     val host: String = "",
-    /** "wireguard" | "ddns" | "" */
+    /** "tunnel" | "wireguard" | "ddns" | "" */
     val source: String = "",
     val port: Int = 0,
     val https: Boolean = false,
@@ -92,7 +92,7 @@ data class ExternalAccessDto(
 data class ExternalCandidateDto(
     val host: String = "",
     val url: String = "",
-    /** "wireguard" | "ddns" */
+    /** "tunnel" | "wireguard" | "ddns" */
     val source: String = "",
 )
 

@@ -97,6 +97,7 @@ private class RouterServer(var hostname: String = "casa") {
     var fleetJson = """{"nodes":[]}"""
     var fleetPairJson = """{"nodes":[]}"""
     var fleetPairStatus: HttpStatusCode = HttpStatusCode.OK
+    var externalJson = "{}"
     val calls = mutableListOf<String>()
 
     fun engine(scope: TestScope): MockEngine {
@@ -121,6 +122,7 @@ private class RouterServer(var hostname: String = "casa") {
                 )
                 "/api/fleet" -> respond(fleetJson, HttpStatusCode.OK, json)
                 "/api/fleet/pair" -> respond(fleetPairJson, fleetPairStatus, json)
+                "/api/external-access" -> respond(externalJson, HttpStatusCode.OK, json)
                 else -> respond("{}", HttpStatusCode.OK, json)
             }
         }
@@ -654,6 +656,60 @@ class SessionSitesTest {
         viewModel.autoRestore()
         scope.advanceUntilIdle()
         return viewModel
+    }
+
+    private val tunnelJson =
+        """{"url":"https://rt1.example.org:8443","host":"rt1.example.org","source":"tunnel","https":true,""" +
+            """"candidates":[{"host":"rt1.example.org","url":"https://rt1.example.org:8443","source":"tunnel"},""" +
+            """{"host":"casa.example.org","url":"https://casa.example.org","source":"ddns"}]}"""
+
+    private suspend fun restoreHttpsRouter(storage: MapStorage, scope: TestScope, external: String): SessionViewModel {
+        val casa = SavedDevice(id = "dev-a", url = "https://192.168.1.3", name = "rt1", externalUrl = external)
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(casa))),
+                currentNetworkId = "net-casa",
+                currentDeviceId = casa.id,
+            ),
+        )
+        storage.save("session.device.dev-a", "__Secure-netgrip_session=cookie-a")
+        val server = RouterServer()
+        server.externalJson = tunnelJson
+        val viewModel = SessionViewModel(
+            storage,
+            endpointProbe = PassThroughProbe(),
+            apiFactory = Factory(server.engine(scope)),
+        )
+        viewModel.autoRestore()
+        scope.advanceUntilIdle()
+        return viewModel
+    }
+
+    @Test
+    fun elTunelHeredaLaHuellaDeLaLanYSustituyeLaDdnsQueOfreciaElRouter() = runSitesTest {
+        val storage = MapStorage()
+        val lan = "ab".repeat(32)
+        storage.save("tls.fingerprint.192.168.1.3", lan)
+
+        val viewModel = restoreHttpsRouter(storage, this, external = "https://casa.example.org")
+
+        // Desde fuera no pedira aceptar el certificado: es el mismo (#142).
+        assertEquals(lan, storage.data["tls.fingerprint.rt1.example.org"])
+        assertEquals("https://rt1.example.org:8443", viewModel.sites.currentNetwork?.devices?.single()?.externalUrl)
+    }
+
+    @Test
+    fun unaDireccionEscritaAManoYUnaHuellaYaGuardadaNoSeTocan() = runSitesTest {
+        val storage = MapStorage()
+        storage.save("tls.fingerprint.192.168.1.3", "ab".repeat(32))
+        val other = "cd".repeat(32)
+        storage.save("tls.fingerprint.rt1.example.org", other)
+
+        val viewModel = restoreHttpsRouter(storage, this, external = "https://mi-vpn.example.net")
+
+        assertEquals("https://mi-vpn.example.net", viewModel.sites.currentNetwork?.devices?.single()?.externalUrl)
+        assertEquals(other, storage.data["tls.fingerprint.rt1.example.org"])
     }
 
     @Test

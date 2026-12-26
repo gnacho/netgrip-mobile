@@ -251,8 +251,10 @@ class SessionViewModelTest {
 
         assertEquals(UiState.Ready, viewModel.uiState)
         assertEquals<List<CertificatePin?>>(listOf(pin), factory.pins)
-        // me + board + mode + fleet (la flota se refresca al restaurar)
-        assertEquals(4, engine.requestHistory.size)
+        // me + board + mode + external-access (el tunel hereda la huella,
+        // #142) + fleet (la flota se refresca al restaurar)
+        assertEquals(5, engine.requestHistory.size)
+        assertTrue(engine.requestHistory.any { it.url.encodedPath == "/api/external-access" })
     }
 
     private fun runSessionTest(block: suspend TestScope.() -> Unit) = runTest {
