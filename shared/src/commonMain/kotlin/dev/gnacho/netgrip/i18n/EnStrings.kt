@@ -1563,4 +1563,5 @@ internal val EnStrings: Map<String, String> = mapOf(
     "No se puede conectar con el router." to "Cannot reach the router.",
     "Demasiados intentos. Espera un momento." to "Too many attempts. Wait a moment.",
     "El certificado del router ha cambiado." to "The router certificate has changed.",
+    "Actualiza «{0}» para entrar desde fuera a través de «{1}»." to "Update «{0}» to reach it from outside through «{1}».",
 )

@@ -42,7 +42,9 @@ stored and it is not logged. The same token can be managed with
 - Fleet import does the same with the link the manager returns for each node:
   when it carries `f` and the app connects to that same host over HTTPS, the
   fingerprint is pinned, so the node does not ask for its certificate. It is
-  never pinned on the external address, which may serve another certificate.
+  not pinned on a DDNS or WireGuard external address, which may serve another
+  certificate; an FRP tunnel serves the LAN one and inherits it (see
+  [remote-access.md](remote-access.md)).
 - The token and the URL are stored encrypted, keyed by device. The link
   itself is not stored.
 - `viewer` sessions show a permanent banner and the client refuses to send
