@@ -1,5 +1,7 @@
 package dev.gnacho.netgrip.presentation
 
+import kotlinx.io.IOException
+import io.ktor.client.request.HttpRequestData
 import dev.gnacho.netgrip.core.network.CertificateChangedException
 import dev.gnacho.netgrip.core.network.CertificateFingerprintStore
 import dev.gnacho.netgrip.core.network.CertificatePin
@@ -710,6 +712,75 @@ class SessionSitesTest {
 
         assertEquals("https://mi-vpn.example.net", viewModel.sites.currentNetwork?.devices?.single()?.externalUrl)
         assertEquals(other, storage.data["tls.fingerprint.rt1.example.org"])
+    }
+
+    private suspend fun TestScope.relayFixture(storage: MapStorage, doorAccepts: Boolean): Pair<Factory, MutableList<HttpRequestData>> {
+        val manager = SavedDevice(id = "dev-rt1", url = "https://192.168.1.1", name = "rt1", externalUrl = "https://rt1.example.org:8443")
+        val ap = SavedDevice(id = "dev-ap", url = "https://192.168.1.4", name = "ap", fleetNodeId = "ap")
+        seed(
+            storage,
+            SavedSites(
+                networks = listOf(SavedNetwork("net-casa", "Casa", listOf(manager, ap), fleetManagerId = manager.id)),
+                currentNetworkId = "net-casa",
+                currentDeviceId = ap.id,
+            ),
+        )
+        storage.save("token.device.dev-rt1", "ngt_manager")
+        storage.save("token.device.dev-ap", "ngt_ap")
+        storage.save("tls.fingerprint.rt1.example.org", "ab".repeat(32))
+        storage.save("tls.fingerprint.192.168.1.4", "cd".repeat(32))
+        val relayed = mutableListOf<HttpRequestData>()
+        val config = MockEngineConfig()
+        config.dispatcher = StandardTestDispatcher(testScheduler)
+        config.addHandler { request ->
+            // Fuera de casa: la LAN no contesta, solo el tunel del maestro.
+            if (request.url.host != "rt1.example.org") throw IOException("no route to host")
+            relayed += request
+            if (!doorAccepts) return@addHandler respond("""{"error":"a paired device is required"}""", HttpStatusCode.Unauthorized)
+            val mark = headersOf(HttpHeaders.ContentType to listOf("application/json"), "X-NetGrip-Relay" to listOf("1"))
+            when (request.url.encodedPath.removePrefix("/api/fleet/relay/ap")) {
+                "/api/whoami" -> respond("""{"role":"owner"}""", HttpStatusCode.OK, mark)
+                "/api/board" -> respond("""{"hostname":"ap","model":"AX6"}""", HttpStatusCode.OK, mark)
+                else -> respond("{}", HttpStatusCode.OK, mark)
+            }
+        }
+        return Factory(MockEngine(config)) to relayed
+    }
+
+    @Test
+    fun unPuntoDeAccesoSinLanEntraPorElPuenteDelMaestro() = runSitesTest {
+        val storage = MapStorage()
+        val (factory, relayed) = relayFixture(storage, doorAccepts = true)
+        val viewModel = SessionViewModel(storage, endpointProbe = PassThroughProbe(), apiFactory = factory)
+
+        viewModel.autoRestore()
+        advanceUntilIdle()
+
+        assertEquals(UiState.Ready, viewModel.uiState)
+        assertEquals("https://rt1.example.org:8443/api/fleet/relay/ap", viewModel.baseUrl)
+        assertTrue(relayed.isNotEmpty())
+        for (request in relayed) {
+            assertEquals("Bearer ngt_manager", request.headers[HttpHeaders.Authorization])
+            assertEquals("ngt_ap", request.headers["X-NetGrip-Node-Token"])
+            assertEquals("cd".repeat(32), request.headers["X-NetGrip-Node-Pin"])
+        }
+        // El TLS del puente es el del maestro.
+        assertEquals("ab".repeat(32), factory.pins.last()?.sha256)
+        assertEquals("ngt_ap", storage.data["token.device.dev-ap"])
+    }
+
+    @Test
+    fun siElMaestroRechazaSuTokenElDelPuntoDeAccesoNoSeBorra() = runSitesTest {
+        val storage = MapStorage()
+        val (factory, relayed) = relayFixture(storage, doorAccepts = false)
+        val viewModel = SessionViewModel(storage, endpointProbe = PassThroughProbe(), apiFactory = factory)
+
+        viewModel.autoRestore()
+        advanceUntilIdle()
+
+        assertTrue(relayed.isNotEmpty())
+        assertTrue(viewModel.uiState != UiState.Ready)
+        assertEquals("ngt_ap", storage.data["token.device.dev-ap"])
     }
 
     @Test

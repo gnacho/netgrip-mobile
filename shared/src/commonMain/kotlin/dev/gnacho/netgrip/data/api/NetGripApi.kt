@@ -174,6 +174,8 @@ import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import dev.gnacho.netgrip.i18n.tr
 
 /**
@@ -225,6 +227,35 @@ class NetGripApi(
         install(ContentNegotiation) {
             json(json)
         }
+        // Puente del maestro de la flota (#144, gnacho/netgrip#1557). La
+        // credencial del nodo viaja en su propia cabecera y la puerta remota
+        // del maestro recibe el token del maestro. Lo que no lleva la marca
+        // del nodo lo ha contestado el maestro: no dice nada del token del
+        // nodo y no puede pasar por un 401 suyo, que lo borraria.
+        install(
+            createClientPlugin("FleetRelay") {
+                onRequest { request, _ ->
+                    val route = relay ?: return@onRequest
+                    val node = request.headers[HttpHeaders.Authorization]
+                        ?.removePrefix("Bearer ")?.trim()?.takeIf { it.isNotEmpty() }
+                    request.headers.remove(HttpHeaders.Cookie)
+                    request.headers.remove(HttpHeaders.Authorization)
+                    request.headers.remove(RELAY_NODE_TOKEN)
+                    request.headers.remove(RELAY_NODE_PIN)
+                    node?.let { request.headers.append(RELAY_NODE_TOKEN, it) }
+                    request.headers.append(HttpHeaders.Authorization, "Bearer ${route.managerToken}")
+                    route.nodePin?.let { request.headers.append(RELAY_NODE_PIN, it) }
+                }
+                onResponse { response ->
+                    if (relay == null || response.headers[RELAY_MARK] == "1") return@onResponse
+                    val problem = runCatching {
+                        json.parseToJsonElement(response.bodyAsText()).jsonObject["problem"]?.jsonPrimitive?.content
+                    }.getOrNull()
+                    relayProblem = problem
+                    throw RelayRefusedException(response.status.value, problem)
+                }
+            },
+        )
         install(
             createClientPlugin("ServerDate") {
                 onResponse { response ->
@@ -239,6 +270,28 @@ class NetGripApi(
             socketTimeoutMillis = 30_000
             requestTimeoutMillis = 20_000
         }
+    }
+
+    /**
+     * Ruta por el maestro de la flota, o null si se habla con el router
+     * directamente. Se fija antes de restaurar la sesion del nodo.
+     */
+    @Volatile
+    var relay: RelayRoute? = null
+        private set
+
+    /**
+     * El codigo `problem` de la ultima respuesta del maestro que no llego al
+     * nodo (node_outdated, node_unreachable...), para explicarlo.
+     */
+    @Volatile
+    var relayProblem: String? = null
+        private set
+
+    /** Habla con el nodo a traves del maestro: la base ya es la del puente. */
+    fun useRelay(route: RelayRoute) {
+        relay = route
+        relayProblem = null
     }
 
     /** Cookie de sesion en formato "nombre=valor". Se persiste cifrada. */
@@ -1290,6 +1343,10 @@ class NetGripApi(
     companion object {
         private const val ROLE_OWNER = "owner"
 
+        const val RELAY_NODE_TOKEN = "X-NetGrip-Node-Token"
+        const val RELAY_NODE_PIN = "X-NetGrip-Node-Pin"
+        const val RELAY_MARK = "X-NetGrip-Relay"
+
         /** El healthcheck de invitados e IoT sondea 75 veces, una por segundo. */
         const val LONG_WRITE_TIMEOUT_MILLIS = 100_000L
 
@@ -1301,3 +1358,17 @@ class NetGripApi(
         )
     }
 }
+
+/**
+ * Credenciales del puente: el token que guarda la app del maestro y la huella
+ * del certificado del nodo, si la tiene, para que el maestro compruebe que
+ * habla con ese router y no con otro de la LAN.
+ */
+data class RelayRoute(val managerToken: String, val nodePin: String?)
+
+/**
+ * El maestro contesto sin llegar al nodo. Es un IOException a proposito: para
+ * quien llama el nodo no se ha alcanzado, igual que sin red.
+ */
+class RelayRefusedException(val status: Int, val problem: String?) :
+    IOException("fleet relay refused: HTTP $status ${problem.orEmpty()}")

@@ -16,6 +16,7 @@ import dev.gnacho.netgrip.core.network.SelfSignedCertificatesUnsupportedExceptio
 import dev.gnacho.netgrip.core.network.platformEngine
 import dev.gnacho.netgrip.core.storage.SecureStorage
 import dev.gnacho.netgrip.data.api.NetGripApi
+import dev.gnacho.netgrip.data.api.RelayRoute
 import dev.gnacho.netgrip.data.api.WriteGrant
 import dev.gnacho.netgrip.data.dto.ExternalCandidateDto
 import dev.gnacho.netgrip.data.dto.FleetAddRequest
@@ -37,6 +38,7 @@ import dev.gnacho.netgrip.domain.sites.SavedDevice
 import dev.gnacho.netgrip.domain.sites.SavedNetwork
 import dev.gnacho.netgrip.domain.sites.ExternalRules
 import dev.gnacho.netgrip.domain.sites.PairLinks
+import dev.gnacho.netgrip.domain.sites.RelayRules
 import dev.gnacho.netgrip.domain.sites.PairTarget
 import dev.gnacho.netgrip.domain.sites.SavedSites
 import dev.gnacho.netgrip.domain.sites.SiteRules
@@ -402,6 +404,9 @@ class SessionViewModel(
                 }
             }
         }
+        // Ni la local ni la externa: queda el puente del maestro de la flota
+        // (#144). Despues de las dos, para que con una VPN se entre directo.
+        if (!reached && restoreViaRelay(device)) return
         // Una identidad distinta es un aviso de seguridad y manda sobre el
         // del permiso.
         if (deniedLocal && !reached && blocked !is Gate.Blocked.Mismatch) {
@@ -421,6 +426,45 @@ class SessionViewModel(
         pendingLoginUrl = attempted
         uiState = UiState.Idle
         reportBlocked(device, blocked, reached)
+    }
+
+    /**
+     * Entra en un router a traves del maestro de su flota (#144). Solo con
+     * tokens, el del nodo y el del maestro: por el puente no viajan cookies
+     * ni contrasenas. El TLS es el del maestro (su huella, heredada por el
+     * tunel en #142) y el maestro comprueba la del nodo si la app la tiene.
+     * True si ha quedado conectado.
+     */
+    private suspend fun restoreViaRelay(device: SavedDevice): Boolean {
+        val network = sites.networks.firstOrNull { net -> net.devices.any { it.id == device.id } } ?: return false
+        val url = RelayRules.relayUrl(network, device) ?: return false
+        val managerToken = sessionManager.deviceToken(network.fleetManagerId) ?: return false
+        if (sessionManager.deviceToken(device.id) == null) return false
+        val client = try {
+            apiFactory.create(url, pinFor(url))
+        } catch (_: SelfSignedCertificatesUnsupportedException) {
+            return false
+        }
+        client.useRelay(RelayRoute(managerToken, fingerprints.readForUrl(device.url)?.sha256))
+        if (sessionManager.restoreWithResult(client, device.id) !is ApiResult.Ok) {
+            if (client.relayProblem == "node_outdated") {
+                val manager = network.devices.firstOrNull { it.id == network.fleetManagerId }
+                trustNotice = tr(
+                    "Actualiza «{0}» para entrar desde fuera a través de «{1}».",
+                    device.label,
+                    manager?.label.orEmpty(),
+                )
+            }
+            return false
+        }
+        api = client
+        baseUrl = url
+        uiState = UiState.Ready
+        pendingLoginUrl = null
+        refreshAccess()
+        markSeen(device)
+        refreshDeviceInfo(client, device)
+        return true
     }
 
     /** Resultado de comprobar si se puede mandar la sesion a una direccion. */

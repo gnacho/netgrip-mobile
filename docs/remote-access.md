@@ -47,6 +47,33 @@ stored by the app.
   keep, undo or expiry. While the window is open the exposure toggles are
   disabled. An answer without `confirm` (older routers) keeps the old flow.
 
+## The FRP tunnel and the fleet manager's relay
+
+Since gnacho/netgrip#1548 a router can be reached through an FRP tunnel
+(`GET /api/external-access` answers `source: "tunnel"`). TLS passes through
+the tunnel untouched, so the app pins the LAN fingerprint on the tunnel host as
+well (#142). It does this only for `tunnel`, only when the LAN pin is already
+saved, and never over a pin that exists.
+
+Access points in the same fleet have no public address. When a saved device
+fails on its LAN and external addresses, the app tries the manager of its
+network as a last resort (#144, server side gnacho/netgrip#1557):
+
+- base `<manager external>/api/fleet/relay/<fleet node id>`, only when the
+  manager's external address is HTTPS and the node id is a plain identifier;
+- `Authorization: Bearer <manager token>` for the manager's remote door,
+  `X-NetGrip-Node-Token: <node token>` and, when the app has it,
+  `X-NetGrip-Node-Pin: <node fingerprint>`, which the manager checks against
+  the node's certificate. No cookie goes through the relay;
+- TLS is checked against the manager's pin, the one the tunnel inherited;
+- an answer without `X-NetGrip-Relay: 1` was written by the manager, not the
+  node. It counts as unreachable and never as the node's 401, so the node's
+  token is not deleted because the manager refused its own. `node_outdated`
+  tells the user to update that router.
+
+The LAN address is always tried first, so with WireGuard, Tailscale or
+Headscale the app keeps going straight to each router.
+
 ## Gates
 
 ```
