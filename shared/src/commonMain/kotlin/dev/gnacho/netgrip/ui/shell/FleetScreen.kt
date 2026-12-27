@@ -155,8 +155,7 @@ fun FleetScreen(
                 }
                 item {
                     Text(
-                        tr("Las versiones y el alcance los comprueba el panel contra cada router. ") +
-                            tr("La app no puede sondearlos: no tiene sus credenciales."),
+                        tr("Las versiones y el alcance los comprueba el panel contra cada router. La app no puede sondearlos: no tiene sus credenciales."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -238,8 +237,7 @@ private fun SummaryCard(
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                tr("Se actualizan de uno en uno. Detener para antes de la siguiente comprobación; ") +
-                    tr("lo ya lanzado no se revierte."),
+                tr("Se actualizan de uno en uno. Detener para antes de la siguiente comprobación; lo ya lanzado no se revierte."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -284,9 +282,7 @@ private fun SummaryCard(
             title = { Text(tr("Reiniciar {0} routers", summary.total)) },
             text = {
                 Text(
-                    tr("Se reinician uno a uno, en orden. Cada router corta su red un momento. ") +
-                        tr("El que se corta al reiniciar queda como \"sin confirmar\", no como fallo; ") +
-                        tr("los que no tengan contraseña guardada se omiten con su motivo."),
+                    tr("Se reinician uno a uno, en orden. Cada router corta su red un momento. El que se corta al reiniciar queda como \"sin confirmar\", no como fallo; los que no tengan contraseña guardada se omiten con su motivo."),
                     style = MaterialTheme.typography.bodySmall,
                 )
             },

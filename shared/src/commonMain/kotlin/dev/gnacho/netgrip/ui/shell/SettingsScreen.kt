@@ -1172,9 +1172,7 @@ private fun FirmwareCard(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        tr("El router descargará el firmware, lo instalará y se reiniciará. ") +
-                            tr("Dejará de responder varios minutos y se cortará Internet. ") +
-                            tr("Si el firmware no arranca, la recuperación puede exigir acceso físico al equipo."),
+                        tr("El router descargará el firmware, lo instalará y se reiniciará. Dejará de responder varios minutos y se cortará Internet. Si el firmware no arranca, la recuperación puede exigir acceso físico al equipo."),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Row(
@@ -1313,9 +1311,7 @@ private fun SystemActionsCard(
             title = { Text(tr("Reiniciar el router")) },
             text = {
                 Text(
-                    tr("El router dejará de responder uno o dos minutos y se cortará Internet ") +
-                        tr("mientras arranca. La app esperará a que vuelva y, si la sesión no ") +
-                        tr("sobrevive, te pedirá entrar de nuevo."),
+                    tr("El router dejará de responder uno o dos minutos y se cortará Internet mientras arranca. La app esperará a que vuelva y, si la sesión no sobrevive, te pedirá entrar de nuevo."),
                     style = MaterialTheme.typography.bodySmall,
                 )
             },
@@ -1374,8 +1370,7 @@ private fun PasswordDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    tr("Se cambiará la contraseña de administración del router y se cerrarán todas ") +
-                        tr("las sesiones del panel. Tendrás que entrar otra vez con la nueva."),
+                    tr("Se cambiará la contraseña de administración del router y se cerrarán todas las sesiones del panel. Tendrás que entrar otra vez con la nueva."),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 OutlinedTextField(
@@ -1574,8 +1569,7 @@ private fun TelegramDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    tr("El router valida el bot y el chat contra Telegram antes de guardarlos. ") +
-                        tr("El token se queda en el router y no se puede leer desde aquí."),
+                    tr("El router valida el bot y el chat contra Telegram antes de guardarlos. El token se queda en el router y no se puede leer desde aquí."),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 OutlinedTextField(

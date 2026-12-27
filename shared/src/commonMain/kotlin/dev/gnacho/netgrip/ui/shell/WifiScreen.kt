@@ -1357,8 +1357,11 @@ private fun ScheduleSheet(
                     ScheduleEditRules.windowLabel(start, end),
                 )
             } else {
-                tr("La red volverá a emitirse siempre. Ahora mismo ") +
-                    if (state?.disabled == true) tr("está apagada por el horario.") else tr("está emitiendo.")
+                if (state?.disabled == true) {
+                    tr("La red volverá a emitirse siempre. Ahora mismo está apagada por el horario.")
+                } else {
+                    tr("La red volverá a emitirse siempre. Ahora mismo está emitiendo.")
+                }
             },
             confirmLabel = tr("Aplicar"),
             onDismiss = { confirmOpen = false },

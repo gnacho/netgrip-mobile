@@ -233,8 +233,7 @@ fun ShellScreen(
                 if (sessionViewModel.readOnly) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         Banner(
-                            text = tr("Sesión de solo lectura: el router rechaza cualquier cambio. ") +
-                                tr("Para editar, empareja el móvil con un token de propietario."),
+                            text = tr("Sesión de solo lectura: el router rechaza cualquier cambio. Para editar, empareja el móvil con un token de propietario."),
                             tone = Tone.WARN,
                         )
                         Box(modifier = Modifier.weight(1f)) {

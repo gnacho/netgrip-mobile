@@ -2456,8 +2456,7 @@ class ShellViewModel(
                                 it.copy(
                                     rebooting = false,
                                     actionBusy = false,
-                                    actionError = tr("El router no responde todavía. Puede tardar algo más: ") +
-                                        tr("comprueba la red o vuelve a entrar cuando esté listo."),
+                                    actionError = tr("El router no responde todavía. Puede tardar algo más: comprueba la red o vuelve a entrar cuando esté listo."),
                                 )
                             }
                         }
@@ -2519,8 +2518,7 @@ class ShellViewModel(
                         is UpdateOutcome.Timeout -> _settings.update {
                             it.copy(
                                 actionError = if (outcome.sawDown) {
-                                    tr("El router sigue sin responder. Un sysupgrade puede tardar ") +
-                                        tr("varios minutos: vuelve a entrar cuando esté listo.")
+                                    tr("El router sigue sin responder. Un sysupgrade puede tardar varios minutos: vuelve a entrar cuando esté listo.")
                                 } else {
                                     tr(
                                         "La actualización del firmware no ha terminado tras {0} min y el router no se ha reiniciado. Revisa su estado en el panel web.",

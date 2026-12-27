@@ -146,9 +146,7 @@ private fun AccountingCard(state: TrafficState, devices: Int, apps: Int) {
         }
         if (!probe.installed) {
             Text(
-                tr("El desglose por dispositivo y por protocolo sale de nlbwmon, que este ") +
-                    tr("router no tiene instalado, así que no hay nada que enseñar. Las cifras ") +
-                    tr("no se estiman en el teléfono."),
+                tr("El desglose por dispositivo y por protocolo sale de nlbwmon, que este router no tiene instalado, así que no hay nada que enseñar. Las cifras no se estiman en el teléfono."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -187,9 +185,7 @@ private fun DevicesCard(devices: List<TrafficRow>, total: Long, namesResolved: B
         if (devices.isEmpty()) {
             EmptyStateView(
                 title = tr("Sin datos por dispositivo"),
-                body = tr("nlbwmon solo cuenta mientras está funcionando, y los contadores WiFi ") +
-                    tr("del punto de acceso solo ven las estaciones asociadas a él. En cuanto ") +
-                    tr("pase tráfico aparecerá aquí."),
+                body = tr("nlbwmon solo cuenta mientras está funcionando, y los contadores WiFi del punto de acceso solo ven las estaciones asociadas a él. En cuanto pase tráfico aparecerá aquí."),
                 icon = NetGripIcons.ChartColumn,
             )
         } else {
@@ -324,8 +320,7 @@ private fun DpiCard(state: TrafficState, protocols: List<DpiProtocolDto>, apps: 
         }
         if (!dpi.applicable) {
             Text(
-                tr("Este equipo no tiene netifyd en marcha, así que no hay DPI que leer. ") +
-                    tr("nlbwmon sí puede seguir contando por protocolo."),
+                tr("Este equipo no tiene netifyd en marcha, así que no hay DPI que leer. nlbwmon sí puede seguir contando por protocolo."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -333,8 +328,7 @@ private fun DpiCard(state: TrafficState, protocols: List<DpiProtocolDto>, apps: 
         }
         if (protocols.isEmpty() && apps.isEmpty()) {
             Text(
-                tr("netifyd está activo pero no ha identificado flujos: puede que no haya ") +
-                    tr("tráfico reenviado o que el panel no pueda leer las conexiones."),
+                tr("netifyd está activo pero no ha identificado flujos: puede que no haya tráfico reenviado o que el panel no pueda leer las conexiones."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -419,8 +413,7 @@ private fun TimelineCard(points: List<TrafficPoint>, total: Long) {
     ) {
         if (points.isEmpty()) {
             Text(
-                tr("netifyd agrega el tráfico en cubos de 5 minutos y los guarda en memoria: ") +
-                    tr("tras reiniciar el panel empieza de cero."),
+                tr("netifyd agrega el tráfico en cubos de 5 minutos y los guarda en memoria: tras reiniciar el panel empieza de cero."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
