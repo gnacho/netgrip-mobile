@@ -1,7 +1,6 @@
 package dev.gnacho.netgrip.domain.format
 
 import dev.gnacho.netgrip.i18n.I18n
-import dev.gnacho.netgrip.i18n.Lang
 import dev.gnacho.netgrip.i18n.tr
 import kotlin.math.roundToLong
 
@@ -67,7 +66,7 @@ object Formats {
         val whole = scaled / factor.toLong()
         val fraction = (scaled % factor.toLong()).let { if (it < 0) -it else it }
         if (decimals <= 0) return whole.toString()
-        val separator = if (I18n.lang == Lang.EN) "." else ","
+        val separator = if (I18n.lang.decimalComma) "," else "."
         return "$whole$separator${fraction.toString().padStart(decimals, '0')}"
     }
 
