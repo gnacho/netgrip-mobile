@@ -111,8 +111,7 @@ fun AccessScreen(target: LoginTarget, viewModel: SessionViewModel, onBack: () ->
             if (TransportRules.isCleartextToRemote(if (url.contains("://")) url else "http://${url.trim()}")) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    tr("Dirección pública por HTTP: si el router no ofrece HTTPS, la contraseña viajaría sin cifrar. ") +
-                        "Usa https:// o entra por Tailscale.",
+                    tr("Dirección pública por HTTP: si el router no ofrece HTTPS, la contraseña viajaría sin cifrar. Usa https:// o entra por Tailscale."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )

@@ -153,8 +153,7 @@ private fun PairLinkPromptDialog(
                 Text(address, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    tr("Acepta solo si acabas de escanear el QR o abrir el enlace que imprime tu router ") +
-                        tr("con netgrip pair. NetGrip se conectará a esa dirección y la añadirá a tu red actual."),
+                    tr("Acepta solo si acabas de escanear el QR o abrir el enlace que imprime tu router con netgrip pair. NetGrip se conectará a esa dirección y la añadirá a tu red actual."),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 if (replacesSession) {
@@ -167,8 +166,7 @@ private fun PairLinkPromptDialog(
                 if (TransportRules.isCleartextToRemote(target.url)) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        tr("Esta dirección es pública y usa HTTP sin cifrar: el token del enlace viajaría ") +
-                            tr("a la vista de cualquiera en el camino. Usa HTTPS o Tailscale."),
+                        tr("Esta dirección es pública y usa HTTP sin cifrar: el token del enlace viajaría a la vista de cualquiera en el camino. Usa HTTPS o Tailscale."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -204,8 +202,7 @@ private fun PairLinkPromptDialog(
 @Composable
 internal fun CleartextExternalWarning() {
     Text(
-        tr("La dirección externa usa HTTP sin cifrar hacia Internet. NetGrip no mandará la sesión por ella: ") +
-            tr("fuera de casa no podrás entrar por esa dirección. Usa HTTPS o Tailscale."),
+        tr("La dirección externa usa HTTP sin cifrar hacia Internet. NetGrip no mandará la sesión por ella: fuera de casa no podrás entrar por esa dirección. Usa HTTPS o Tailscale."),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.error,
     )

@@ -562,8 +562,7 @@ private fun ParentalForm(mac: String, state: PoliciesState, viewModel: ShellView
     var confirmRemove by remember { mutableStateOf(false) }
 
     Text(
-        tr("Fuera de la franja el dispositivo queda bloqueado. Pausar lo bloquea ahora mismo, ") +
-            tr("aunque el horario esté apagado."),
+        tr("Fuera de la franja el dispositivo queda bloqueado. Pausar lo bloquea ahora mismo, aunque el horario esté apagado."),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

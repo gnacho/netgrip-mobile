@@ -150,8 +150,7 @@ private fun StorageSummaryCard(probe: StorageProbeDto?, devices: Int) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             !probe.usbStorageLoaded -> Text(
-                tr("El equipo tiene USB pero el kernel no cargó el controlador de almacenamiento: ") +
-                    tr("un disco no aparecería como /dev/sd*. Se arregla en el router, no desde la app."),
+                tr("El equipo tiene USB pero el kernel no cargó el controlador de almacenamiento: un disco no aparecería como /dev/sd*. Se arregla en el router, no desde la app."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -161,8 +160,7 @@ private fun StorageSummaryCard(probe: StorageProbeDto?, devices: Int) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             else -> Text(
-                tr("Los tamaños y el uso los mide el router. Montar deja una entrada en fstab; ") +
-                    tr("desmontar la quita, pero solo para montajes hechos desde el panel."),
+                tr("Los tamaños y el uso los mide el router. Montar deja una entrada en fstab; desmontar la quita, pero solo para montajes hechos desde el panel."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

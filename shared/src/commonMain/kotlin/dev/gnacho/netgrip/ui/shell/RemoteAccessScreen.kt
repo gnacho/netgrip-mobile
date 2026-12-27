@@ -147,16 +147,13 @@ private fun RecommendationCard() {
         iconTone = Tone.SUCCESS,
     ) {
         Text(
-            tr("Tailscale crea una red privada entre tus dispositivos y el router, ") +
-                tr("aunque la operadora te cambie la IP. Es la vía más simple y la única ") +
-                tr("que no publica el panel en Internet."),
+            tr("Tailscale crea una red privada entre tus dispositivos y el router, aunque la operadora te cambie la IP. Es la vía más simple y la única que no publica el panel en Internet."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.size(8.dp))
         Text(
-            tr("WireGuard es la alternativa si ya lo usas y tienes IP fija o puerto abierto. ") +
-                tr("Abrir el panel o el SSH a Internet es el último recurso."),
+            tr("WireGuard es la alternativa si ya lo usas y tienes IP fija o puerto abierto. Abrir el panel o el SSH a Internet es el último recurso."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -193,8 +190,7 @@ private fun TailscaleCard(
         }
         if (!tailscale.installed) {
             Text(
-                tr("Instala el paquete Tailscale en el router desde la consola. ") +
-                    tr("Después podrás encenderlo aquí."),
+                tr("Instala el paquete Tailscale en el router desde la consola. Después podrás encenderlo aquí."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -297,8 +293,7 @@ private fun WireGuardCard(wireguard: WireGuardDto?) {
         if (wireguard.endpoint.isBlank()) {
             Spacer(Modifier.size(8.dp))
             Banner(
-                tr("Sin endpoint configurado, los clientes usan la IP de la operadora y la VPN ") +
-                    tr("deja de funcionar cuando cambia. Configura un DDNS y el endpoint desde el panel web."),
+                tr("Sin endpoint configurado, los clientes usan la IP de la operadora y la VPN deja de funcionar cuando cambia. Configura un DDNS y el endpoint desde el panel web."),
                 Tone.WARN,
             )
         }
@@ -354,8 +349,7 @@ private fun OpenVpnCard(openvpn: dev.gnacho.netgrip.data.dto.OpenVpnDto?) {
         if (openvpn.publicHost.isBlank()) {
             Spacer(Modifier.size(8.dp))
             Banner(
-                tr("Sin host público, los clientes apuntan a la IP de la operadora y dejan de ") +
-                    tr("conectar cuando cambia."),
+                tr("Sin host público, los clientes apuntan a la IP de la operadora y dejan de conectar cuando cambia."),
                 Tone.WARN,
             )
         }
@@ -388,8 +382,7 @@ private fun DdnsCard(state: RemoteState, busy: Boolean, onForce: () -> Unit) {
         }
         if (!ddns.installed) {
             Text(
-                tr("ddns-scripts no está instalado. Sin nombre fijo, WireGuard y OpenVPN ") +
-                    tr("dependen de una IP que cambia."),
+                tr("ddns-scripts no está instalado. Sin nombre fijo, WireGuard y OpenVPN dependen de una IP que cambia."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -546,14 +539,12 @@ private fun ExposureKind.body(): String = when (this) {
         tr("El router dejará de responder a ping desde la WAN.")
     }
     is ExposureKind.Https -> if (on) {
-        tr("El panel quedará accesible desde Internet por HTTPS. Cualquiera que conozca la IP o el nombre ") +
-            tr("podrá intentar entrar: usa una contraseña fuerte y valora Tailscale en su lugar.")
+        tr("El panel quedará accesible desde Internet por HTTPS. Cualquiera que conozca la IP o el nombre podrá intentar entrar: usa una contraseña fuerte y valora Tailscale en su lugar.")
     } else {
         tr("El panel dejará de aceptar conexiones desde Internet. Las locales siguen igual.")
     }
     is ExposureKind.Ssh -> if (on) {
-        tr("El SSH del router quedará abierto a Internet. Es el servicio más atacado: si no lo necesitas ") +
-            tr("de verdad, usa Tailscale.")
+        tr("El SSH del router quedará abierto a Internet. Es el servicio más atacado: si no lo necesitas de verdad, usa Tailscale.")
     } else {
         tr("El SSH dejará de aceptar conexiones desde Internet.")
     }

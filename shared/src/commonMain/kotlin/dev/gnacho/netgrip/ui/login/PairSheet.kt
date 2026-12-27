@@ -66,8 +66,7 @@ fun PairSheet(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    tr("En el router, ejecuta netgrip pair --url con la dirección que usa el móvil. ") +
-                        tr("Escanea el QR o pega el enlace que imprime. El enlace es un secreto y no se vuelve a mostrar."),
+                    tr("En el router, ejecuta netgrip pair --url con la dirección que usa el móvil. Escanea el QR o pega el enlace que imprime. El enlace es un secreto y no se vuelve a mostrar."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

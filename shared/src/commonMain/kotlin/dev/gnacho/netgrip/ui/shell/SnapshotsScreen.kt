@@ -106,8 +106,7 @@ fun SnapshotsScreen(viewModel: ShellViewModel) {
                         iconTone = Tone.VIOLET,
                     ) {
                         Text(
-                            tr("Una copia guarda los ficheros UCI del router. Restaurarla los devuelve ") +
-                                tr("tal como estaban y recarga la red, así que la conexión puede cortarse un momento."),
+                            tr("Una copia guarda los ficheros UCI del router. Restaurarla los devuelve tal como estaban y recarga la red, así que la conexión puede cortarse un momento."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

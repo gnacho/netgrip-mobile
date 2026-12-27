@@ -2934,8 +2934,7 @@ private fun ApiResult.CertificateChanged.changeConfirmation(): UiState =
 
 /** Por que no se conecta cuando falta el permiso de red local. */
 fun localNetworkPermissionMessage(): String =
-    tr("NetGrip necesita el permiso de red local para hablar con el router. ") +
-        tr("Pulsa Reintentar y acéptalo. Si ya lo denegaste, actívalo en Ajustes del sistema > Apps > NetGrip > Permisos.")
+    tr("NetGrip necesita el permiso de red local para hablar con el router. Pulsa Reintentar y acéptalo. Si ya lo denegaste, actívalo en Ajustes del sistema > Apps > NetGrip > Permisos.")
 
 /** Con que credenciales trabaja la app contra el router actual. */
 enum class DeviceAccess {
