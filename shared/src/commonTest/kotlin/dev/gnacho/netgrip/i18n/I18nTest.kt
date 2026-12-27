@@ -91,4 +91,55 @@ class I18nTest {
         assertEquals("every day", ScheduleEditRules.daysSummary(setOf(0, 1, 2, 3, 4, 5, 6)))
         assertEquals("S", ScheduleEditRules.dayNames[0])
     }
+
+    @Test
+    fun a_missing_translation_falls_back_to_english_then_to_the_source() {
+        val english = mapOf("Guardar" to "Save", "Ajustes" to "Settings")
+        val german = mapOf("Guardar" to "Speichern")
+        assertEquals("Speichern", lookup("Guardar", german, english))
+        assertEquals("Settings", lookup("Ajustes", german, english))
+        assertEquals("Nada", lookup("Nada", german, english))
+    }
+
+    @Test
+    fun every_language_but_the_source_has_a_catalog() {
+        Lang.entries.forEach { lang ->
+            if (lang == Lang.ES) {
+                assertEquals(null, catalogFor(lang))
+            } else {
+                assertNotEquals(null, catalogFor(lang), "sin catalogo: ${lang.code}")
+            }
+        }
+        assertEquals(15, Lang.entries.size)
+    }
+
+    @Test
+    fun a_new_install_starts_in_the_system_language_or_english() {
+        assertEquals(Lang.DE, Lang.initial(null, "de"))
+        assertEquals(Lang.PT, Lang.initial(null, "pt-PT"))
+        assertEquals(Lang.ZH, Lang.initial(null, "zh_CN"))
+        assertEquals(Lang.EN, Lang.initial(null, "pl"))
+        assertEquals(Lang.EN, Lang.initial(null, null))
+        assertEquals(Lang.ES, Lang.initial("es", "ja"))
+        assertEquals(Lang.JA, Lang.initial("ja", "es"))
+        assertEquals(Lang.EN, Lang.initial("xx", "pl"))
+    }
+
+    @Test
+    fun a_stored_code_that_is_not_in_the_list_keeps_the_old_default() {
+        assertEquals(Lang.ES, Lang.parse("xx"))
+        assertEquals(Lang.ES, Lang.parse(null))
+        assertEquals(Lang.KO, Lang.parse("ko"))
+    }
+
+    @Test
+    fun the_decimal_separator_is_the_one_of_each_language() {
+        val bytes = 537_290_342L
+        I18n.set(Lang.DE)
+        assertEquals("512,4 MiB", Formats.bytes(bytes))
+        I18n.set(Lang.JA)
+        assertEquals("512.4 MiB", Formats.bytes(bytes))
+        I18n.set(Lang.HI)
+        assertEquals("512.4 MiB", Formats.bytes(bytes))
+    }
 }

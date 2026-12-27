@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import dev.gnacho.netgrip.ui.common.LanguagePicker
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,13 +85,11 @@ fun WelcomeScreen(
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(
-                    onClick = {
-                        onLanguageChange(if (language == Lang.ES) Lang.EN else Lang.ES)
-                    },
-                ) {
-                    Text(if (language == Lang.ES) "EN" else "ES")
-                }
+                LanguagePicker(
+                    selected = language,
+                    onSelect = onLanguageChange,
+                    compact = true,
+                )
             }
             Spacer(Modifier.height(22.dp))
             if (savedNetworks.any { it.devices.isNotEmpty() }) {

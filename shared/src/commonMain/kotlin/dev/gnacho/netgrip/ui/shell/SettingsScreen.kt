@@ -87,6 +87,7 @@ import dev.gnacho.netgrip.presentation.DeviceAccess
 import dev.gnacho.netgrip.presentation.SessionViewModel
 import dev.gnacho.netgrip.presentation.SettingsState
 import dev.gnacho.netgrip.presentation.ShellViewModel
+import dev.gnacho.netgrip.ui.common.LanguagePicker
 import dev.gnacho.netgrip.ui.common.Banner
 import dev.gnacho.netgrip.ui.common.CardDivider
 import dev.gnacho.netgrip.ui.common.ErrorBox
@@ -286,11 +287,9 @@ private fun AppearanceCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.size(8.dp))
-        SegmentedControl(
-            options = listOf(Lang.ES to tr("Español"), Lang.EN to "English"),
+        LanguagePicker(
             selected = language,
             onSelect = onLanguageChange,
-            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

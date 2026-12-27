@@ -3,7 +3,6 @@ package dev.gnacho.netgrip.domain.traffic
 import dev.gnacho.netgrip.data.dto.ClientLimitDto
 import dev.gnacho.netgrip.data.dto.ClientLimitEntryDto
 import dev.gnacho.netgrip.i18n.I18n
-import dev.gnacho.netgrip.i18n.Lang
 import kotlin.math.roundToLong
 import dev.gnacho.netgrip.i18n.tr
 
@@ -78,7 +77,7 @@ object PolicyRules {
         return if (rounded == rounded.toLong().toDouble()) {
             rounded.toLong().toString()
         } else {
-            val separator = if (I18n.lang == Lang.EN) "." else ","
+            val separator = if (I18n.lang.decimalComma) "," else "."
             rounded.toString().replace('.', separator[0])
         }
     }
