@@ -44,7 +44,7 @@ fun AppSettingsScreen(
     ) {
         SiteHeader(
             title = tr("Ajustes de la app"),
-            subtitle = tr("Valen para todos los routers de este móvil"),
+            subtitle = null,
             onBack = onBack,
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

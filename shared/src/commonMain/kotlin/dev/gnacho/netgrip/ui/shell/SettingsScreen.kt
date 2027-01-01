@@ -6,6 +6,8 @@ import dev.gnacho.netgrip.domain.update.InstallState
 
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -260,9 +262,7 @@ internal fun AppearanceCard(
     onLanguageChange: (Lang) -> Unit,
 ) {
     NetGripCard(
-        eyebrow = tr("Esta app"),
         title = tr("Apariencia"),
-        subtitle = tr("Tema e idioma"),
         icon = NetGripIcons.Sun,
         iconTone = Tone.VIOLET,
     ) {
@@ -317,13 +317,8 @@ internal fun AppCard(build: AppBuild) {
     val installing = installState
 
     NetGripCard(
-        eyebrow = tr("Acerca de"),
         title = "NetGrip Mobile",
-        subtitle = if (build.known) {
-            tr("Versión instalada y actualizaciones")
-        } else {
-            tr("Versión desconocida")
-        },
+        subtitle = if (build.known) null else tr("Versión desconocida"),
         icon = NetGripIcons.DevicePhone,
         iconTone = Tone.ACCENT,
     ) {
@@ -339,11 +334,8 @@ internal fun AppCard(build: AppBuild) {
         )
         Spacer(Modifier.size(10.dp))
         when (current) {
-            AppUpdateStatus.Idle -> Text(
-                tr("La app no consulta nada por su cuenta: pulsa para preguntar si hay una versión nueva."),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // El boton ya dice que hace; sin estado no hace falta texto (#166).
+            AppUpdateStatus.Idle -> Unit
             AppUpdateStatus.Checking -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
@@ -390,7 +382,7 @@ internal fun AppCard(build: AppBuild) {
         Spacer(Modifier.size(10.dp))
         ToggleRow(
             title = tr("Canal de pruebas"),
-            subtitle = tr("Avisa también de las versiones de prueba. Pueden tener fallos."),
+            subtitle = tr("Versiones de prueba, pueden tener fallos"),
             checked = preReleases,
             onChange = { viewModel.setPreReleases(it) },
             enabled = current !is AppUpdateStatus.Checking,
@@ -2089,7 +2081,7 @@ private fun WriteProtectionCard(session: SessionViewModel) {
         }
         Spacer(Modifier.size(10.dp))
         Text(
-            tr("La protección con el bloqueo del móvil vale para todos los routers y se cambia en Ajustes de la app."),
+            tr("El bloqueo del móvil está en Ajustes de la app."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -2107,17 +2099,16 @@ internal fun PhoneLockCard(session: SessionViewModel) {
     val lock = session.lockAvailable
     val protecting = session.protectionWanted && lock
     NetGripCard(
-        eyebrow = tr("Seguridad"),
         title = tr("Bloqueo del móvil"),
         icon = NetGripIcons.Shield,
         iconTone = if (protecting) Tone.SUCCESS else Tone.WARN,
     ) {
         ToggleRow(
-            title = tr("Proteger los cambios con el bloqueo del móvil (recomendado)"),
+            title = tr("Pedirlo antes de cambiar un router"),
             subtitle = if (lock) {
-                tr("Pide la huella, la cara o el PIN del móvil antes de cambiar el router. Vale 5 minutos o hasta salir de la app.")
+                tr("Huella, cara o PIN. Vale 5 minutos.")
             } else {
-                tr("Este móvil no tiene bloqueo de pantalla, así que los cambios no piden nada. Pon un PIN, patrón o huella en los ajustes del sistema para activarla.")
+                tr("Este móvil no tiene bloqueo de pantalla. Ponlo en los ajustes del sistema.")
             },
             checked = protecting,
             onChange = session::setWriteProtection,
@@ -2141,19 +2132,32 @@ internal fun PhoneLockCard(session: SessionViewModel) {
 /** Lleva a los ajustes de la app desde los de un router (#162). */
 @Composable
 private fun AppSettingsLinkCard(onOpen: () -> Unit) {
-    NetGripCard(
-        eyebrow = tr("Esta app"),
-        title = tr("Ajustes de la app"),
-        subtitle = tr("Tema, idioma, actualizaciones y bloqueo del móvil"),
-        icon = NetGripIcons.Settings,
-        iconTone = Tone.VIOLET,
+    // Una fila pulsable, sin boton que repita el titulo (#166).
+    Surface(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        OutlinedButton(
-            onClick = onOpen,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(tr("Abrir ajustes de la app"))
+            IconTile(NetGripIcons.Settings, Tone.VIOLET)
+            Text(
+                tr("Ajustes de la app"),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                NetGripIcons.ChevronRight,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
