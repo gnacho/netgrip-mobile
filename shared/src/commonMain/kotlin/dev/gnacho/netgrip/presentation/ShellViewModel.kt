@@ -871,7 +871,7 @@ class ShellViewModel(
                         error = readError,
                     )
                 }
-                else -> confirmFeedback(pending.origin, error = failWith(result))
+                else -> confirmNotAnswered(pending, result)
             }
         }
     }
@@ -896,7 +896,7 @@ class ShellViewModel(
                         error = readError,
                     )
                 }
-                else -> confirmFeedback(pending.origin, error = failWith(result))
+                else -> confirmNotAnswered(pending, result)
             }
         }
     }
@@ -906,6 +906,20 @@ class ShellViewModel(
         ConfirmOrigin.WIFI -> reloadWifi()
         ConfirmOrigin.CHANGES -> reloadChanges()
         ConfirmOrigin.REMOTE -> reloadRemoteExposure()
+    }
+
+    /**
+     * La respuesta no llego o fue un error. Mientras el router siga
+     * esperando se devuelve la tarjeta para poder reintentar: sin ella, el
+     * cambio se desharia solo. Un 404 dice que ya no hay nada pendiente.
+     */
+    private fun confirmNotAnswered(pending: PendingConfirm, result: ApiResult<*>) {
+        val gone = result is ApiResult.HttpError && result.code == 404
+        if (!gone && _confirm.value == null) {
+            _confirm.value = pending
+            startConfirmTicker()
+        }
+        confirmFeedback(pending.origin, error = failWith(result))
     }
 
     private fun confirmFeedback(
