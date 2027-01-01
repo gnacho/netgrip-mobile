@@ -31,6 +31,7 @@ import dev.gnacho.netgrip.ui.common.LoadingBox
 import dev.gnacho.netgrip.ui.shell.LocalAppInstaller
 import dev.gnacho.netgrip.ui.shell.LocalUpdateChannel
 import dev.gnacho.netgrip.presentation.StoredUpdateChannel
+import dev.gnacho.netgrip.ui.shell.AppSettingsScreen
 import dev.gnacho.netgrip.ui.shell.ShellScreen
 import dev.gnacho.netgrip.domain.update.AppInstaller
 import androidx.compose.runtime.CompositionLocalProvider
@@ -191,6 +192,23 @@ fun App(
             )
             }
         }
+        level is SiteLevel.AppSettings -> NetGripTheme(darkTheme = dark) {
+            platformBackHandler(true) { level = SiteLevel.Networks }
+            CompositionLocalProvider(
+                LocalAppInstaller provides appInstaller,
+                LocalUpdateChannel provides updateChannel,
+            ) {
+                AppSettingsScreen(
+                    session = sessionViewModel,
+                    themeMode = themeController.mode,
+                    onThemeModeChange = { themeController.set(it) },
+                    language = language,
+                    onLanguageChange = { languageController.set(it) },
+                    appBuild = appBuild,
+                    onBack = { level = SiteLevel.Networks },
+                )
+            }
+        }
         level is SiteLevel.Devices -> NetGripTheme(darkTheme = dark) {
             platformBackHandler(true) { level = SiteLevel.Networks }
             val networkId = (level as SiteLevel.Devices).networkId
@@ -205,6 +223,7 @@ fun App(
             NetworksListScreen(
                 viewModel = sessionViewModel,
                 onOpen = { network -> level = SiteLevel.Devices(network.id) },
+                onOpenAppSettings = { level = SiteLevel.AppSettings },
             )
         }
     }

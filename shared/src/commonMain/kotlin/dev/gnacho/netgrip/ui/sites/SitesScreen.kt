@@ -74,6 +74,8 @@ sealed interface SiteLevel {
     data object Networks : SiteLevel
     data class Devices(val networkId: String) : SiteLevel
     data object Device : SiteLevel
+    /** Ajustes de la app abiertos desde la lista de redes (#162). */
+    data object AppSettings : SiteLevel
 }
 
 /** Primer nivel: todas las redes guardadas. */
@@ -81,6 +83,7 @@ sealed interface SiteLevel {
 fun NetworksListScreen(
     viewModel: SessionViewModel,
     onOpen: (SavedNetwork) -> Unit,
+    onOpenAppSettings: () -> Unit = {},
 ) {
     val sites = viewModel.sites
     var creating by remember { mutableStateOf(false) }
@@ -109,6 +112,14 @@ fun NetworksListScreen(
             },
             onBack = null,
         ) {
+            IconButton(onClick = onOpenAppSettings) {
+                Icon(
+                    NetGripIcons.Settings,
+                    contentDescription = tr("Ajustes de la app"),
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
             IconButton(onClick = { creating = true }) {
                 Icon(
                     NetGripIcons.Plus,
@@ -389,7 +400,7 @@ private data class CertificatePrompt(
 )
 
 @Composable
-private fun SiteHeader(
+internal fun SiteHeader(
     title: String,
     subtitle: String?,
     onBack: (() -> Unit)?,

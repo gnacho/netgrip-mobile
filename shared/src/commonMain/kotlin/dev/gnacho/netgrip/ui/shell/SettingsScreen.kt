@@ -116,11 +116,7 @@ fun SettingsScreen(
     session: SessionViewModel,
     baseUrl: String?,
     onLogout: () -> Unit,
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
-    onThemeModeChange: (ThemeMode) -> Unit = {},
-    language: Lang = Lang.ES,
-    onLanguageChange: (Lang) -> Unit = {},
-    appBuild: AppBuild = AppBuild.UNKNOWN,
+    onOpenAppSettings: () -> Unit = {},
 ) {
     val state by viewModel.settings.collectAsState()
     val confirmWindow by viewModel.confirmWindow.collectAsState()
@@ -164,8 +160,7 @@ fun SettingsScreen(
                     )
                 }
             }
-            item { AppearanceCard(themeMode, onThemeModeChange, language, onLanguageChange) }
-            item { AppCard(appBuild) }
+            item { AppSettingsLinkCard(onOpenAppSettings) }
             item { DeviceCard(state.board) }
             item { AppDeviceCard(session, baseUrl) }
             item { WriteProtectionCard(session) }
@@ -257,7 +252,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun AppearanceCard(
+internal fun AppearanceCard(
     themeMode: ThemeMode,
     onChange: (ThemeMode) -> Unit,
     language: Lang,
@@ -301,7 +296,7 @@ private fun AppearanceCard(
  * la decide quien tiene el movil en la mano.
  */
 @Composable
-private fun AppCard(build: AppBuild) {
+internal fun AppCard(build: AppBuild) {
     val uriHandler = LocalUriHandler.current
     // En el ViewModelStore y no con remember: la tarjeta vive en un
     // LazyColumn y sale de la composicion al desplazarse, lo que perdia el
@@ -2090,6 +2085,30 @@ private fun WriteProtectionCard(session: SessionViewModel) {
             DeviceAccess.NONE -> Unit
         }
         Spacer(Modifier.size(10.dp))
+        Text(
+            tr("La protección con el bloqueo del móvil vale para todos los routers y se cambia en Ajustes de la app."),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * Proteger los cambios con el bloqueo del movil (#162). Vale para todos los
+ * routers guardados: al cambiarlo se mueven los tokens de todos de almacen,
+ * asi que vive en los ajustes de la app y no en los de un router.
+ */
+@Composable
+internal fun PhoneLockCard(session: SessionViewModel) {
+    LaunchedEffect(Unit) { session.refreshAccess() }
+    val lock = session.lockAvailable
+    val protecting = session.protectionWanted && lock
+    NetGripCard(
+        eyebrow = tr("Seguridad"),
+        title = tr("Bloqueo del móvil"),
+        icon = NetGripIcons.Shield,
+        iconTone = if (protecting) Tone.SUCCESS else Tone.WARN,
+    ) {
         ToggleRow(
             title = tr("Proteger los cambios con el bloqueo del móvil (recomendado)"),
             subtitle = if (lock) {
@@ -2112,6 +2131,26 @@ private fun WriteProtectionCard(session: SessionViewModel) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+/** Lleva a los ajustes de la app desde los de un router (#162). */
+@Composable
+private fun AppSettingsLinkCard(onOpen: () -> Unit) {
+    NetGripCard(
+        eyebrow = tr("Esta app"),
+        title = tr("Ajustes de la app"),
+        subtitle = tr("Tema, idioma, actualizaciones y bloqueo del móvil"),
+        icon = NetGripIcons.Settings,
+        iconTone = Tone.VIOLET,
+    ) {
+        OutlinedButton(
+            onClick = onOpen,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Text(tr("Abrir ajustes de la app"))
         }
     }
 }
