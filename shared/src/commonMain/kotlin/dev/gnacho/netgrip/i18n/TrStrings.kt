@@ -1484,6 +1484,7 @@ internal val TrStrings: Map<String, String> = mapOf(
     "Se guarda en el router: lo verán el panel, la flota y otros móviles. El hostname no cambia." to "Yönlendiricide kaydedilir: panel, filo ve diğer telefonlar görür. Ana makine adı değişmez.",
     "Restablecer al hostname" to "Ana makine adına sıfırla",
     "Restablecer al hostname ({0})" to "Ana makine adına sıfırla ({0})",
+    "Este router necesita una versión más nueva de NetGrip para comparar la copia." to "Bu yönlendiricinin kopyayı karşılaştırması için daha yeni bir NetGrip gerekiyor.",
     "Este router necesita una versión más nueva de NetGrip para guardar el nombre. No se ha cambiado nada." to "Bu yönlendiricinin adı saklaması için daha yeni bir NetGrip gerekiyor. Hiçbir şey değiştirilmedi.",
     "Abre el dispositivo para cambiarle el nombre." to "Yeniden adlandırmak için cihazı açın.",
     "No hay sesión abierta con el router." to "Yönlendiriciyle açık oturum yok.",

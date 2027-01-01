@@ -1484,6 +1484,7 @@ internal val PtStrings: Map<String, String> = mapOf(
     "Se guarda en el router: lo verán el panel, la flota y otros móviles. El hostname no cambia." to "Fica guardado no router: vão vê-lo o painel, a frota e outros telemóveis. O hostname não muda.",
     "Restablecer al hostname" to "Repor o hostname",
     "Restablecer al hostname ({0})" to "Repor o hostname ({0})",
+    "Este router necesita una versión más nueva de NetGrip para comparar la copia." to "Este router precisa de uma versão mais recente do NetGrip para comparar a cópia.",
     "Este router necesita una versión más nueva de NetGrip para guardar el nombre. No se ha cambiado nada." to "Este router precisa de uma versão mais recente do NetGrip para guardar o nome. Nada foi alterado.",
     "Abre el dispositivo para cambiarle el nombre." to "Abre o dispositivo para lhe mudar o nome.",
     "No hay sesión abierta con el router." to "Não há sessão aberta com o router.",

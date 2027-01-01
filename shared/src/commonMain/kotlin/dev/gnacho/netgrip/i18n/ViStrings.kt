@@ -1484,6 +1484,7 @@ internal val ViStrings: Map<String, String> = mapOf(
     "Se guarda en el router: lo verán el panel, la flota y otros móviles. El hostname no cambia." to "Được lưu trên router: bảng điều khiển, cụm thiết bị và các điện thoại khác sẽ thấy. Tên máy không đổi.",
     "Restablecer al hostname" to "Đặt lại theo tên máy",
     "Restablecer al hostname ({0})" to "Đặt lại theo tên máy ({0})",
+    "Este router necesita una versión más nueva de NetGrip para comparar la copia." to "Router này cần NetGrip mới hơn để so sánh bản sao.",
     "Este router necesita una versión más nueva de NetGrip para guardar el nombre. No se ha cambiado nada." to "Router này cần NetGrip mới hơn để lưu tên. Chưa thay đổi gì.",
     "Abre el dispositivo para cambiarle el nombre." to "Mở thiết bị để đổi tên.",
     "No hay sesión abierta con el router." to "Không có phiên đang mở với router.",

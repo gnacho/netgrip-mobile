@@ -2098,27 +2098,24 @@ class ShellViewModel(
     }
 
     /**
-     * Diff contra lo que hay ahora: se guarda una copia temporal, se compara
-     * la elegida con ella y se borra la temporal. La temporal solo existe para
-     * tener con que comparar, porque el panel difea dos copias, no una copia
-     * contra el estado vivo.
+     * Diff contra lo que hay ahora. No se guarda una copia temporal para
+     * comparar: el router conserva dos y la nueva echaria a la mas antigua.
+     * Un panel que no sabe comparar con lo actual contesta 400.
      */
     fun showSnapshotDiff(id: String) {
         if (_snapshots.value.diffBusy) return
         viewModelScope.launch {
             _snapshots.update { it.copy(diffBusy = true, diffFor = id, diff = null, actionError = null) }
-            val temporary = api.createSnapshot()
-            if (temporary !is ApiResult.Ok) {
-                _snapshots.update { it.copy(diffBusy = false, actionError = failWith(temporary)) }
-                return@launch
-            }
-            val tempId = temporary.value.id
-            val diff = api.diffSnapshots(id, tempId)
-            // La copia temporal no debe quedarse en la lista del router.
-            api.deleteSnapshot(tempId)
-            when (diff) {
+            when (val diff = api.diffSnapshotWithCurrent(id)) {
                 is ApiResult.Ok -> _snapshots.update { it.copy(diffBusy = false, diff = diff.value.diffs) }
-                else -> _snapshots.update { it.copy(diffBusy = false, actionError = failWith(diff)) }
+                else -> {
+                    val error = if (diff is ApiResult.HttpError && diff.code == 400) {
+                        tr("Este router necesita una versión más nueva de NetGrip para comparar la copia.")
+                    } else {
+                        failWith(diff)
+                    }
+                    _snapshots.update { it.copy(diffBusy = false, actionError = error) }
+                }
             }
         }
     }

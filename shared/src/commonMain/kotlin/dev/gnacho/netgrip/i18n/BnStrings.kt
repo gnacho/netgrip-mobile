@@ -1484,6 +1484,7 @@ internal val BnStrings: Map<String, String> = mapOf(
     "Se guarda en el router: lo verán el panel, la flota y otros móviles. El hostname no cambia." to "রাউটারে সংরক্ষিত: প্যানেল, ফ্লিট ও অন্য ফোন এটি দেখবে। হোস্টনাম বদলায় না।",
     "Restablecer al hostname" to "হোস্টনামে রিসেট করুন",
     "Restablecer al hostname ({0})" to "হোস্টনামে রিসেট করুন ({0})",
+    "Este router necesita una versión más nueva de NetGrip para comparar la copia." to "কপিটি তুলনা করতে এই রাউটারে নতুন NetGrip দরকার।",
     "Este router necesita una versión más nueva de NetGrip para guardar el nombre. No se ha cambiado nada." to "নাম সংরক্ষণ করতে এই রাউটারে নতুন NetGrip দরকার। কিছুই বদলানো হয়নি।",
     "Abre el dispositivo para cambiarle el nombre." to "নাম বদলাতে ডিভাইসটি খুলুন।",
     "No hay sesión abierta con el router." to "রাউটারের সাথে কোনো খোলা সেশন নেই।",

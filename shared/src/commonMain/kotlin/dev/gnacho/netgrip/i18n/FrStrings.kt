@@ -1484,6 +1484,7 @@ internal val FrStrings: Map<String, String> = mapOf(
     "Se guarda en el router: lo verán el panel, la flota y otros móviles. El hostname no cambia." to "Enregistré sur le routeur : le panneau, le parc et les autres téléphones le verront. Le nom d'hôte ne change pas.",
     "Restablecer al hostname" to "Revenir au nom d'hôte",
     "Restablecer al hostname ({0})" to "Revenir au nom d'hôte ({0})",
+    "Este router necesita una versión más nueva de NetGrip para comparar la copia." to "Ce routeur nécessite un NetGrip plus récent pour comparer la copie.",
     "Este router necesita una versión más nueva de NetGrip para guardar el nombre. No se ha cambiado nada." to "Ce routeur nécessite un NetGrip plus récent pour enregistrer le nom. Rien n'a été modifié.",
     "Abre el dispositivo para cambiarle el nombre." to "Ouvrez l'appareil pour le renommer.",
     "No hay sesión abierta con el router." to "Il n'y a aucune session ouverte avec le routeur.",

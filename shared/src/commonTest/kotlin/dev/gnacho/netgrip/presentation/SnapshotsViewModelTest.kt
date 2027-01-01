@@ -34,12 +34,12 @@ private const val SNAPSHOTS_JSON = """{"snapshots":[
 private const val DIFF_JSON = """{"diffs":[{"config":"network","before":"config interface 'lan'\n\toption ipaddr '192.168.1.1'",
  "after":"config interface 'lan'\n\toption ipaddr '192.168.1.2'"}]}"""
 
-/** Copias: crear, diff temporal contra lo actual, restaurar y borrar. */
+/** Copias: crear, diff contra lo actual, restaurar y borrar. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SnapshotsViewModelTest {
 
     @Test
-    fun laListaSeLeeYElDiffCreaUnaCopiaTemporalQueLuegoBorra() = runSnapTest { probe, viewModel ->
+    fun compararNoGuardaNiBorraCopias() = runSnapTest { probe, viewModel ->
         viewModel.loadSnapshots()
         probe.pump()
         assertEquals(2, viewModel.snapshots.value.snapshots.size)
@@ -47,27 +47,39 @@ class SnapshotsViewModelTest {
         viewModel.showSnapshotDiff("20261126-120000")
         probe.pump()
 
-        assertEquals(1, probe.calls.count { it.path == "/api/config/snapshot" && it.method == "POST" })
+        assertEquals(0, probe.calls.count { it.path == "/api/config/snapshot" })
         val diff = probe.calls.first { it.path == "/api/config/diff" }
-        assertTrue(diff.query.contains("from=20261126-120000"))
-        assertTrue(diff.query.contains("to=20261126-120001"))
-        assertEquals(1, probe.calls.count { it.path == "/api/config/snapshot" && it.method == "DELETE" })
+        assertEquals("from=20261126-120000&to=current", diff.query)
         assertEquals(1, viewModel.snapshots.value.diff?.size)
         assertEquals("network", viewModel.snapshots.value.diff?.first()?.config)
         assertFalse(viewModel.snapshots.value.diffBusy)
     }
 
     @Test
-    fun siElDiffFallaLaCopiaTemporalSeBorraIgual() = runSnapTest(diffStatus = HttpStatusCode.BadGateway) { probe, viewModel ->
+    fun siElDiffFallaSeAvisa() = runSnapTest(diffStatus = HttpStatusCode.BadGateway) { probe, viewModel ->
         viewModel.loadSnapshots()
         probe.pump()
 
         viewModel.showSnapshotDiff("20261126-120000")
         probe.pump()
 
-        assertEquals(1, probe.calls.count { it.path == "/api/config/snapshot" && it.method == "DELETE" })
         assertNull(viewModel.snapshots.value.diff)
         assertTrue(viewModel.snapshots.value.actionError != null)
+    }
+
+    @Test
+    fun unPanelAntiguoPideActualizarParaComparar() = runSnapTest(diffStatus = HttpStatusCode.BadRequest) { probe, viewModel ->
+        viewModel.loadSnapshots()
+        probe.pump()
+
+        viewModel.showSnapshotDiff("20261126-120000")
+        probe.pump()
+
+        assertEquals(
+            "Este router necesita una versión más nueva de NetGrip para comparar la copia.",
+            viewModel.snapshots.value.actionError,
+        )
+        assertFalse(viewModel.snapshots.value.diffBusy)
     }
 
     @Test
