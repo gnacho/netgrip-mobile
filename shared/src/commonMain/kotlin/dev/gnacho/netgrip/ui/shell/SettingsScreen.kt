@@ -1197,6 +1197,9 @@ private fun FirmwareCard(
 
 @Composable
 private fun ConnectionCard(baseUrl: String?, onLogout: () -> Unit) {
+    // Cerrar sesion revoca el token de este movil en el router: no es un
+    // "salir" inocuo, asi que dice lo que hace antes (#168).
+    var confirm by remember { mutableStateOf(false) }
     NetGripCard(
         eyebrow = tr("Sesión"),
         title = tr("Conexión"),
@@ -1206,7 +1209,7 @@ private fun ConnectionCard(baseUrl: String?, onLogout: () -> Unit) {
         InfoRow(tr("Dirección"), baseUrl?.takeIf { it.isNotBlank() } ?: tr("Sin dato"), mono = true)
         Spacer(Modifier.size(8.dp))
         OutlinedButton(
-            onClick = onLogout,
+            onClick = { confirm = true },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
         ) {
@@ -1214,6 +1217,28 @@ private fun ConnectionCard(baseUrl: String?, onLogout: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             Text(tr("Cerrar sesión"))
         }
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            icon = { IconTile(NetGripIcons.Logout, Tone.WARN) },
+            title = { Text(tr("¿Cerrar sesión en este router?")) },
+            text = {
+                Text(
+                    tr("Este móvil deja de estar emparejado con el router. Para volver a entrar te pedirá la contraseña."),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    confirm = false
+                    onLogout()
+                }) { Text(tr("Cerrar sesión")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = false }) { Text(tr("Cancelar")) }
+            },
+        )
     }
 }
 
