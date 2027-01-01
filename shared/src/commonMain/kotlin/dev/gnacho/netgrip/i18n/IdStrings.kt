@@ -1362,6 +1362,8 @@ internal val IdStrings: Map<String, String> = mapOf(
     "Sesión con contraseña: el router la cierra a las 12 horas. Al volver a entrar, la app la cambia por tokens que no caducan si el router los admite." to "Sesi kata sandi: router menutupnya setelah 12 jam. Saat Anda masuk lagi, aplikasi menggantinya dengan token yang tidak kedaluwarsa jika router mendukungnya.",
     "Token de propietario de un enlace. Se pasará al almacén protegido en la próxima conexión." to "Token pemilik dari tautan. Dipindahkan ke penyimpanan terlindungi pada koneksi berikutnya.",
     "Usa la huella, la cara o el PIN del móvil para cambiar el router" to "Gunakan sidik jari, wajah, atau PIN ponsel untuk mengubah router",
+    "Confirmar para seguir conectado a este router" to "Konfirmasi untuk tetap terhubung ke router ini",
+    "El router no aceptó el acceso de lectura de este móvil." to "Router tidak menerima akses baca dari ponsel ini.",
     " (este router)" to " (router ini)",
     "{0} entrega la flota a {1}: sus routers y las contraseñas que guarda. Desde ahora las actualizaciones, reinicios y altas se hacen desde {1}." to "{0} menyerahkan armada ke {1}: routernya dan kata sandi yang disimpannya. Mulai sekarang pembaruan, mulai ulang, dan penambahan dilakukan dari {1}.",
     "{0} es ahora el maestro de la flota." to "{0} kini menjadi pengelola armada.",

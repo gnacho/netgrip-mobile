@@ -1362,6 +1362,8 @@ internal val DeStrings: Map<String, String> = mapOf(
     "Sesión con contraseña: el router la cierra a las 12 horas. Al volver a entrar, la app la cambia por tokens que no caducan si el router los admite." to "Passwortsitzung: Der Router beendet sie nach 12 Stunden. Bei der nächsten Anmeldung tauscht die App sie gegen Tokens ohne Ablauf, wenn der Router das unterstützt.",
     "Token de propietario de un enlace. Se pasará al almacén protegido en la próxima conexión." to "Owner-Token aus einem Link. Wird bei der nächsten Verbindung in den geschützten Speicher verschoben.",
     "Usa la huella, la cara o el PIN del móvil para cambiar el router" to "Fingerabdruck, Gesicht oder PIN des Handys zum Ändern des Routers nutzen",
+    "Confirmar para seguir conectado a este router" to "Bestätigen, um mit diesem Router verbunden zu bleiben",
+    "El router no aceptó el acceso de lectura de este móvil." to "Der Router hat den Lesezugriff dieses Handys nicht akzeptiert.",
     " (este router)" to " (dieser Router)",
     "{0} entrega la flota a {1}: sus routers y las contraseñas que guarda. Desde ahora las actualizaciones, reinicios y altas se hacen desde {1}." to "{0} übergibt die Flotte an {1}: seine Router und die Passwörter, die er hält. Ab jetzt laufen Updates, Neustarts und Neuzugänge über {1}.",
     "{0} es ahora el maestro de la flota." to "{0} ist jetzt der Flottenmanager.",

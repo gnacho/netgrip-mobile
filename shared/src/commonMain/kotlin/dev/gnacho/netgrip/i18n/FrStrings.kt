@@ -1362,6 +1362,8 @@ internal val FrStrings: Map<String, String> = mapOf(
     "Sesión con contraseña: el router la cierra a las 12 horas. Al volver a entrar, la app la cambia por tokens que no caducan si el router los admite." to "Session par mot de passe : le routeur la ferme au bout de 12 heures. À la reconnexion, l'app la remplace par des jetons qui n'expirent pas si le routeur les prend en charge.",
     "Token de propietario de un enlace. Se pasará al almacén protegido en la próxima conexión." to "Jeton propriétaire issu d'un lien. Il passe dans le stockage protégé à la prochaine connexion.",
     "Usa la huella, la cara o el PIN del móvil para cambiar el router" to "Utiliser l'empreinte, le visage ou le PIN du téléphone pour modifier le routeur",
+    "Confirmar para seguir conectado a este router" to "Confirmer pour rester connecté à ce routeur",
+    "El router no aceptó el acceso de lectura de este móvil." to "Le routeur n'a pas accepté l'accès en lecture de ce téléphone.",
     " (este router)" to " (ce routeur)",
     "{0} entrega la flota a {1}: sus routers y las contraseñas que guarda. Desde ahora las actualizaciones, reinicios y altas se hacen desde {1}." to "{0} transmet le parc à {1} : ses routeurs et les mots de passe qu'il conserve. Désormais, mises à jour, redémarrages et ajouts se font depuis {1}.",
     "{0} es ahora el maestro de la flota." to "{0} est désormais le gestionnaire du parc.",

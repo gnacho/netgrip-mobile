@@ -142,7 +142,10 @@ fun ShellScreen(
     var appSettings by remember { mutableStateOf(false) }
 
     LaunchedEffect(sessionExpired) {
-        if (sessionExpired) sessionViewModel.onSessionExpired()
+        if (sessionExpired) {
+            viewModel.sessionExpiredHandled()
+            sessionViewModel.onSessionExpired()
+        }
     }
 
     LaunchedEffect(passwordChanged) {

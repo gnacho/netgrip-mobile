@@ -546,6 +546,14 @@ class ShellViewModel(
     private val _sessionExpired = MutableStateFlow(false)
     val sessionExpired: StateFlow<Boolean> = _sessionExpired.asStateFlow()
 
+    /**
+     * El 401 ya se ha pasado a recomprobar: si la sesion sigue valiendo, el
+     * siguiente 401 tiene que volver a avisar (#170).
+     */
+    fun sessionExpiredHandled() {
+        _sessionExpired.value = false
+    }
+
     /** La contrasena cambio: todas las sesiones murieron y toca reentrar. */
     private val _passwordChanged = MutableStateFlow(false)
     val passwordChanged: StateFlow<Boolean> = _passwordChanged.asStateFlow()

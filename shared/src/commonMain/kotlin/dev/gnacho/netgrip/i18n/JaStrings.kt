@@ -1362,6 +1362,8 @@ internal val JaStrings: Map<String, String> = mapOf(
     "Sesión con contraseña: el router la cierra a las 12 horas. Al volver a entrar, la app la cambia por tokens que no caducan si el router los admite." to "パスワードのセッション: ルーターは 12 時間後に閉じます。再度サインインすると、ルーターが対応していれば、アプリは期限のないトークンに切り替えます。",
     "Token de propietario de un enlace. Se pasará al almacén protegido en la próxima conexión." to "リンクから得たオーナーのトークンです。次の接続時に保護された保管場所へ移ります。",
     "Usa la huella, la cara o el PIN del móvil para cambiar el router" to "ルーターの変更にスマートフォンの指紋、顔、PIN を使う",
+    "Confirmar para seguir conectado a este router" to "このルーターへの接続を維持するには確認してください",
+    "El router no aceptó el acceso de lectura de este móvil." to "ルーターがこのスマートフォンの読み取りアクセスを受け付けませんでした。",
     " (este router)" to " (このルーター)",
     "{0} entrega la flota a {1}: sus routers y las contraseñas que guarda. Desde ahora las actualizaciones, reinicios y altas se hacen desde {1}." to "{0} は機器群を {1} に引き渡します: ルーターと保持しているパスワードです。今後、更新、再起動、追加は {1} から行います。",
     "{0} es ahora el maestro de la flota." to "{0} が機器群マネージャーになりました。",

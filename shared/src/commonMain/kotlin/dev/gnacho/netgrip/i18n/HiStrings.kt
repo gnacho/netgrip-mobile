@@ -1362,6 +1362,8 @@ internal val HiStrings: Map<String, String> = mapOf(
     "Sesión con contraseña: el router la cierra a las 12 horas. Al volver a entrar, la app la cambia por tokens que no caducan si el router los admite." to "पासवर्ड सेशन: राउटर इसे 12 घंटे बाद बंद कर देता है। फिर से साइन इन करने पर, राउटर समर्थन करे तो ऐप इसे कभी न खत्म होने वाले टोकन से बदल देता है।",
     "Token de propietario de un enlace. Se pasará al almacén protegido en la próxima conexión." to "लिंक से मिला ओनर टोकन। अगले कनेक्शन पर यह सुरक्षित स्टोर में चला जाता है।",
     "Usa la huella, la cara o el PIN del móvil para cambiar el router" to "राउटर बदलने के लिए फ़ोन का फ़िंगरप्रिंट, चेहरा या PIN इस्तेमाल करें",
+    "Confirmar para seguir conectado a este router" to "इस राउटर से जुड़े रहने के लिए पुष्टि करें",
+    "El router no aceptó el acceso de lectura de este móvil." to "राउटर ने इस फ़ोन की पढ़ने की पहुँच स्वीकार नहीं की।",
     " (este router)" to " (यह राउटर)",
     "{0} entrega la flota a {1}: sus routers y las contraseñas que guarda. Desde ahora las actualizaciones, reinicios y altas se hacen desde {1}." to "{0} फ़्लीट {1} को सौंपता है: उसके राउटर और उसके रखे पासवर्ड। अब से अपडेट, रीबूट और जोड़ना {1} से होगा।",
     "{0} es ahora el maestro de la flota." to "{0} अब फ़्लीट मैनेजर है।",

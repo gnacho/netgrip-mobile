@@ -1362,6 +1362,8 @@ internal val KoStrings: Map<String, String> = mapOf(
     "Sesión con contraseña: el router la cierra a las 12 horas. Al volver a entrar, la app la cambia por tokens que no caducan si el router los admite." to "비밀번호 세션: 라우터가 12시간 후 종료합니다. 다시 로그인하면 라우터가 지원하는 경우 앱이 만료되지 않는 토큰으로 바꿉니다.",
     "Token de propietario de un enlace. Se pasará al almacén protegido en la próxima conexión." to "링크로 받은 소유자 토큰입니다. 다음 연결 때 보호된 저장소로 옮겨집니다.",
     "Usa la huella, la cara o el PIN del móvil para cambiar el router" to "휴대폰 지문, 얼굴 또는 PIN으로 라우터 변경",
+    "Confirmar para seguir conectado a este router" to "이 라우터에 계속 연결하려면 확인하세요",
+    "El router no aceptó el acceso de lectura de este móvil." to "라우터가 이 휴대폰의 읽기 접근을 허용하지 않았습니다.",
     " (este router)" to " (이 라우터)",
     "{0} entrega la flota a {1}: sus routers y las contraseñas que guarda. Desde ahora las actualizaciones, reinicios y altas se hacen desde {1}." to "{0}이(가) 장비 그룹을 {1}에 넘깁니다. 라우터와 보관 중인 비밀번호도 함께 넘깁니다. 이제부터 업데이트, 재부팅, 추가는 {1}에서 합니다.",
     "{0} es ahora el maestro de la flota." to "이제 {0}이(가) 그룹 관리자입니다.",

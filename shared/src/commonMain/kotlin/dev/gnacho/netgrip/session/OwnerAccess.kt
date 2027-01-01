@@ -64,6 +64,15 @@ sealed interface ProtectionChange {
     data class Failed(val message: String) : ProtectionChange
 }
 
+/** Para que se pide el bloqueo del movil. */
+enum class UnlockPurpose {
+    /** Un cambio en el router. */
+    WRITE,
+
+    /** Probar el token owner porque el router rechazo el viewer (#170). */
+    KEEP_SESSION,
+}
+
 /**
  * El token de propietario de cada router y quien puede usarlo.
  *
@@ -207,7 +216,15 @@ class OwnerAccess(
         return nowMillis() - at < unlockWindowMillis
     }
 
-    suspend fun ownerToken(deviceId: String, interactive: Boolean): WriteGrant = mutex.withLock {
+    /**
+     * [purpose] elige el texto del bloqueo: una escritura o la recomprobacion
+     * de la sesion tras un 401 ([UnlockPurpose.KEEP_SESSION], #170).
+     */
+    suspend fun ownerToken(
+        deviceId: String,
+        interactive: Boolean,
+        purpose: UnlockPurpose = UnlockPurpose.WRITE,
+    ): WriteGrant = mutex.withLock {
         storage.read(plainKey(deviceId))?.let { plain ->
             if (!protectionActive()) return@withLock WriteGrant.Token(plain)
             // La proteccion se activo despues de guardarlo: se mueve ahora.
@@ -217,7 +234,7 @@ class OwnerAccess(
         if (!vault.contains(vaultKey(deviceId))) return@withLock WriteGrant.Missing
         if (!unlockedRecently()) {
             if (!interactive) return@withLock WriteGrant.Cancelled
-            unlockGrant(requestUnlock())?.let { return@withLock it }
+            unlockGrant(requestUnlock(purpose))?.let { return@withLock it }
         }
         when (val read = vault.read(vaultKey(deviceId))) {
             is VaultRead.Value -> WriteGrant.Token(read.value)
@@ -228,7 +245,7 @@ class OwnerAccess(
                 // de la app se pide otra vez, una sola.
                 unlockedAt = null
                 if (!interactive) return@withLock WriteGrant.Cancelled
-                unlockGrant(requestUnlock())?.let { return@withLock it }
+                unlockGrant(requestUnlock(purpose))?.let { return@withLock it }
                 when (val again = vault.read(vaultKey(deviceId))) {
                     is VaultRead.Value -> WriteGrant.Token(again.value)
                     VaultRead.Invalidated -> invalidated(deviceId)
@@ -301,14 +318,20 @@ class OwnerAccess(
         return WriteGrant.Refused(tr("La clave de los cambios ya no vale (cambió el bloqueo del móvil). Vuelve a entrar en el router con la contraseña."))
     }
 
-    private suspend fun requestUnlock(): UnlockResult {
+    private suspend fun requestUnlock(purpose: UnlockPurpose = UnlockPurpose.WRITE): UnlockResult {
         val current = unlocker ?: return UnlockResult.Failed(tr("No se puede pedir el bloqueo del móvil ahora mismo"))
         authenticating = true
         val result = try {
-            current.unlock(
-                tr("Confirmar el cambio"),
-                tr("Usa la huella, la cara o el PIN del móvil para cambiar el router"),
-            )
+            when (purpose) {
+                UnlockPurpose.WRITE -> current.unlock(
+                    tr("Confirmar el cambio"),
+                    tr("Usa la huella, la cara o el PIN del móvil para cambiar el router"),
+                )
+                UnlockPurpose.KEEP_SESSION -> current.unlock(
+                    tr("Confirmar para seguir conectado a este router"),
+                    tr("El router no aceptó el acceso de lectura de este móvil."),
+                )
+            }
         } finally {
             authenticating = false
         }

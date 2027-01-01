@@ -455,6 +455,8 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
                                         // los pinta SessionDialogs.
                                         ConnectResult.Unverified -> Unit
                                         ConnectResult.LocalNetworkDenied -> Unit
+                                        // Sin conexion: el aviso queda en siteMessage y tocarlo otra vez reintenta.
+                                        is ConnectResult.Offline -> Unit
                                     }
                                 }
                             },
@@ -538,6 +540,8 @@ fun DeviceSheet(viewModel: SessionViewModel, onDismiss: () -> Unit) {
                         // los pinta SessionDialogs.
                         ConnectResult.Unverified -> Unit
                         ConnectResult.LocalNetworkDenied -> Unit
+                        // Sin conexion: el aviso queda en siteMessage y tocarlo otra vez reintenta.
+                        is ConnectResult.Offline -> Unit
                     }
                 }
             },
@@ -673,6 +677,10 @@ fun DeviceLoginDialog(
                     certificate = result
                 }
                 is ConnectResult.Failure -> {
+                    busy = false
+                    error = result.message
+                }
+                is ConnectResult.Offline -> {
                     busy = false
                     error = result.message
                 }
