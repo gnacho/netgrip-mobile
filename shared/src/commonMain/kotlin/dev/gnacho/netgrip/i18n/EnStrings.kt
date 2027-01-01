@@ -1362,6 +1362,8 @@ internal val EnStrings: Map<String, String> = mapOf(
     "Sesión con contraseña: el router la cierra a las 12 horas. Al volver a entrar, la app la cambia por tokens que no caducan si el router los admite." to "Password session: the router closes it after 12 hours. When you sign in again, the app swaps it for tokens that do not expire if the router supports them.",
     "Token de propietario de un enlace. Se pasará al almacén protegido en la próxima conexión." to "Owner token from a link. It moves to the protected store on the next connection.",
     "Usa la huella, la cara o el PIN del móvil para cambiar el router" to "Use the phone fingerprint, face or PIN to change the router",
+    "Confirmar para seguir conectado a este router" to "Confirm to stay connected to this router",
+    "El router no aceptó el acceso de lectura de este móvil." to "The router did not accept this phone's read access.",
     " (este router)" to " (this router)",
     "{0} entrega la flota a {1}: sus routers y las contraseñas que guarda. Desde ahora las actualizaciones, reinicios y altas se hacen desde {1}." to "{0} hands the fleet over to {1}: its routers and the passwords it keeps. From now on updates, reboots and additions are done from {1}.",
     "{0} es ahora el maestro de la flota." to "{0} is now the fleet manager.",

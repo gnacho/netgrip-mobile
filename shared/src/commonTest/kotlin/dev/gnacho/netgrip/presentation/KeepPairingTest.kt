@@ -61,8 +61,10 @@ private class KeepVault : OwnerVault {
 
 private class KeepUnlocker(var result: UnlockResult = UnlockResult.Ok) : DeviceUnlocker {
     var calls = 0
+    val prompts = mutableListOf<Pair<String, String>>()
     override suspend fun unlock(title: String, subtitle: String): UnlockResult {
         calls++
+        prompts += title to subtitle
         return result
     }
 }
@@ -353,6 +355,27 @@ class KeepPairingTest {
         assertEquals(1, h.unlocker.calls)
         assertNull(h.viewModel.api)
         h.assertPaired()
+    }
+
+    @Test
+    fun theRecheckLockSaysWhyAndWritesKeepTheirOwnText() = runPairing {
+        val h = paired()
+        h.router.tokens.entries.removeAll { it.value.second == "viewer" }
+
+        h.viewModel.onSessionExpired()
+        testScheduler.advanceUntilIdle()
+        assertEquals(
+            listOf("Confirmar para seguir conectado a este router" to "El router no aceptó el acceso de lectura de este móvil."),
+            h.unlocker.prompts,
+        )
+
+        h.viewModel.onAppBackground()
+        assertIs<ApiResult.Ok<*>>(assertNotNull(h.viewModel.api).reboot())
+        assertEquals(
+            "Confirmar el cambio" to "Usa la huella, la cara o el PIN del móvil para cambiar el router",
+            h.unlocker.prompts.last(),
+        )
+        assertEquals(2, h.unlocker.prompts.size)
     }
 
     @Test

@@ -174,7 +174,7 @@ class SessionManager(
         val access = ownerAccess
         var grant = access?.ownerToken(profileName, interactive = false) ?: WriteGrant.Missing
         if (grant == WriteGrant.Cancelled && askUnlock && access != null) {
-            grant = access.ownerToken(profileName, interactive = true)
+            grant = access.ownerToken(profileName, interactive = true, purpose = UnlockPurpose.KEEP_SESSION)
         }
         val owner = when (grant) {
             is WriteGrant.Token -> grant.token

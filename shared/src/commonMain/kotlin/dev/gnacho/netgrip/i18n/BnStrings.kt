@@ -1362,6 +1362,8 @@ internal val BnStrings: Map<String, String> = mapOf(
     "Sesión con contraseña: el router la cierra a las 12 horas. Al volver a entrar, la app la cambia por tokens que no caducan si el router los admite." to "পাসওয়ার্ড সেশন: রাউটার ১২ ঘণ্টা পরে এটি বন্ধ করে। আবার সাইন ইন করলে রাউটার সমর্থন করলে অ্যাপ এটিকে মেয়াদহীন টোকেনে বদলে নেয়।",
     "Token de propietario de un enlace. Se pasará al almacén protegido en la próxima conexión." to "লিংক থেকে পাওয়া মালিকের টোকেন। পরের সংযোগে এটি সুরক্ষিত স্টোরে চলে যাবে।",
     "Usa la huella, la cara o el PIN del móvil para cambiar el router" to "রাউটার বদলাতে ফোনের ফিঙ্গারপ্রিন্ট, মুখ বা PIN ব্যবহার করুন",
+    "Confirmar para seguir conectado a este router" to "এই রাউটারের সাথে সংযুক্ত থাকতে নিশ্চিত করুন",
+    "El router no aceptó el acceso de lectura de este móvil." to "রাউটার এই ফোনের পড়ার অ্যাক্সেস গ্রহণ করেনি।",
     " (este router)" to " (এই রাউটার)",
     "{0} entrega la flota a {1}: sus routers y las contraseñas que guarda. Desde ahora las actualizaciones, reinicios y altas se hacen desde {1}." to "{0} ফ্লিট {1}-কে হস্তান্তর করে: এর রাউটার ও রাখা পাসওয়ার্ডগুলো। এখন থেকে আপডেট, রিবুট ও যোগ করা {1} থেকে হবে।",
     "{0} es ahora el maestro de la flota." to "{0} এখন ফ্লিট ম্যানেজার।",

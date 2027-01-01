@@ -1362,6 +1362,8 @@ internal val ItStrings: Map<String, String> = mapOf(
     "Sesión con contraseña: el router la cierra a las 12 horas. Al volver a entrar, la app la cambia por tokens que no caducan si el router los admite." to "Sessione con password: il router la chiude dopo 12 ore. Quando accedi di nuovo, l'app la sostituisce con token che non scadono, se il router li supporta.",
     "Token de propietario de un enlace. Se pasará al almacén protegido en la próxima conexión." to "Token owner da un link. Passa all'archivio protetto alla prossima connessione.",
     "Usa la huella, la cara o el PIN del móvil para cambiar el router" to "Usa l'impronta, il volto o il PIN del telefono per modificare il router",
+    "Confirmar para seguir conectado a este router" to "Conferma per restare connesso a questo router",
+    "El router no aceptó el acceso de lectura de este móvil." to "Il router non ha accettato l'accesso in lettura di questo telefono.",
     " (este router)" to " (questo router)",
     "{0} entrega la flota a {1}: sus routers y las contraseñas que guarda. Desde ahora las actualizaciones, reinicios y altas se hacen desde {1}." to "{0} cede il parco a {1}: i suoi router e le password che conserva. D'ora in poi aggiornamenti, riavvii e aggiunte si fanno da {1}.",
     "{0} es ahora el maestro de la flota." to "Ora {0} è il gestore del parco.",

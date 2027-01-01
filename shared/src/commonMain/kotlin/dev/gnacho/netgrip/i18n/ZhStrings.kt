@@ -1362,6 +1362,8 @@ internal val ZhStrings: Map<String, String> = mapOf(
     "Sesión con contraseña: el router la cierra a las 12 horas. Al volver a entrar, la app la cambia por tokens que no caducan si el router los admite." to "密码会话：路由器会在 12 小时后关闭它。重新登录时，如果路由器支持，App 会换成永不过期的令牌。",
     "Token de propietario de un enlace. Se pasará al almacén protegido en la próxima conexión." to "来自链接的 owner 令牌。下次连接时会移入受保护的存储。",
     "Usa la huella, la cara o el PIN del móvil para cambiar el router" to "使用手机指纹、面容或 PIN 修改路由器",
+    "Confirmar para seguir conectado a este router" to "确认以保持连接此路由器",
+    "El router no aceptó el acceso de lectura de este móvil." to "路由器不接受此手机的只读访问。",
     " (este router)" to " （此路由器）",
     "{0} entrega la flota a {1}: sus routers y las contraseñas que guarda. Desde ahora las actualizaciones, reinicios y altas se hacen desde {1}." to "{0} 将设备群移交给 {1}：包括其路由器和保存的密码。此后更新、重启和添加都在 {1} 上进行。",
     "{0} es ahora el maestro de la flota." to "{0} 现在是设备群管理者。",

@@ -1362,6 +1362,8 @@ internal val ViStrings: Map<String, String> = mapOf(
     "Sesión con contraseña: el router la cierra a las 12 horas. Al volver a entrar, la app la cambia por tokens que no caducan si el router los admite." to "Phiên mật khẩu: router đóng phiên sau 12 giờ. Khi bạn đăng nhập lại, ứng dụng đổi sang token không hết hạn nếu router hỗ trợ.",
     "Token de propietario de un enlace. Se pasará al almacén protegido en la próxima conexión." to "Token chủ sở hữu từ liên kết. Sẽ chuyển vào kho được bảo vệ ở lần kết nối tới.",
     "Usa la huella, la cara o el PIN del móvil para cambiar el router" to "Dùng vân tay, khuôn mặt hoặc PIN điện thoại để thay đổi router",
+    "Confirmar para seguir conectado a este router" to "Xác nhận để tiếp tục kết nối với bộ định tuyến này",
+    "El router no aceptó el acceso de lectura de este móvil." to "Bộ định tuyến không chấp nhận quyền đọc của điện thoại này.",
     " (este router)" to " (router này)",
     "{0} entrega la flota a {1}: sus routers y las contraseñas que guarda. Desde ahora las actualizaciones, reinicios y altas se hacen desde {1}." to "{0} chuyển giao cụm thiết bị cho {1}: các router và mật khẩu nó giữ. Từ nay cập nhật, khởi động lại và thêm router sẽ làm từ {1}.",
     "{0} es ahora el maestro de la flota." to "{0} giờ là trình quản lý cụm thiết bị.",

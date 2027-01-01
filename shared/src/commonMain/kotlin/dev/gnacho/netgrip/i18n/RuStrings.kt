@@ -1362,6 +1362,8 @@ internal val RuStrings: Map<String, String> = mapOf(
     "Sesión con contraseña: el router la cierra a las 12 horas. Al volver a entrar, la app la cambia por tokens que no caducan si el router los admite." to "Сеанс по паролю: роутер закрывает его через 12 часов. При следующем входе приложение заменит его бессрочными токенами, если роутер их поддерживает.",
     "Token de propietario de un enlace. Se pasará al almacén protegido en la próxima conexión." to "Токен владельца из ссылки. При следующем подключении он перейдёт в защищённое хранилище.",
     "Usa la huella, la cara o el PIN del móvil para cambiar el router" to "Использовать отпечаток, лицо или PIN телефона для изменения роутера",
+    "Confirmar para seguir conectado a este router" to "Подтвердите, чтобы остаться подключённым к этому роутеру",
+    "El router no aceptó el acceso de lectura de este móvil." to "Роутер не принял доступ на чтение с этого телефона.",
     " (este router)" to " (этот роутер)",
     "{0} entrega la flota a {1}: sus routers y las contraseñas que guarda. Desde ahora las actualizaciones, reinicios y altas se hacen desde {1}." to "{0} передаёт парк {1}: его роутеры и хранимые пароли. Отныне обновления, перезагрузки и добавления выполняются с {1}.",
     "{0} es ahora el maestro de la flota." to "{0} теперь менеджер парка.",

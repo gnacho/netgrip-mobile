@@ -1362,6 +1362,8 @@ internal val TrStrings: Map<String, String> = mapOf(
     "Sesión con contraseña: el router la cierra a las 12 horas. Al volver a entrar, la app la cambia por tokens que no caducan si el router los admite." to "Parola oturumu: yönlendirici onu 12 saat sonra kapatır. Yeniden oturum açtığınızda, yönlendirici destekliyorsa uygulama onu süresi dolmayan belirteçlerle değiştirir.",
     "Token de propietario de un enlace. Se pasará al almacén protegido en la próxima conexión." to "Bağlantıdan gelen sahip belirteci. Sonraki bağlantıda korumalı depoya taşınır.",
     "Usa la huella, la cara o el PIN del móvil para cambiar el router" to "Yönlendiriciyi değiştirmek için telefonun parmak izini, yüzünü ya da PIN'ini kullan",
+    "Confirmar para seguir conectado a este router" to "Bu yönlendiriciye bağlı kalmak için onaylayın",
+    "El router no aceptó el acceso de lectura de este móvil." to "Yönlendirici bu telefonun okuma erişimini kabul etmedi.",
     " (este router)" to " (bu yönlendirici)",
     "{0} entrega la flota a {1}: sus routers y las contraseñas que guarda. Desde ahora las actualizaciones, reinicios y altas se hacen desde {1}." to "{0} filoyu şuna devrediyor: {1}. Yönlendiricileri ve sakladığı parolalar dahil. Bundan sonra güncellemeler, yeniden başlatmalar ve eklemeler şuradan yapılır: {1}.",
     "{0} es ahora el maestro de la flota." to "{0} artık filo yöneticisi.",
