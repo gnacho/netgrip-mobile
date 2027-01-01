@@ -54,6 +54,17 @@ class AppSettingsSplitTest {
         assertTrue("fillMaxWidth" !in segmented, "el control de tema no ocupa todo el ancho")
     }
 
+    /** #166: las tarjetas de la app van sin antetitulo y el enlace es una fila. */
+    @Test
+    fun theAppSettingsStayShort() {
+        listOf("AppearanceCard", "AppCard", "PhoneLockCard").forEach { card ->
+            assertTrue("eyebrow =" !in body("shell/SettingsScreen.kt", card), "$card sin antetitulo")
+        }
+        val link = body("shell/SettingsScreen.kt", "AppSettingsLinkCard")
+        assertTrue("onClick = onOpen" in link, "la fila entera abre los ajustes")
+        assertTrue("Button(" !in link, "sin boton que repita el titulo")
+    }
+
     @Test
     fun theNetworksListOpensTheAppSettings() {
         val list = body("sites/SitesScreen.kt", "NetworksListScreen")
