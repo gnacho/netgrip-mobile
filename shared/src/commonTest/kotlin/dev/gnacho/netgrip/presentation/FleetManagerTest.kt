@@ -103,6 +103,8 @@ private class Node(
     var counter = 0
     /** Apagado: cualquier peticion falla como si no hubiera red. */
     var down = false
+    /** El maestro recibe la peticion por la puerta remota (#149). */
+    var remote = false
     /** Maestro que lo sustituyo tras un takeover (superseded_by). */
     var supersededBy = ""
     /** Miembros que esperan su contrasena tras un takeover. */
@@ -322,6 +324,9 @@ private class Fleet(vararg nodes: Node) {
                 )
             }
             path == "/api/fleet/address" -> {
+                if (node.remote) {
+                    return@run respond("""{"error":"not available from outside: connect at home to do this"}""", HttpStatusCode.Forbidden, json)
+                }
                 if (!node.manager || role != "owner") return@run forbidden("not the manager")
                 val id = hit.json["id"]!!.jsonPrimitive.content
                 if (id !in node.members) return@run respond("""{"error":"fleet node not found"}""", HttpStatusCode.NotFound, json)
@@ -564,6 +569,28 @@ class FleetManagerTest {
         assertEquals(deviceOf(m), h.viewModel.sites.network(network.id)?.fleetManagerId)
         assertTrue(h.storage.data.values.none { it.contains("clave-mala-123") })
         assertTrue(h.vault.data.values.none { it.contains("clave-mala-123") })
+    }
+
+    @Test
+    fun awayFromHomeTheDirectAddSaysSoInsteadOfBlamingPermissions() = run {
+        val (m, a, _) = managedFleet()
+        val solo = Node("s-id", "taller", "s.example.net", manager = true)
+        m.undiscovered += "s-id"
+        val h = harness(Fleet(m, a, solo))
+        login(h, m)
+        val network = assertNotNull(h.viewModel.sites.currentNetwork)
+        m.remote = true
+        h.fleet.hits.clear()
+
+        assertIs<ConnectResult.Ok>(h.viewModel.connectDevice(solo.url, "root", "pw-s-id", networkId = network.id))
+        testScheduler.advanceUntilIdle()
+
+        val notice = assertNotNull(h.viewModel.fleetJoinNotice)
+        assertTrue("Esto solo se puede hacer conectado a la red de casa del router" in notice, notice)
+        assertTrue("propietario" !in notice, notice)
+        // El alta a medias se deshace igual que con una clave mala.
+        assertTrue("s-id" !in m.members, "sin nodo roto en la flota")
+        assertNotNull(h.viewModel.sites.device(deviceOf(solo)), "queda en el movil")
     }
 
     @Test

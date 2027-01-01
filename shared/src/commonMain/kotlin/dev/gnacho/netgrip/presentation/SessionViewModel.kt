@@ -1660,6 +1660,7 @@ class SessionViewModel(
                     val kind = FleetPairRules.requestFailure(
                         status = (result as? ApiResult.HttpError)?.code,
                         reachable = result !is ApiResult.Unreachable,
+                        homeOnly = (result as? ApiResult.HttpError)?.let(ServerErrorText::isHomeOnly) == true,
                     )
                     pairFailedAt = pairFailedAt + askIds.associateWith { now }
                     pairFailureKind = pairFailureKind + askIds.associateWith { FleetPairRules.Issue(kind) }

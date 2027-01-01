@@ -21,6 +21,8 @@ fun pairIssueText(issue: FleetPairRules.Issue): String = when (issue.kind) {
         tr("El gateway ya no tiene este router en su flota")
     FleetPairRules.Failure.NO_PERMISSION ->
         tr("Entraste como solo lectura: empareja el gateway como propietario")
+    FleetPairRules.Failure.HOME_ONLY ->
+        tr("El emparejamiento solo se puede hacer desde la red de casa del gateway")
     FleetPairRules.Failure.UNSUPPORTED ->
         tr("Este panel es anterior al emparejamiento de la flota")
     FleetPairRules.Failure.UNKNOWN ->

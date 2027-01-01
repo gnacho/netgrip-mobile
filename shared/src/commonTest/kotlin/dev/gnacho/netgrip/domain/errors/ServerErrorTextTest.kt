@@ -21,6 +21,15 @@ class ServerErrorTextTest {
     }
 
     @Test
+    fun loQueSoloValeDesdeCasaNoSeConfundeConPermisos() {
+        val remote = ApiResult.HttpError(403, "not available from outside: connect at home to do this")
+        assertEquals("Esto solo se puede hacer conectado a la red de casa del router", ServerErrorText.describe(remote))
+        kotlin.test.assertTrue(ServerErrorText.isHomeOnly(remote))
+        kotlin.test.assertFalse(ServerErrorText.isHomeOnly(ApiResult.HttpError(403, "owner only")))
+        kotlin.test.assertFalse(ServerErrorText.isHomeOnly(ApiResult.HttpError(400, "not available from outside: connect at home to do this")))
+    }
+
+    @Test
     fun permisosYSoloLecturaSalenEnCastellano() {
         assertEquals("Solo el propietario del router puede hacer esto", ServerErrorText.translate("owner only"))
         assertEquals(
