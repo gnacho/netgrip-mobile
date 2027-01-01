@@ -74,6 +74,13 @@ android {
         compose = true
     }
 
+    // La lista de dependencias va cifrada con una clave de Google Play: aqui no
+    // la lee nadie e impide reproducir el APK.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     signingConfigs {
         create("release") {
             if (releaseSigningPropertiesFile.exists()) {
