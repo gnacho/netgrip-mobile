@@ -61,6 +61,23 @@ class FleetManagerRulesTest {
         assertNull(plain.peerStatus)
     }
 
+    @Test
+    fun desdeFueraDeCasaSeDiceQueHayQueEstarEnCasaNoQueFaltaPermiso() {
+        val remote = ApiResult.HttpError(403, "not available from outside: connect at home to do this")
+        val expected = "maestro solo acepta esto desde su red de casa. Conéctate a ella y vuelve a intentarlo."
+        assertEquals(expected, FleetManagerRules.memberTakeoverFailure(remote, "maestro", "salon")?.message)
+        assertEquals(expected, FleetManagerRules.handoverFailure(remote, "maestro", "salon")?.message)
+        assertEquals(expected, FleetManagerRules.claimFailure(remote, "maestro")?.message)
+        assertEquals(expected, FleetManagerRules.confirmFailure(remote, "maestro")?.message)
+        assertEquals(expected, FleetManagerRules.takeoverFailure(remote, "maestro", "viejo")?.message)
+        assertEquals(expected, FleetManagerRules.leaveFailure(remote, "maestro")?.message)
+        // Un 403 sin esa frase sigue siendo un problema de permisos.
+        assertEquals(
+            "Falta el permiso de propietario en maestro.",
+            FleetManagerRules.memberTakeoverFailure(ApiResult.HttpError(403, "owner only"), "maestro", "salon")?.message,
+        )
+    }
+
     private fun handover(code: Int, problem: String? = null, message: String? = null, peer: Int? = null) =
         FleetManagerRules.handoverFailure(ApiResult.HttpError(code, message, problem = problem, peerStatus = peer), "maestro", "salon")
 

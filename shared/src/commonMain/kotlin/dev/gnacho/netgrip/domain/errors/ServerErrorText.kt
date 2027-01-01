@@ -23,6 +23,16 @@ object ServerErrorText {
         return if (error.rolledBack == true) tr("{0} (el router deshizo el cambio)", base) else base
     }
 
+    /**
+     * Lo que contesta un panel desde gnacho/netgrip#1696 cuando una escritura
+     * llega por la puerta remota y solo se acepta desde la red de casa.
+     */
+    const val HOME_ONLY = "not available from outside: connect at home to do this"
+
+    /** True si el router rechaza la peticion por llegar desde fuera de casa. */
+    fun isHomeOnly(error: ApiResult.HttpError): Boolean =
+        error.code == 403 && error.message?.trim() == HOME_ONLY
+
     /** Traduce un mensaje del router si es uno de los conocidos. */
     fun translate(raw: String): String {
         val message = raw.trim()
@@ -35,6 +45,7 @@ object ServerErrorText {
     // telegram.go, ntfy.go) e internal/modules (wifi.go, remote.go).
     private fun exact(message: String): String? = when (message) {
         "owner only" -> tr("Solo el propietario del router puede hacer esto")
+        HOME_ONLY -> tr("Esto solo se puede hacer conectado a la red de casa del router")
         "viewer token: read only" -> tr("Esta sesión es de solo lectura: el router rechaza los cambios")
         "another change is being applied, try again in a moment" ->
             tr("El router está aplicando otro cambio. Inténtalo de nuevo en un momento")

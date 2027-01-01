@@ -63,6 +63,7 @@ class FleetPairRulesTest {
     @Test
     fun elFalloDeLaPeticionEnteraSeDistingueDelDeUnNodo() {
         assertEquals(FleetPairRules.Failure.NO_PERMISSION, FleetPairRules.requestFailure(403, reachable = true))
+        assertEquals(FleetPairRules.Failure.HOME_ONLY, FleetPairRules.requestFailure(403, reachable = true, homeOnly = true))
         assertEquals(FleetPairRules.Failure.UNSUPPORTED, FleetPairRules.requestFailure(404, reachable = true))
         assertEquals(FleetPairRules.Failure.UNREACHABLE, FleetPairRules.requestFailure(null, reachable = false))
         assertEquals(FleetPairRules.Failure.UNKNOWN, FleetPairRules.requestFailure(500, reachable = true))

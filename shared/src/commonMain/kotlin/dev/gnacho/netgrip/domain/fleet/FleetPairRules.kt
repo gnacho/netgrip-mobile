@@ -41,6 +41,9 @@ object FleetPairRules {
         /** El movil entro como solo lectura y no puede pedir tokens. */
         NO_PERMISSION,
 
+        /** La peticion llego por la puerta remota: solo vale desde casa (#149). */
+        HOME_ONLY,
+
         /** El panel es anterior al emparejamiento de flota. */
         UNSUPPORTED,
 
@@ -119,12 +122,14 @@ object FleetPairRules {
     }
 
     /**
-     * Cuando falla la peticion entera, no un nodo: 403 es el movil entrando
+     * Cuando falla la peticion entera, no un nodo: [homeOnly] es el router
+     * rechazandola por llegar desde fuera de casa, 403 el movil entrando
      * como solo lectura, 404 un panel anterior a este endpoint, y cualquier
      * otra cosa se trata como que no se pudo llegar. Afecta a todos los nodos
      * que se pidieron en esa tanda.
      */
-    fun requestFailure(status: Int?, reachable: Boolean): Failure = when {
+    fun requestFailure(status: Int?, reachable: Boolean, homeOnly: Boolean = false): Failure = when {
+        homeOnly -> Failure.HOME_ONLY
         status == 403 -> Failure.NO_PERMISSION
         status == 404 -> Failure.UNSUPPORTED
         !reachable -> Failure.UNREACHABLE

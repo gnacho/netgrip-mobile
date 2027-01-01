@@ -3,6 +3,7 @@ package dev.gnacho.netgrip.domain.fleet
 import dev.gnacho.netgrip.core.network.ApiResult
 import dev.gnacho.netgrip.data.dto.FleetDto
 import dev.gnacho.netgrip.data.dto.FleetRefDto
+import dev.gnacho.netgrip.domain.errors.ServerErrorText
 import dev.gnacho.netgrip.i18n.tr
 
 /**
@@ -57,7 +58,7 @@ object FleetManagerRules {
     fun claimFailure(result: ApiResult<*>, target: String): Failure? = when (result) {
         is ApiResult.Ok -> null
         ApiResult.Cancelled -> null
-        is ApiResult.HttpError -> claimProblem(result.problem, target) ?: when (result.code) {
+        is ApiResult.HttpError -> homeOnly(result, target) ?: claimProblem(result.problem, target) ?: when (result.code) {
             409 -> Failure(tr("{0} ya es el maestro de la flota.", target))
             403 -> Failure(tr("{0} no acepta la petición: hace falta el permiso de propietario en ese router.", target))
             404 -> Failure(tr("{0} no tiene una versión que permita elegir el maestro. Actualiza su panel.", target))
@@ -70,7 +71,7 @@ object FleetManagerRules {
     fun confirmFailure(result: ApiResult<*>, target: String): Failure? = when (result) {
         is ApiResult.Ok -> null
         ApiResult.Cancelled -> null
-        is ApiResult.HttpError -> claimProblem(result.problem, target) ?: when (result.code) {
+        is ApiResult.HttpError -> homeOnly(result, target) ?: claimProblem(result.problem, target) ?: when (result.code) {
             403 -> Failure(tr("El código no vale o ha caducado. Vuelve a empezar."))
             409 -> Failure(tr("La flota ya tiene maestro: usa Cambiar maestro."))
             404 -> Failure(tr("{0} no tiene una versión que permita elegir el maestro. Actualiza su panel.", target))
@@ -87,7 +88,7 @@ object FleetManagerRules {
     fun handoverFailure(result: ApiResult<*>, from: String, to: String): Failure? = when (result) {
         is ApiResult.Ok -> null
         ApiResult.Cancelled -> null
-        is ApiResult.HttpError -> when (result.problem) {
+        is ApiResult.HttpError -> homeOnly(result, from) ?: when (result.problem) {
             PROBLEM_UNREACHABLE -> Failure(tr("{0} no ha podido hablar con {1}. Comprueba que {1} está encendido y que {0} llega a él.", from, to))
             PROBLEM_CODE_REJECTED -> Failure(tr("{0} ha rechazado el código: ha caducado o ya se usó. Vuelve a empezar.", to))
             PROBLEM_THROTTLED -> Failure(tr("{0} limita los intentos. Espera unos minutos y vuelve a empezar.", to))
@@ -127,7 +128,7 @@ object FleetManagerRules {
     fun takeoverFailure(result: ApiResult<*>, target: String, manager: String): Failure? = when (result) {
         is ApiResult.Ok -> null
         ApiResult.Cancelled -> null
-        is ApiResult.HttpError -> claimProblem(result.problem, target, manager) ?: when (result.code) {
+        is ApiResult.HttpError -> homeOnly(result, target) ?: claimProblem(result.problem, target, manager) ?: when (result.code) {
             400 -> Failure(tr("El nombre escrito no coincide con {0}.", manager), retry = true)
             403 -> Failure(tr("El código no vale o ha caducado. Vuelve a empezar."))
             404 -> Failure(tr("{0} no tiene una versión que permita tomar la gestión. Actualiza su panel.", target))
@@ -152,7 +153,7 @@ object FleetManagerRules {
     fun memberTakeoverFailure(result: ApiResult<*>, manager: String, member: String): Failure? = when (result) {
         is ApiResult.Ok -> null
         ApiResult.Cancelled -> null
-        is ApiResult.HttpError -> when {
+        is ApiResult.HttpError -> homeOnly(result, manager) ?: when {
             result.problem == PROBLEM_WRONG_PASSWORD ->
                 Failure(tr("{0} no acepta esa contraseña. Si usaste un permiso guardado, puede que sea de solo lectura.", member), retry = true)
             result.code == 404 -> Failure(tr("{0} ya no está en la flota de {1}.", member, manager))
@@ -172,7 +173,7 @@ object FleetManagerRules {
     fun leaveFailure(result: ApiResult<*>, target: String): Failure? = when (result) {
         is ApiResult.Ok -> null
         ApiResult.Cancelled -> null
-        is ApiResult.HttpError -> claimProblem(result.problem, target) ?: when (result.code) {
+        is ApiResult.HttpError -> homeOnly(result, target) ?: claimProblem(result.problem, target) ?: when (result.code) {
             409 -> Failure(tr("{0} gestiona routers todavía: traspasa la flota antes de pasarlo a miembro.", target))
             403 -> Failure(tr("Falta el permiso de propietario en {0}.", target))
             404 -> Failure(tr("{0} no tiene una versión que permita salir de la flota. Actualiza su panel.", target))
@@ -204,6 +205,18 @@ object FleetManagerRules {
     private fun wait(seconds: Long?): String =
         seconds?.takeIf { it > 0 }?.let { tr("Demasiados intentos. Espera {0} segundos.", it) }
             ?: tr("Demasiados intentos. Espera un poco.")
+
+    /**
+     * El router ha rechazado la peticion porque llega por la puerta remota
+     * (gnacho/netgrip#1696). No es un problema de permisos: desde la red de
+     * casa funciona (#149). Null: es otro fallo.
+     */
+    private fun homeOnly(result: ApiResult.HttpError, target: String): Failure? =
+        if (ServerErrorText.isHomeOnly(result)) {
+            Failure(tr("{0} solo acepta esto desde su red de casa. Conéctate a ella y vuelve a intentarlo.", target))
+        } else {
+            null
+        }
 
     private fun common(result: ApiResult<*>, target: String): String = when (result) {
         ApiResult.Unreachable -> tr("No se puede alcanzar {0}.", target)
