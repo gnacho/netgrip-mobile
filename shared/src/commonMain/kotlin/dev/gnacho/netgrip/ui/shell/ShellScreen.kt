@@ -139,6 +139,9 @@ fun ShellScreen(
     val scope = rememberCoroutineScope()
     var showNetworks by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
+    // Ajustes de la app encima del shell (#162): asi al volver se sigue en
+    // la misma pestana.
+    var appSettings by remember { mutableStateOf(false) }
 
     LaunchedEffect(sessionExpired) {
         if (sessionExpired) sessionViewModel.onSessionExpired()
@@ -181,10 +184,24 @@ fun ShellScreen(
 
     platformBackHandler(true) {
         when {
+            appSettings -> appSettings = false
             drawerState.isOpen -> scope.launch { drawerState.close() }
             tab != ShellTab.PANEL -> tab = ShellTab.PANEL
             else -> onBack()
         }
+    }
+
+    if (appSettings) {
+        AppSettingsScreen(
+            session = sessionViewModel,
+            themeMode = themeMode,
+            onThemeModeChange = onThemeModeChange,
+            language = language,
+            onLanguageChange = onLanguageChange,
+            appBuild = appBuild,
+            onBack = { appSettings = false },
+        )
+        return
     }
 
     BoxWithConstraints(
@@ -237,11 +254,11 @@ fun ShellScreen(
                             tone = Tone.WARN,
                         )
                         Box(modifier = Modifier.weight(1f)) {
-                            TabContent(tab, viewModel, sessionViewModel, themeMode, onThemeModeChange, language, onLanguageChange, appBuild)
+                            TabContent(tab, viewModel, sessionViewModel) { appSettings = true }
                         }
                     }
                 } else {
-                    TabContent(tab, viewModel, sessionViewModel, themeMode, onThemeModeChange, language, onLanguageChange, appBuild)
+                    TabContent(tab, viewModel, sessionViewModel) { appSettings = true }
                 }
             }
         }
@@ -625,11 +642,7 @@ private fun TabContent(
     tab: ShellTab,
     viewModel: ShellViewModel,
     sessionViewModel: SessionViewModel,
-    themeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit,
-    language: Lang,
-    onLanguageChange: (Lang) -> Unit,
-    appBuild: AppBuild,
+    onOpenAppSettings: () -> Unit,
 ) {
     when (tab) {
                     ShellTab.PANEL -> PanelScreen(viewModel)
@@ -654,11 +667,7 @@ private fun TabContent(
                         session = sessionViewModel,
                         baseUrl = sessionViewModel.baseUrl,
                         onLogout = { sessionViewModel.logout() },
-                        themeMode = themeMode,
-                        onThemeModeChange = onThemeModeChange,
-                        language = language,
-                        onLanguageChange = onLanguageChange,
-                        appBuild = appBuild,
+                        onOpenAppSettings = onOpenAppSettings,
                     )
     }
 }
