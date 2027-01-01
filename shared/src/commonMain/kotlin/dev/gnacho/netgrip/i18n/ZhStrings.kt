@@ -1066,6 +1066,7 @@ internal val ZhStrings: Map<String, String> = mapOf(
     "Telegram y ntfy" to "Telegram 和 ntfy",
     "Televisión" to "电视",
     "Tema claro, oscuro o el del sistema" to "浅色、深色或跟随系统",
+    "Tema e idioma" to "主题和语言",
     "Tiene que colgar de /mnt, por ejemplo /mnt/disco" to "必须位于 /mnt 下，例如 /mnt/disk",
     "Tipo" to "类型",
     "Tipo de dispositivo" to "设备类型",

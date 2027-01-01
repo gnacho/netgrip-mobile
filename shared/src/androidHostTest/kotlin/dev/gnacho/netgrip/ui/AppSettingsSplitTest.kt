@@ -44,6 +44,16 @@ class AppSettingsSplitTest {
         assertTrue("setWriteProtection" in body("shell/SettingsScreen.kt", "PhoneLockCard"))
     }
 
+    /** #164: tema e idioma en una fila, con el control ajustado a su texto. */
+    @Test
+    fun themeAndLanguageShareARow() {
+        val card = body("shell/SettingsScreen.kt", "AppearanceCard")
+        val row = card.substringAfter("FlowRow(", missingDelimiterValue = "")
+        assertTrue("SegmentedControl(" in row && "LanguagePicker(" in row, "tema e idioma dentro del FlowRow")
+        val segmented = row.substringAfter("SegmentedControl(").substringBefore("LanguagePicker(")
+        assertTrue("fillMaxWidth" !in segmented, "el control de tema no ocupa todo el ancho")
+    }
+
     @Test
     fun theNetworksListOpensTheAppSettings() {
         val list = body("sites/SitesScreen.kt", "NetworksListScreen")

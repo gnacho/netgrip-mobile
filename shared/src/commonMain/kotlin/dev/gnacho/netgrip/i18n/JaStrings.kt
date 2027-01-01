@@ -1066,6 +1066,7 @@ internal val JaStrings: Map<String, String> = mapOf(
     "Telegram y ntfy" to "Telegram と ntfy",
     "Televisión" to "テレビ",
     "Tema claro, oscuro o el del sistema" to "ライト、ダーク、システムのテーマ",
+    "Tema e idioma" to "テーマと言語",
     "Tiene que colgar de /mnt, por ejemplo /mnt/disco" to "/mnt の下にする必要があります (例: /mnt/disk)",
     "Tipo" to "種類",
     "Tipo de dispositivo" to "デバイスの種類",

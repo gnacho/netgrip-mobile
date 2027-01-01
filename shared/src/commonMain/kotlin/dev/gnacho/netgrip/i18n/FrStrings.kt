@@ -1066,6 +1066,7 @@ internal val FrStrings: Map<String, String> = mapOf(
     "Telegram y ntfy" to "Telegram et ntfy",
     "Televisión" to "Télévision",
     "Tema claro, oscuro o el del sistema" to "Thème clair, sombre ou système",
+    "Tema e idioma" to "Thème et langue",
     "Tiene que colgar de /mnt, por ejemplo /mnt/disco" to "Il doit se trouver sous /mnt, par exemple /mnt/disk",
     "Tipo" to "Type",
     "Tipo de dispositivo" to "Type d'appareil",

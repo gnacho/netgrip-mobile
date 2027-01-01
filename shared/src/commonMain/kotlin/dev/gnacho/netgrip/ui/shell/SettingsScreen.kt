@@ -6,6 +6,7 @@ import dev.gnacho.netgrip.domain.update.InstallState
 
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -261,31 +262,33 @@ internal fun AppearanceCard(
     NetGripCard(
         eyebrow = tr("Esta app"),
         title = tr("Apariencia"),
-        subtitle = tr("Tema claro, oscuro o el del sistema"),
+        subtitle = tr("Tema e idioma"),
         icon = NetGripIcons.Sun,
         iconTone = Tone.VIOLET,
     ) {
-        SegmentedControl(
-            options = listOf(
-                ThemeMode.SYSTEM to tr("Auto"),
-                ThemeMode.LIGHT to tr("Claro"),
-                ThemeMode.DARK to tr("Oscuro"),
-            ),
-            selected = themeMode,
-            onSelect = onChange,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.size(12.dp))
-        Text(
-            tr("Idioma"),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.size(8.dp))
-        LanguagePicker(
-            selected = language,
-            onSelect = onLanguageChange,
-        )
+        // Tema e idioma en la misma fila (#164). El control segmentado se
+        // ajusta a su texto: sus segmentos no se estiran, asi que a todo el
+        // ancho dejaba la capsula vacia tras "Oscuro". Si no caben (pantalla
+        // estrecha, traduccion larga) el idioma baja a la linea siguiente.
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            SegmentedControl(
+                options = listOf(
+                    ThemeMode.SYSTEM to tr("Auto"),
+                    ThemeMode.LIGHT to tr("Claro"),
+                    ThemeMode.DARK to tr("Oscuro"),
+                ),
+                selected = themeMode,
+                onSelect = onChange,
+            )
+            LanguagePicker(
+                selected = language,
+                onSelect = onLanguageChange,
+            )
+        }
     }
 }
 

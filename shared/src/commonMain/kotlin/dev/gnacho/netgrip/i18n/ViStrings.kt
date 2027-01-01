@@ -1066,6 +1066,7 @@ internal val ViStrings: Map<String, String> = mapOf(
     "Telegram y ntfy" to "Telegram và ntfy",
     "Televisión" to "TV",
     "Tema claro, oscuro o el del sistema" to "Giao diện sáng, tối hoặc theo hệ thống",
+    "Tema e idioma" to "Giao diện và ngôn ngữ",
     "Tiene que colgar de /mnt, por ejemplo /mnt/disco" to "Phải nằm trong /mnt, ví dụ /mnt/disk",
     "Tipo" to "Loại",
     "Tipo de dispositivo" to "Loại thiết bị",

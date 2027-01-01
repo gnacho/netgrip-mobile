@@ -1066,6 +1066,7 @@ internal val IdStrings: Map<String, String> = mapOf(
     "Telegram y ntfy" to "Telegram dan ntfy",
     "Televisión" to "TV",
     "Tema claro, oscuro o el del sistema" to "Tema terang, gelap, atau sistem",
+    "Tema e idioma" to "Tema dan bahasa",
     "Tiene que colgar de /mnt, por ejemplo /mnt/disco" to "Harus berada di bawah /mnt, misalnya /mnt/disk",
     "Tipo" to "Jenis",
     "Tipo de dispositivo" to "Jenis perangkat",

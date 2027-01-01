@@ -1066,6 +1066,7 @@ internal val TrStrings: Map<String, String> = mapOf(
     "Telegram y ntfy" to "Telegram ve ntfy",
     "Televisión" to "Televizyon",
     "Tema claro, oscuro o el del sistema" to "Açık, koyu ya da sistem teması",
+    "Tema e idioma" to "Tema ve dil",
     "Tiene que colgar de /mnt, por ejemplo /mnt/disco" to "/mnt altında olmalı, örneğin /mnt/disk",
     "Tipo" to "Tür",
     "Tipo de dispositivo" to "Cihaz türü",

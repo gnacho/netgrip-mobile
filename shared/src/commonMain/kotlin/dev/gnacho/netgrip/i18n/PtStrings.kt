@@ -1066,6 +1066,7 @@ internal val PtStrings: Map<String, String> = mapOf(
     "Telegram y ntfy" to "Telegram e ntfy",
     "Televisión" to "Televisão",
     "Tema claro, oscuro o el del sistema" to "Tema claro, escuro ou do sistema",
+    "Tema e idioma" to "Tema e idioma",
     "Tiene que colgar de /mnt, por ejemplo /mnt/disco" to "Tem de ficar dentro de /mnt, por exemplo /mnt/disco",
     "Tipo" to "Tipo",
     "Tipo de dispositivo" to "Tipo de dispositivo",

@@ -1066,6 +1066,7 @@ internal val BnStrings: Map<String, String> = mapOf(
     "Telegram y ntfy" to "Telegram ও ntfy",
     "Televisión" to "টিভি",
     "Tema claro, oscuro o el del sistema" to "হালকা, গাঢ় বা সিস্টেম থিম",
+    "Tema e idioma" to "থিম ও ভাষা",
     "Tiene que colgar de /mnt, por ejemplo /mnt/disco" to "এটি /mnt-এর অধীনে হতে হবে, যেমন /mnt/disk",
     "Tipo" to "ধরন",
     "Tipo de dispositivo" to "ডিভাইসের ধরন",
