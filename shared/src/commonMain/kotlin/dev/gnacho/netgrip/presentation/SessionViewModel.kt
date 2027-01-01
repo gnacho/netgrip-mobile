@@ -83,6 +83,13 @@ sealed interface ConnectResult {
 
     /** Falta el permiso de red local; el aviso lo pinta [SessionDialogs]. */
     data object LocalNetworkDenied : ConnectResult
+
+    /**
+     * No contesta ninguna direccion del router, pero su sesion sigue
+     * guardada: no se pide la contrasena. [message] queda tambien en
+     * [SessionViewModel.siteMessage]; volver a abrirlo reintenta.
+     */
+    data class Offline(val message: String) : ConnectResult
 }
 
 /**
@@ -363,7 +370,7 @@ class SessionViewModel(
                 uiState = UiState.Error(error.message ?: tr("Certificado no soportado"))
                 return
             }
-            when (val result = sessionManager.restoreWithResult(client, device.id)) {
+            when (val result = sessionManager.restoreWithResult(client, device.id, askUnlock = true)) {
                 is ApiResult.Ok -> {
                     api = client
                     baseUrl = url
@@ -419,6 +426,18 @@ class SessionViewModel(
             }
             return
         }
+        // Ninguna direccion contesta pero la sesion sigue guardada (fuera de
+        // casa, router reiniciando): sin conexion, no al login. Tocar el
+        // router en la lista lo vuelve a intentar (#170).
+        if (!reached && blocked == null && hasStoredSession(device.id)) {
+            api = null
+            baseUrl = null
+            pendingLoginUrl = null
+            uiState = UiState.Idle
+            siteMessage = offlineMessage()
+            reportBlocked(device, null, reached = false)
+            return
+        }
         // Sin cookie, 401 o ninguna direccion alcanzable: al login del router,
         // con la ultima direccion probada (la externa si la local no responde).
         api = null
@@ -427,6 +446,13 @@ class SessionViewModel(
         uiState = UiState.Idle
         reportBlocked(device, blocked, reached)
     }
+
+    /** True si hay token o cookie guardados para ese dispositivo. */
+    private suspend fun hasStoredSession(deviceId: String): Boolean =
+        sessionManager.deviceToken(deviceId) != null || sessionManager.cookie(deviceId) != null
+
+    private fun offlineMessage() =
+        tr("Router inalcanzable. Comprueba que el móvil está en la red del router o en su tailnet.")
 
     /**
      * Entra en un router a traves del maestro de su flota (#144). Solo con
@@ -574,7 +600,7 @@ class SessionViewModel(
             if (result !is ConnectResult.Ok && result !is ConnectResult.LocalNetworkDenied) {
                 api = null
                 baseUrl = null
-                pendingLoginUrl = sites.device(prompt.deviceId)?.url
+                pendingLoginUrl = if (result is ConnectResult.Offline) null else sites.device(prompt.deviceId)?.url
                 uiState = if (result is ConnectResult.Failure) UiState.Error(result.message) else UiState.Idle
             }
         }
@@ -1045,6 +1071,8 @@ class SessionViewModel(
         var failure = tr("No se puede alcanzar el router")
         var blocked: Gate.Blocked? = null
         var reached = false
+        // Algun router ha contestado a la sesion guardada (no solo a la sonda).
+        var answered = false
         var deniedLocal = false
         beginLocalNetworkAction()
         for (url in SiteRules.candidateUrls(device)) {
@@ -1076,13 +1104,14 @@ class SessionViewModel(
             } catch (error: SelfSignedCertificatesUnsupportedException) {
                 return ConnectResult.Failure(error.message ?: tr("Certificado no soportado"))
             }
-            var result = sessionManager.restoreWithResult(client, device.id)
+            var result = sessionManager.restoreWithResult(client, device.id, askUnlock = true)
             // Sin sesion propia, un miembro de la flota la pide al maestro:
             // solo el principal se identifica con contrasena. El login queda
             // para cuando el maestro tampoco puede emitirla.
             if ((result == null || result == ApiResult.Unauthorized) && recoverFromManager(device)) {
                 result = sessionManager.restoreWithResult(client, device.id)
             }
+            if (result != ApiResult.Unreachable) answered = true
             when (result) {
                 is ApiResult.Ok -> {
                     api = client
@@ -1120,6 +1149,13 @@ class SessionViewModel(
             }
             return ConnectResult.LocalNetworkDenied
         }
+        // Nadie ha contestado y la sesion sigue guardada: sin conexion, no a
+        // pedir la contrasena (#170).
+        if (!answered && blocked == null && SiteRules.cleartextExternalUrl(device) == null && hasStoredSession(device.id)) {
+            val message = offlineMessage()
+            siteMessage = message
+            return ConnectResult.Offline(message)
+        }
         if (reached) return ConnectResult.Failure(failure)
         reportBlocked(device, blocked, reached = false)
         return when (blocked) {
@@ -1152,6 +1188,7 @@ class SessionViewModel(
                     baseUrl = null
                     pendingLoginUrl = device.url
                 }
+                is ConnectResult.Offline -> clearSession()
                 else -> {
                     clearSession()
                     pendingLoginUrl = device.url
@@ -1524,10 +1561,9 @@ class SessionViewModel(
         val network = sites.network(networkId) ?: return 0
         val fleet = when (val result = client.fleet()) {
             is ApiResult.Ok -> result.value
-            ApiResult.Unauthorized -> {
-                onSessionExpired()
-                return -1
-            }
+            // Un 401 de /api/fleet puede venir del cliente de otro router o de
+            // un panel que aun no deja leer la flota: se salta esta
+            // sincronizacion sin tocar la sesion actual (#170).
             else -> return -1
         }
         val nodes = fleet.nodes
@@ -2631,7 +2667,11 @@ class SessionViewModel(
         val device = currentDevice
         pendingLogin = null
         viewModelScope.launch {
-            device?.let { revokeTokens(client, it.id) }
+            val revoke = device?.let { revokeResult(client, it.id) } ?: SessionManager.Revoke.NONE
+            // Cancelar el bloqueo del movil es echarse atras: no se cierra
+            // nada y los tokens siguen guardados (#170).
+            if (revoke == SessionManager.Revoke.CANCELLED) return@launch
+            if (revoke == SessionManager.Revoke.FAILED) siteMessage = tokensLeftMessage()
             sessionManager.logout(client, device?.id ?: SessionManager.DEFAULT_PROFILE)
             api = null
             baseUrl = null
@@ -2646,22 +2686,41 @@ class SessionViewModel(
     }
 
     /**
-     * Cierre por sesion caducada: un GET devolvio 401. No se llama al router
-     * (ya no hay sesion) y se borra la cookie guardada para no reintentar con
-     * un token muerto en el siguiente arranque.
+     * Una lectura devolvio 401. Un 401 suelto no prueba que la sesion murio
+     * (los tokens del panel no caducan): se recomprueba con el router y solo
+     * si rechaza viewer y owner se olvidan y se pide contrasena. Sin
+     * respuesta del router no se toca nada (#170).
      */
     fun onSessionExpired() {
-        if (api == null) return
+        val client = api ?: return
+        if (recheckingSession) return
         val device = currentDevice
-        pendingLogin = null
+        val profile = device?.id ?: SessionManager.DEFAULT_PROFILE
+        recheckingSession = true
         viewModelScope.launch {
-            sessionManager.forgetSession(device?.id ?: SessionManager.DEFAULT_PROFILE)
-            api = null
-            baseUrl = null
-            uiState = UiState.Idle
-            pendingLoginUrl = device?.url
+            try {
+                when (sessionManager.recheck(client, profile, askUnlock = true)) {
+                    SessionManager.Recheck.VALID -> refreshAccess()
+                    SessionManager.Recheck.UNREACHABLE -> Unit
+                    // REJECTED ya ha olvidado la sesion; UNVERIFIED conserva
+                    // los tokens, pero con este viewer no se puede leer.
+                    SessionManager.Recheck.REJECTED, SessionManager.Recheck.UNVERIFIED -> {
+                        if (api !== client) return@launch
+                        pendingLogin = null
+                        api = null
+                        baseUrl = null
+                        uiState = UiState.Idle
+                        pendingLoginUrl = device?.url
+                    }
+                }
+            } finally {
+                recheckingSession = false
+            }
         }
     }
+
+    /** Evita dos recomprobaciones a la vez si llegan varios 401 seguidos. */
+    private var recheckingSession = false
 
     /**
      * La contrasena cambio en el router: todas las sesiones murieron. Se
@@ -2712,17 +2771,23 @@ class SessionViewModel(
      * hay conexion, el dispositivo se olvida igual y se avisa.
      */
     private suspend fun revokeTokens(client: NetGripApi?, deviceId: String) {
-        val result = if (client != null) {
+        val result = revokeResult(client, deviceId)
+        if (result == SessionManager.Revoke.CANCELLED || result == SessionManager.Revoke.FAILED) {
+            siteMessage = tokensLeftMessage()
+        }
+    }
+
+    private suspend fun revokeResult(client: NetGripApi?, deviceId: String): SessionManager.Revoke =
+        if (client != null) {
             sessionManager.revokeDeviceTokens(client, deviceId)
         } else if (sessionManager.hasMintedTokens(deviceId)) {
             SessionManager.Revoke.FAILED
         } else {
             SessionManager.Revoke.NONE
         }
-        if (result == SessionManager.Revoke.CANCELLED || result == SessionManager.Revoke.FAILED) {
-            siteMessage = tr("Los tokens de este móvil siguen en el router. Puedes revocarlos en el panel web, en la tarjeta Móviles emparejados.")
-        }
-    }
+
+    private fun tokensLeftMessage() =
+        tr("Los tokens de este móvil siguen en el router. Puedes revocarlos en el panel web, en la tarjeta Móviles emparejados.")
 
     /** Si las escrituras piden el bloqueo del movil (lo que eligio el usuario). */
     var protectionWanted by mutableStateOf(true)

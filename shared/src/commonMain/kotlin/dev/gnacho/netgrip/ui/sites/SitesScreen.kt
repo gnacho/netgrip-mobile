@@ -287,6 +287,8 @@ fun DevicesListScreen(
                                         // los pinta SessionDialogs.
                                         ConnectResult.Unverified -> Unit
                                         ConnectResult.LocalNetworkDenied -> Unit
+                                        // Sin conexion: el aviso queda en siteMessage y tocarlo otra vez reintenta.
+                                        is ConnectResult.Offline -> Unit
                                     }
                                 }
                             }
@@ -385,6 +387,8 @@ fun DevicesListScreen(
                         // los pinta SessionDialogs.
                         ConnectResult.Unverified -> Unit
                         ConnectResult.LocalNetworkDenied -> Unit
+                        // Sin conexion: el aviso queda en siteMessage y tocarlo otra vez reintenta.
+                        is ConnectResult.Offline -> Unit
                     }
                 }
             },

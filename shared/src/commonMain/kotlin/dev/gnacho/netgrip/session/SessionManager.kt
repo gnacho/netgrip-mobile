@@ -3,6 +3,7 @@ package dev.gnacho.netgrip.session
 import dev.gnacho.netgrip.core.network.ApiResult
 import dev.gnacho.netgrip.core.storage.SecureStorage
 import dev.gnacho.netgrip.data.api.NetGripApi
+import dev.gnacho.netgrip.data.api.WriteGrant
 import kotlin.random.Random
 
 /**
@@ -28,8 +29,16 @@ class SessionManager(
     suspend fun restore(api: NetGripApi, profileName: String = DEFAULT_PROFILE): Boolean =
         restoreWithResult(api, profileName) is ApiResult.Ok
 
+    /**
+     * [askUnlock]: si el viewer da 401 y el owner esta protegido, se puede
+     * pedir el bloqueo del movil para probarlo. Solo en acciones del usuario.
+     */
     @Suppress("UNCHECKED_CAST")
-    suspend fun restoreWithResult(api: NetGripApi, profileName: String = DEFAULT_PROFILE): ApiResult<Unit>? {
+    suspend fun restoreWithResult(
+        api: NetGripApi,
+        profileName: String = DEFAULT_PROFILE,
+        askUnlock: Boolean = false,
+    ): ApiResult<Unit>? {
         // Un dispositivo emparejado guarda un token, no la cookie del router.
         // Se prueba primero: el token tiene su propio rol y el router lo
         // valida igual que la cookie.
@@ -41,14 +50,13 @@ class SessionManager(
                     settleTokens(api, profileName)
                     ApiResult.Ok(Unit)
                 }
-                ApiResult.Unauthorized -> {
-                    // El token fue revocado o el router ya no lo conoce. El
-                    // owner se emitio junto al viewer: se olvidan los dos y
-                    // el siguiente login con contrasena los vuelve a emitir.
-                    storage.delete(tokenKey(profileName))
-                    ownerAccess?.delete(profileName)
-                    storage.delete(mintedKey(profileName))
-                    ApiResult.Unauthorized
+                // El viewer ya no vale, pero el owner se emitio aparte y
+                // puede seguir vivo: solo si el router rechaza los dos se
+                // olvidan (#170).
+                ApiResult.Unauthorized -> when (val owner = tryOwner(api, profileName, askUnlock)) {
+                    OwnerCheck.Valid -> ApiResult.Ok(Unit)
+                    OwnerCheck.Rejected, OwnerCheck.Unverified -> ApiResult.Unauthorized
+                    is OwnerCheck.Failed -> owner.result
                 }
                 // Todo lo que no es Ok es una de las variantes sin valor
                 // (Unauthorized, Unreachable...), que ya son ApiResult<Unit>.
@@ -91,6 +99,116 @@ class SessionManager(
         ownerAccess?.delete(profileName)
         storage.delete(mintedKey(profileName))
         storage.delete(mintedViewerKey(profileName))
+    }
+
+    /** Lo que dice el router de la sesion guardada al recomprobarla tras un 401. */
+    enum class Recheck {
+        /** Sigue valiendo (el 401 no era de la sesion): se continua. */
+        VALID,
+
+        /** El router rechaza viewer y owner, o era una cookie: ya se han olvidado. */
+        REJECTED,
+
+        /** El viewer no vale y el owner no se ha podido probar: no se borra nada. */
+        UNVERIFIED,
+
+        /** No se ha podido preguntar al router: no prueba nada y no se toca nada. */
+        UNREACHABLE,
+    }
+
+    /**
+     * Recomprueba la sesion de [api] despues de que una lectura diera 401.
+     * Un 401 suelto no prueba que el emparejamiento se perdio: los tokens del
+     * panel no caducan. Se pregunta a /api/whoami con el viewer y, si lo
+     * rechaza, con el owner; solo si el router rechaza los dos se olvidan
+     * (#170). Sin respuesta el cliente queda como estaba.
+     */
+    suspend fun recheck(api: NetGripApi, profileName: String = DEFAULT_PROFILE, askUnlock: Boolean = false): Recheck {
+        // La cookie si caduca (12 h): su 401 basta y no se pregunta mas.
+        if (api.bearerToken == null) {
+            forgetSession(profileName)
+            return Recheck.REJECTED
+        }
+        when (api.whoami()) {
+            is ApiResult.Ok -> return Recheck.VALID
+            ApiResult.Unauthorized -> Unit
+            else -> return Recheck.UNREACHABLE
+        }
+        val read = api.bearerToken
+        val writes = api.writeCredentials
+        val role = api.role
+        return when (tryOwner(api, profileName, askUnlock)) {
+            OwnerCheck.Valid -> Recheck.VALID
+            OwnerCheck.Rejected -> {
+                forgetSession(profileName)
+                Recheck.REJECTED
+            }
+            OwnerCheck.Unverified -> Recheck.UNVERIFIED
+            is OwnerCheck.Failed -> {
+                if (read != null) {
+                    if (writes != null) api.useTokens(read, writes) else api.useToken(read)
+                }
+                api.role = role
+                Recheck.UNREACHABLE
+            }
+        }
+    }
+
+    private sealed interface OwnerCheck {
+        /** El owner vale: el cliente queda con el y con un viewer nuevo si se pudo emitir. */
+        data object Valid : OwnerCheck
+
+        /** No hay owner o el router lo rechaza: los tokens ya se han olvidado. */
+        data object Rejected : OwnerCheck
+
+        /** El owner esta protegido y no se ha desbloqueado: no se sabe nada. */
+        data object Unverified : OwnerCheck
+
+        /** El router no ha contestado a la prueba del owner. */
+        data class Failed(val result: ApiResult<Unit>) : OwnerCheck
+    }
+
+    /** Prueba el token owner guardado cuando el viewer ha dado 401. */
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun tryOwner(api: NetGripApi, profileName: String, askUnlock: Boolean): OwnerCheck {
+        val access = ownerAccess
+        var grant = access?.ownerToken(profileName, interactive = false) ?: WriteGrant.Missing
+        if (grant == WriteGrant.Cancelled && askUnlock && access != null) {
+            grant = access.ownerToken(profileName, interactive = true)
+        }
+        val owner = when (grant) {
+            is WriteGrant.Token -> grant.token
+            WriteGrant.Missing -> {
+                dropTokens(profileName)
+                return OwnerCheck.Rejected
+            }
+            WriteGrant.Cancelled, is WriteGrant.Refused -> return OwnerCheck.Unverified
+        }
+        api.useToken(owner)
+        return when (val result = api.whoami()) {
+            is ApiResult.Ok -> {
+                api.role = result.value.role
+                // Con el owner en la mano settleTokens emite un viewer nuevo
+                // para leer; si no puede, se sigue leyendo con el owner.
+                settleTokens(api, profileName)
+                OwnerCheck.Valid
+            }
+            ApiResult.Unauthorized -> {
+                dropTokens(profileName)
+                OwnerCheck.Rejected
+            }
+            else -> OwnerCheck.Failed(result as ApiResult<Unit>)
+        }
+    }
+
+    /**
+     * El router ya no conoce los tokens: se olvidan viewer y owner y el
+     * siguiente login con contrasena los vuelve a emitir.
+     */
+    private suspend fun dropTokens(profileName: String) {
+        storage.delete(tokenKey(profileName))
+        ownerAccess?.delete(profileName)
+        storage.delete(mintedKey(profileName))
     }
 
     /**
