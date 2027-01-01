@@ -85,6 +85,58 @@ class WifiWriteViewModelTest {
     }
 
     @Test
+    fun siConfirmarNoLlegaAlRouterSePuedeReintentar() = runWifiTest { probe, viewModel ->
+        viewModel.loadWifi()
+        probe.pump()
+        viewModel.applyWifi(WifiEditRequest(section = "default_radio0", ssid = "casa-nueva", confirm = true))
+        probe.pump()
+
+        probe.confirmStatus = HttpStatusCode.BadGateway
+        viewModel.keepPendingChanges()
+        probe.pump()
+
+        assertEquals("abc", viewModel.confirmWindow.value?.id)
+        assertTrue(viewModel.wifi.value.actionError != null)
+
+        probe.confirmStatus = HttpStatusCode.OK
+        viewModel.keepPendingChanges()
+        probe.pump()
+
+        assertNull(viewModel.confirmWindow.value)
+        assertEquals("Cambios confirmados", viewModel.wifi.value.actionMessage)
+    }
+
+    @Test
+    fun siDeshacerNoLlegaAlRouterSePuedeReintentar() = runWifiTest { probe, viewModel ->
+        viewModel.loadWifi()
+        probe.pump()
+        viewModel.applyWifi(WifiEditRequest(section = "default_radio0", ssid = "casa-nueva", confirm = true))
+        probe.pump()
+
+        probe.confirmStatus = HttpStatusCode.BadGateway
+        viewModel.revertPendingChanges()
+        probe.pump()
+
+        assertEquals("abc", viewModel.confirmWindow.value?.id)
+        assertFalse(viewModel.wifi.value.busy)
+    }
+
+    @Test
+    fun siElRouterYaNoEsperaConfirmacionLaTarjetaSeCierra() = runWifiTest { probe, viewModel ->
+        viewModel.loadWifi()
+        probe.pump()
+        viewModel.applyWifi(WifiEditRequest(section = "default_radio0", ssid = "casa-nueva", confirm = true))
+        probe.pump()
+
+        probe.confirmStatus = HttpStatusCode.NotFound
+        viewModel.keepPendingChanges()
+        probe.pump()
+
+        assertNull(viewModel.confirmWindow.value)
+        assertTrue(viewModel.wifi.value.actionError != null)
+    }
+
+    @Test
     fun deshacerRevierteYVuelveALeer() = runWifiTest { probe, viewModel ->
         viewModel.loadWifi()
         probe.pump()
@@ -233,6 +285,7 @@ class WifiWriteViewModelTest {
     private class Probe(val scheduler: TestScope) {
         val requests = mutableListOf<String>()
         val calls = mutableListOf<Call>()
+        var confirmStatus = HttpStatusCode.OK
         /** Reloj monotono de la cuenta atras: avanza con [clock]. */
         val ticks = TestTimeSource()
         var clock = 1_000L
@@ -323,8 +376,8 @@ class WifiWriteViewModelTest {
                             json,
                         )
                     }
-                    path == "/api/config/confirm" -> respond("""{"status":"kept"}""", HttpStatusCode.OK, json)
-                    path == "/api/config/confirm/rollback" -> respond("""{"status":"reverted"}""", HttpStatusCode.OK, json)
+                    path == "/api/config/confirm" -> respond("""{"status":"kept"}""", probe.confirmStatus, json)
+                    path == "/api/config/confirm/rollback" -> respond("""{"status":"reverted"}""", probe.confirmStatus, json)
                     else -> respond("", HttpStatusCode.NotFound)
                 }
             }
