@@ -65,6 +65,20 @@ class AppSettingsSplitTest {
         assertTrue("Button(" !in link, "sin boton que repita el titulo")
     }
 
+    /** #168: ni tema ni cerrar sesion en el menu o la barra; cerrar sesion pide confirmacion. */
+    @Test
+    fun theShellHasNoThemeNorSignOut() {
+        val shell = File(ui, "shell/ShellScreen.kt").readText()
+        listOf("NavigationList", "ShellContent").forEach { fn ->
+            val b = body("shell/ShellScreen.kt", fn)
+            assertTrue("ThemeMode" !in b && "onThemeToggle" !in b, "$fn sin tema")
+            assertTrue("logout" !in b.lowercase(), "$fn sin cerrar sesion")
+        }
+        assertTrue("maxWidth * 0.8f" in shell, "el drawer no tapa la ventana")
+        val connection = body("shell/SettingsScreen.kt", "ConnectionCard")
+        assertTrue("onClick = { confirm = true }" in connection && "AlertDialog(" in connection, "cerrar sesion con confirmacion")
+    }
+
     @Test
     fun theNetworksListOpensTheAppSettings() {
         val list = body("sites/SitesScreen.kt", "NetworksListScreen")

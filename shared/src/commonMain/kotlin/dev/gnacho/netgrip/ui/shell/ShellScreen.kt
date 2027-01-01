@@ -1,7 +1,6 @@
 package dev.gnacho.netgrip.ui.shell
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,7 +71,6 @@ import dev.gnacho.netgrip.ui.common.Banner
 import dev.gnacho.netgrip.ui.common.GroupLabel
 import dev.gnacho.netgrip.ui.common.NetGripIcons
 import dev.gnacho.netgrip.ui.common.Pill
-import dev.gnacho.netgrip.ui.common.SegmentedControl
 import dev.gnacho.netgrip.ui.common.Tone
 import dev.gnacho.netgrip.ui.login.PlatformBackHandler
 import dev.gnacho.netgrip.ui.theme.MonoStyle
@@ -166,11 +164,6 @@ fun ShellScreen(
         }
     }
 
-    val effectiveDark = when (themeMode) {
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-    }
     val health = remember(panel.system, panel.wan, panel.mode) {
         HealthScoreCalculator.compute(panel.system, panel.wan, panel.mode)
     }
@@ -217,13 +210,10 @@ fun ShellScreen(
                 selected = tab,
                 host = host,
                 health = health,
-                themeMode = themeMode,
                 backNetworkName = sessionViewModel.currentNetwork?.name,
                 onBack = onBack,
-                onThemeModeChange = onThemeModeChange,
                 showLabels = labels,
                 onSelect = ::select,
-                onLogout = { sessionViewModel.logout() },
             )
         }
 
@@ -236,13 +226,8 @@ fun ShellScreen(
                 showMenu = showMenu,
                 onNetworkClick = { showNetworks = true },
                 onDeviceClick = { showDevices = true },
-                darkTheme = effectiveDark,
                 onMenu = { scope.launch { drawerState.open() } },
                 onRefresh = { viewModel.refresh(tab) },
-                onThemeToggle = {
-                    onThemeModeChange(if (effectiveDark) ThemeMode.LIGHT else ThemeMode.DARK)
-                },
-                onLogout = { sessionViewModel.logout() },
             ) {
                 // Un token de solo lectura lo dice el router, no la app. El
                 // aviso es permanente: no es un error puntual, es el modo en
@@ -299,7 +284,11 @@ fun ShellScreen(
             else -> ModalNavigationDrawer(
                 drawerState = drawerState,
                 drawerContent = {
+                    // En un movil plegado (pantalla exterior estrecha) el
+                    // ancho por defecto del drawer tapaba la ventana entera
+                    // (#168): como mucho el 80 % del ancho.
                     ModalDrawerSheet(
+                        modifier = Modifier.width(minOf(DrawerWidth + 28.dp, maxWidth * 0.8f)),
                         drawerContainerColor = MaterialTheme.colorScheme.surface,
                         drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
                     ) {
@@ -322,11 +311,8 @@ private fun ShellContent(
     showMenu: Boolean,
     onNetworkClick: () -> Unit,
     onDeviceClick: () -> Unit,
-    darkTheme: Boolean,
     onMenu: () -> Unit,
     onRefresh: () -> Unit,
-    onThemeToggle: () -> Unit,
-    onLogout: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     Column(
@@ -379,24 +365,9 @@ private fun ShellContent(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (showMenu) {
-                IconButton(onClick = onThemeToggle) {
-                    Icon(
-                        if (darkTheme) NetGripIcons.Sun else NetGripIcons.Moon,
-                        contentDescription = tr("Cambiar tema"),
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            IconButton(onClick = onLogout) {
-                Icon(
-                    NetGripIcons.Logout,
-                    contentDescription = tr("Cerrar sesión"),
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            // Ni tema ni cerrar sesion aqui (#168): el tema vive en Ajustes
+            // de la app y cerrar sesion desempareja el movil, asi que esta
+            // en los ajustes del router y pide confirmacion.
         }
         SiteChips(
             network = network,
@@ -429,13 +400,10 @@ private fun NavigationList(
     selected: ShellTab,
     host: String,
     health: HealthScore,
-    themeMode: ThemeMode,
     backNetworkName: String?,
     onBack: () -> Unit,
-    onThemeModeChange: (ThemeMode) -> Unit,
     showLabels: Boolean,
     onSelect: (ShellTab) -> Unit,
-    onLogout: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -537,36 +505,6 @@ private fun NavigationList(
                 tone = healthTone(health),
                 dot = true,
             )
-            Spacer(Modifier.height(12.dp))
-            SegmentedControl(
-                options = listOf(
-                    ThemeMode.SYSTEM to tr("Auto"),
-                    ThemeMode.LIGHT to tr("Claro"),
-                    ThemeMode.DARK to tr("Oscuro"),
-                ),
-                selected = themeMode,
-                onSelect = onThemeModeChange,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(
-                onClick = onLogout,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-            ) {
-                Icon(NetGripIcons.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(tr("Cerrar sesión"))
-            }
-        } else {
-            IconButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
-                Icon(
-                    NetGripIcons.Logout,
-                    contentDescription = tr("Cerrar sesión"),
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }
