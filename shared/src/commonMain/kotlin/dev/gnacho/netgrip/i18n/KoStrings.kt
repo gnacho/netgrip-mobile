@@ -1066,6 +1066,7 @@ internal val KoStrings: Map<String, String> = mapOf(
     "Telegram y ntfy" to "Telegram과 ntfy",
     "Televisión" to "TV",
     "Tema claro, oscuro o el del sistema" to "밝게, 어둡게 또는 시스템 테마",
+    "Tema e idioma" to "테마 및 언어",
     "Tiene que colgar de /mnt, por ejemplo /mnt/disco" to "/mnt 아래여야 합니다(예: /mnt/disk)",
     "Tipo" to "유형",
     "Tipo de dispositivo" to "기기 유형",

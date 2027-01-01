@@ -1066,6 +1066,7 @@ internal val RuStrings: Map<String, String> = mapOf(
     "Telegram y ntfy" to "Telegram и ntfy",
     "Televisión" to "Телевизор",
     "Tema claro, oscuro o el del sistema" to "Светлая, тёмная или системная тема",
+    "Tema e idioma" to "Тема и язык",
     "Tiene que colgar de /mnt, por ejemplo /mnt/disco" to "Должна находиться в /mnt, например /mnt/disk",
     "Tipo" to "Тип",
     "Tipo de dispositivo" to "Тип устройства",

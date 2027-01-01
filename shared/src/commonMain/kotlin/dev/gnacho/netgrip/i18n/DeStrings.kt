@@ -1066,6 +1066,7 @@ internal val DeStrings: Map<String, String> = mapOf(
     "Telegram y ntfy" to "Telegram und ntfy",
     "Televisión" to "TV",
     "Tema claro, oscuro o el del sistema" to "Helles, dunkles oder System-Design",
+    "Tema e idioma" to "Design und Sprache",
     "Tiene que colgar de /mnt, por ejemplo /mnt/disco" to "Muss unter /mnt liegen, zum Beispiel /mnt/disk",
     "Tipo" to "Typ",
     "Tipo de dispositivo" to "Gerätetyp",

@@ -1066,6 +1066,7 @@ internal val ItStrings: Map<String, String> = mapOf(
     "Telegram y ntfy" to "Telegram e ntfy",
     "Televisión" to "TV",
     "Tema claro, oscuro o el del sistema" to "Tema chiaro, scuro o di sistema",
+    "Tema e idioma" to "Tema e lingua",
     "Tiene que colgar de /mnt, por ejemplo /mnt/disco" to "Deve stare sotto /mnt, ad esempio /mnt/disk",
     "Tipo" to "Tipo",
     "Tipo de dispositivo" to "Tipo di dispositivo",

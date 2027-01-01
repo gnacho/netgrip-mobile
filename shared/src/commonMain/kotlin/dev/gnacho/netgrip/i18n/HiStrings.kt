@@ -1066,6 +1066,7 @@ internal val HiStrings: Map<String, String> = mapOf(
     "Telegram y ntfy" to "Telegram और ntfy",
     "Televisión" to "टीवी",
     "Tema claro, oscuro o el del sistema" to "हल्की, गहरी या सिस्टम थीम",
+    "Tema e idioma" to "थीम और भाषा",
     "Tiene que colgar de /mnt, por ejemplo /mnt/disco" to "यह /mnt के अंदर होना चाहिए, उदाहरण /mnt/disk",
     "Tipo" to "प्रकार",
     "Tipo de dispositivo" to "डिवाइस का प्रकार",

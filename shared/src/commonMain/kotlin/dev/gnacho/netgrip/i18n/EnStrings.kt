@@ -1066,6 +1066,7 @@ internal val EnStrings: Map<String, String> = mapOf(
     "Telegram y ntfy" to "Telegram and ntfy",
     "Televisión" to "TV",
     "Tema claro, oscuro o el del sistema" to "Light, dark or system theme",
+    "Tema e idioma" to "Theme and language",
     "Tiene que colgar de /mnt, por ejemplo /mnt/disco" to "It must live under /mnt, for example /mnt/disk",
     "Tipo" to "Type",
     "Tipo de dispositivo" to "Device type",
