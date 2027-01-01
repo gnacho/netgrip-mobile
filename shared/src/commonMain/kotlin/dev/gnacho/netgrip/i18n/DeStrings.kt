@@ -1484,6 +1484,7 @@ internal val DeStrings: Map<String, String> = mapOf(
     "Se guarda en el router: lo verán el panel, la flota y otros móviles. El hostname no cambia." to "Auf dem Router gespeichert: Panel, Flotte und andere Handys sehen ihn. Der Hostname ändert sich nicht.",
     "Restablecer al hostname" to "Auf den Hostnamen zurücksetzen",
     "Restablecer al hostname ({0})" to "Auf den Hostnamen zurücksetzen ({0})",
+    "Este router necesita una versión más nueva de NetGrip para comparar la copia." to "Dieser Router braucht ein neueres NetGrip, um die Kopie zu vergleichen.",
     "Este router necesita una versión más nueva de NetGrip para guardar el nombre. No se ha cambiado nada." to "Dieser Router braucht ein neueres NetGrip, um den Namen zu speichern. Es wurde nichts geändert.",
     "Abre el dispositivo para cambiarle el nombre." to "Öffne das Gerät, um es umzubenennen.",
     "No hay sesión abierta con el router." to "Es gibt keine offene Sitzung mit dem Router.",

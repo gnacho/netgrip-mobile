@@ -1484,6 +1484,7 @@ internal val EnStrings: Map<String, String> = mapOf(
     "Se guarda en el router: lo verán el panel, la flota y otros móviles. El hostname no cambia." to "Saved on the router: the panel, the fleet and other phones will see it. The hostname does not change.",
     "Restablecer al hostname" to "Reset to hostname",
     "Restablecer al hostname ({0})" to "Reset to hostname ({0})",
+    "Este router necesita una versión más nueva de NetGrip para comparar la copia." to "This router needs a newer NetGrip to compare the snapshot.",
     "Este router necesita una versión más nueva de NetGrip para guardar el nombre. No se ha cambiado nada." to "This router needs a newer NetGrip to store the name. Nothing was changed.",
     "Abre el dispositivo para cambiarle el nombre." to "Open the device to rename it.",
     "No hay sesión abierta con el router." to "There is no open session with the router.",

@@ -845,9 +845,9 @@ class NetGripApi(
     suspend fun createSnapshot(): ApiResult<ConfigSnapshotDto> =
         postJson("/api/config/snapshot", EmptyRequest()) { json.decodeFromJsonElement(it) }
 
-    /** GET /api/config/diff: que cambia entre dos copias. */
-    suspend fun diffSnapshots(from: String, to: String): ApiResult<DiffsDto> =
-        getData("/api/config/diff?from=${from.encodeURLParameter()}&to=${to.encodeURLParameter()}") {
+    /** GET /api/config/diff: que cambia entre una copia y la configuracion actual. */
+    suspend fun diffSnapshotWithCurrent(from: String): ApiResult<DiffsDto> =
+        getData("/api/config/diff?from=${from.encodeURLParameter()}&to=current") {
             json.decodeFromJsonElement(it)
         }
 

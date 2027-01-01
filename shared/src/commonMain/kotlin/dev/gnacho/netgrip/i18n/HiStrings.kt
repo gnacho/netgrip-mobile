@@ -1484,6 +1484,7 @@ internal val HiStrings: Map<String, String> = mapOf(
     "Se guarda en el router: lo verán el panel, la flota y otros móviles. El hostname no cambia." to "राउटर पर सेव: पैनल, फ़्लीट और दूसरे फ़ोन इसे देखेंगे। होस्टनाम नहीं बदलता।",
     "Restablecer al hostname" to "होस्टनाम पर रीसेट करें",
     "Restablecer al hostname ({0})" to "होस्टनाम ({0}) पर रीसेट करें",
+    "Este router necesita una versión más nueva de NetGrip para comparar la copia." to "कॉपी की तुलना करने के लिए इस राउटर को नए NetGrip की ज़रूरत है।",
     "Este router necesita una versión más nueva de NetGrip para guardar el nombre. No se ha cambiado nada." to "नाम सेव करने के लिए इस राउटर को नए NetGrip की ज़रूरत है। कुछ नहीं बदला गया।",
     "Abre el dispositivo para cambiarle el nombre." to "नाम बदलने के लिए डिवाइस खोलें।",
     "No hay sesión abierta con el router." to "राउटर के साथ कोई खुला सेशन नहीं है।",

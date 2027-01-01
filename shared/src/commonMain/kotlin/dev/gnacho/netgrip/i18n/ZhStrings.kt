@@ -1484,6 +1484,7 @@ internal val ZhStrings: Map<String, String> = mapOf(
     "Se guarda en el router: lo verán el panel, la flota y otros móviles. El hostname no cambia." to "保存在路由器上：面板、设备群和其他手机都能看到。主机名不变。",
     "Restablecer al hostname" to "重置为主机名",
     "Restablecer al hostname ({0})" to "重置为主机名（{0}）",
+    "Este router necesita una versión más nueva de NetGrip para comparar la copia." to "此路由器需要更新版本的 NetGrip 才能比较副本。",
     "Este router necesita una versión más nueva de NetGrip para guardar el nombre. No se ha cambiado nada." to "此路由器需要更新版本的 NetGrip 才能保存名称。未做任何更改。",
     "Abre el dispositivo para cambiarle el nombre." to "打开设备以重命名。",
     "No hay sesión abierta con el router." to "没有与路由器的已打开会话。",

@@ -1484,6 +1484,7 @@ internal val JaStrings: Map<String, String> = mapOf(
     "Se guarda en el router: lo verán el panel, la flota y otros móviles. El hostname no cambia." to "ルーターに保存されます。パネル、機器群、他のスマートフォンからも見えます。ホスト名は変わりません。",
     "Restablecer al hostname" to "ホスト名に戻す",
     "Restablecer al hostname ({0})" to "ホスト名 ({0}) に戻す",
+    "Este router necesita una versión más nueva de NetGrip para comparar la copia." to "このルーターでコピーを比較するには、新しい NetGrip が必要です。",
     "Este router necesita una versión más nueva de NetGrip para guardar el nombre. No se ha cambiado nada." to "このルーターで名前を保存するには、新しい NetGrip が必要です。何も変更していません。",
     "Abre el dispositivo para cambiarle el nombre." to "名前を変更するには機器を開いてください。",
     "No hay sesión abierta con el router." to "ルーターとのセッションが開いていません。",

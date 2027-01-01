@@ -1484,6 +1484,7 @@ internal val KoStrings: Map<String, String> = mapOf(
     "Se guarda en el router: lo verán el panel, la flota y otros móviles. El hostname no cambia." to "라우터에 저장됩니다. 패널, 장비 그룹, 다른 휴대폰에서도 보입니다. 호스트 이름은 바뀌지 않습니다.",
     "Restablecer al hostname" to "호스트 이름으로 초기화",
     "Restablecer al hostname ({0})" to "호스트 이름으로 초기화({0})",
+    "Este router necesita una versión más nueva de NetGrip para comparar la copia." to "이 라우터에서 사본을 비교하려면 더 새로운 NetGrip이 필요합니다.",
     "Este router necesita una versión más nueva de NetGrip para guardar el nombre. No se ha cambiado nada." to "이 라우터에 이름을 저장하려면 더 새로운 NetGrip이 필요합니다. 아무것도 바뀌지 않았습니다.",
     "Abre el dispositivo para cambiarle el nombre." to "이름을 바꾸려면 장치를 여세요.",
     "No hay sesión abierta con el router." to "라우터와 열린 세션이 없습니다.",

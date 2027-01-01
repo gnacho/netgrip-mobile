@@ -1484,6 +1484,7 @@ internal val ItStrings: Map<String, String> = mapOf(
     "Se guarda en el router: lo verán el panel, la flota y otros móviles. El hostname no cambia." to "Salvato sul router: lo vedranno il pannello, il parco e gli altri telefoni. L'hostname non cambia.",
     "Restablecer al hostname" to "Ripristina l'hostname",
     "Restablecer al hostname ({0})" to "Ripristina l'hostname ({0})",
+    "Este router necesita una versión más nueva de NetGrip para comparar la copia." to "Questo router ha bisogno di un NetGrip più recente per confrontare la copia.",
     "Este router necesita una versión más nueva de NetGrip para guardar el nombre. No se ha cambiado nada." to "Questo router ha bisogno di un NetGrip più recente per salvare il nome. Non è stato cambiato nulla.",
     "Abre el dispositivo para cambiarle el nombre." to "Apri il dispositivo per rinominarlo.",
     "No hay sesión abierta con el router." to "Non c'è nessuna sessione aperta con il router.",

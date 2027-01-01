@@ -1484,6 +1484,7 @@ internal val IdStrings: Map<String, String> = mapOf(
     "Se guarda en el router: lo verán el panel, la flota y otros móviles. El hostname no cambia." to "Disimpan di router: panel, armada, dan ponsel lain akan melihatnya. Nama host tidak berubah.",
     "Restablecer al hostname" to "Kembalikan ke nama host",
     "Restablecer al hostname ({0})" to "Kembalikan ke nama host ({0})",
+    "Este router necesita una versión más nueva de NetGrip para comparar la copia." to "Router ini memerlukan NetGrip yang lebih baru untuk membandingkan salinan.",
     "Este router necesita una versión más nueva de NetGrip para guardar el nombre. No se ha cambiado nada." to "Router ini memerlukan NetGrip yang lebih baru untuk menyimpan nama. Tidak ada yang diubah.",
     "Abre el dispositivo para cambiarle el nombre." to "Buka perangkat untuk mengganti namanya.",
     "No hay sesión abierta con el router." to "Tidak ada sesi terbuka dengan router.",

@@ -1484,6 +1484,7 @@ internal val RuStrings: Map<String, String> = mapOf(
     "Se guarda en el router: lo verán el panel, la flota y otros móviles. El hostname no cambia." to "Сохраняется на роутере: его увидят панель, парк и другие телефоны. Имя хоста не меняется.",
     "Restablecer al hostname" to "Сбросить на имя хоста",
     "Restablecer al hostname ({0})" to "Сбросить на имя хоста ({0})",
+    "Este router necesita una versión más nueva de NetGrip para comparar la copia." to "Этому роутеру нужна более новая версия NetGrip, чтобы сравнить копию.",
     "Este router necesita una versión más nueva de NetGrip para guardar el nombre. No se ha cambiado nada." to "Этому роутеру нужна более новая версия NetGrip, чтобы хранить имя. Ничего не изменено.",
     "Abre el dispositivo para cambiarle el nombre." to "Откройте устройство, чтобы переименовать его.",
     "No hay sesión abierta con el router." to "Нет открытого сеанса с роутером.",
